@@ -65,6 +65,18 @@ Each notification gets delivery rows per channel from the recipient's preference
 
 `energy_charts.py` fetches `public_power` and `price` for BE and DE-LU, retrying only on HTTP 429. Parsing is separate from fetching and tested on recorded payload shapes. `service.ingest` upserts observations per endpoint inside a savepoint, so one failing endpoint does not lose the others. It backfills 7 days the first time and 2 days after that. `service.overview` aggregates hourly means in SQL and returns KPIs with definitions. Pages read the database, never the upstream API.
 
+## Noise filter (`app/ml/noise.py`)
+
+Per-organization logistic regression over hashed text features, stored in `ml_models` (weights, threshold, model card). `pipeline.run_source` scores new events before alerts; the cron, the public refresh and every `/events/{id}/feedback` call retrain it. Queries for feeds, map, briefs, dashboards, strategy matches and the assistant's tools exclude `events.is_noise`.
+
+## Market simulation (`apps/sim`)
+
+A separate Python package (PyPSA 1.4 + HiGHS) run by GitHub Actions, because its dependencies exceed the Vercel function size limit. `grideye_sim.data` fetches Energy-Charts series and calibrates the WRI fleet; `model` builds and solves one network per scenario; `news` turns noise-filtered events into scenarios; `run` calibrates thermal costs against observed prices, runs every scenario and writes `sim_runs` / `sim_scenarios` with psycopg. The API only reads them (`/v1/sim/latest`, `/v1/sim/scenarios/{id}`, `/v1/sim/runs`).
+
+## Schema upgrades
+
+`core/migrate.py` compares the database's Alembic revision with the code's head on the first request in each process and upgrades under a Postgres advisory lock. Set `AUTO_MIGRATE=false` to disable.
+
 ## Deterministic engines
 
 - `finance/engine.py` (`finance-v1`): yearly cash flows from CAPEX (spread over construction years), delay months and monthly delay cost, OPEX, revenue with optional escalation, lifetime. NPV at the given discount rate, IRR by bisection, payback year, ±10/20 % sensitivity on CAPEX, revenue and OPEX plus ±1 pt on the discount rate. Inputs are hashed and stored with each run. Exclusions are listed with every result.

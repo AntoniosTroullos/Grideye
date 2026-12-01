@@ -140,4 +140,19 @@ Every KPI tile shows its unit and this definition on hover. Window = the global 
 | `finance-v1` | `finance/engine.py` | NPV, IRR, payback, sensitivity |
 | `dcpf-synthetic-v1` | `engineering/dcpf.py` | network scenarios |
 | `grideye-extractive-v1` | `ai/assistant.py` | offline answer composer |
+| `noise-v1` | `ml/noise.py` | news noise classifier: features, weak labels, threshold, guardrails |
+| `pypsa-zonal-v1` / `news-rules-v1` | `apps/sim` | zonal market model and news-to-scenario rules |
 | `strategy-profile-v1` | `strategy/profile.py` | competitors, partnership pillars, M&A segments and their keyword/company matching |
+
+
+## Noise filter and simulation tables
+
+| Table | Purpose |
+|---|---|
+| `events.noise_score`, `is_noise`, `noise_explanation` | P(noise) from `noise-v1`, the decision (guardrails applied) and the words behind it |
+| `event_feedback` | One relevant / noise label per person per event; strongest training signal |
+| `ml_models` | Trained model per organization and key (`noise`): sparse weights, threshold, model card (labels, holdout metrics, top features) |
+| `sim_runs` | One PyPSA run: model version, runner, period, inputs (zones, links, fleet calibration, cost calibration, assumptions, sources), status |
+| `sim_scenarios` | Per scenario: kind (base / standard / news), triggering event and rule, changes, summary KPIs, hourly prices, dispatch, flows, unserved load |
+
+Simulation KPIs: *average price* = load-weighted mean of the zone's hourly marginal price (EUR/MWh, model output); *system cost* = optimizer objective incl. unserved energy at 3,000 EUR/MWh (M EUR); *CO2* = coal 0.95, gas 0.37, oil 0.75 t/MWh × modelled output (kt); *carbon intensity* = hourly CO2 / generation (gCO2/kWh); *unserved energy* = load the model could not serve (MWh); *congested hours* = hours with flow ≥ 99% of capacity.

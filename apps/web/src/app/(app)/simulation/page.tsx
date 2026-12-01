@@ -213,7 +213,7 @@ function Legend2({ metric }: { metric: Metric }) {
   const r = RAMP[metric];
   const max = r.stops[r.stops.length - 1][0];
   return (
-    <div className="pointer-events-none absolute bottom-3 left-3 rounded-md border border-line bg-panel/90 px-2.5 py-1.5 text-[10.5px] text-muted">
+    <div className="pointer-events-none absolute left-3 top-3 rounded-md border border-line bg-panel/90 px-2.5 py-1.5 text-[10.5px] text-muted">
       <div className="mb-1">{r.label} ({r.unit}) · arrows: interconnector flow, width = utilisation</div>
       <div className="h-2 w-56 rounded-sm" style={{ background: `linear-gradient(90deg, ${r.stops.map(([v, c]) => `${c} ${(v / max) * 100}%`).join(", ")})` }} />
       <div className="mt-0.5 flex w-56 justify-between tabular-nums"><span>{r.stops[0][0]}</span><span>{r.stops[Math.floor(r.stops.length / 2)][0]}</span><span>{max}+</span></div>

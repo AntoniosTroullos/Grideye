@@ -31,11 +31,20 @@ _Last updated: 2026-12-01_
 - While someone has the app open, it asks the API for a public-data refresh (market series and live news) at most every 20 minutes per tab; the API runs it at most hourly. The daily cron still covers quiet periods.
 - `seed.sync_reference()` adds missing public companies, GDELT sources and brief relationships to an existing tenant without touching demo or user records. `/v1/internal/bootstrap` runs it, so the live site picks these up without a reset.
 
+## Noise filter and market simulation (2026-12-01)
+
+- **News noise filter** (`app/ml/noise.py`, `noise-v1`): logistic regression on hashed word unigrams and bigrams, trained per organization in numpy. Labels come from people's relevant / noise clicks (3x weight) plus weak rule labels (P0-P2, tracked companies, strategy keywords and European geography = relevant; items naming only distant markets or live P3 items with low relevance = noise). It retrains after every live ingestion and every click, re-scores all events, and explains each call with the words that pushed it either way. Noise is hidden from feeds, map, briefs, strategy matches and the assistant, never deleted: Market Intelligence has a "hidden as noise · show" toggle, and P0/P1 items, tracked companies and items someone marked relevant are never hidden. On the 319 live headlines it reached 81% accuracy on a 20% holdout; the live model card is in Settings > Sources.
+- **PyPSA market simulation** (`apps/sim`, `pypsa-zonal-v1`): zonal dispatch model of BE, DE, NL and FR with GB as an external market and the main interconnectors (Nemo, ALEGrO, BritNed, IFA). Inputs: this week's hourly load, wind, solar, hydro and fleet output from Energy-Charts, and the WRI plant list calibrated against observed output (idle fuels treated as retired). Thermal costs are scaled to best match observed day-ahead prices, and the calibration check (mean absolute error, correlation) is shown. Scenarios: base, Belgian nuclear off, Nemo + ALEGrO out, low wind, gas +50%, plus up to five scenarios generated from current non-noise news (`news-rules-v1`: interconnector outages, named nuclear plant outages, gas price spikes, cold spells, low wind), each linked to its triggering event.
+- Runs daily at 07:30 Athens time in GitHub Actions (`.github/workflows/simulate.yml`; PyPSA is too large for the Vercel function) and writes to `sim_runs` / `sim_scenarios`. It needs the repository secret `GRIDEYE_DATABASE_URL`; without it the run still uploads its results as a workflow artifact.
+- **Market Simulation page** (`/simulation`): countries coloured by model price or carbon intensity per hour, animated interconnector flow arrows with GW labels, play / scrub through the week, per-zone dispatch and price chart, calibration chart against observed prices, scenario comparison table, interconnector table, and all assumptions, sources and fleet calibration notes. Everything is labelled *model output*.
+- **Reliability:** the API upgrades the database schema on its first request after a deploy (under an advisory lock), so new code can no longer reach production ahead of its migration (this caused the 500s on 2026-12-01). The web client reports a non-JSON error response as a plain "server error (HTTP n)" message.
+
 ## Tests
 
 | Check | Result |
 |---|---|
-| `pytest -q` (unit + ordered end-to-end demo flow against Postgres, live-data parsers on recorded payload shapes) | 30 passed |
+| `pytest -q` (unit + ordered end-to-end demo flow against Postgres, live-data parsers on recorded payload shapes) | 33 passed |
+| `apps/sim`: `pytest -q` (Energy-Charts parsing, fleet calibration, news rules, end-to-end PyPSA solve with price calibration) | 4 passed |
 | `ruff check app tests` | clean |
 | `alembic check` | no drift |
 | `npm run lint` / `typecheck` / `build` | clean / clean / passes |
