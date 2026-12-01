@@ -2,6 +2,23 @@
 name = "grideye-api"
 version = "0.1.0"
 requires-python = ">=3.11"
+# Runtime dependencies (Vercel installs from here); requirements.txt adds dev tools.
+dependencies = [
+    "alembic==1.20.1",
+    "anthropic==2.16.0",
+    "argon2-cffi==25.1.0",
+    "email-validator==2.4.0",
+    "fastapi==0.115.0",
+    "feedparser==6.0.14",
+    "httpx==0.29.0",
+    "numpy==2.5.5",
+    "pgvector==0.5.1",
+    "psycopg[binary]==3.3.9",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.3",
+    "SQLAlchemy==2.1.9",
+    "uvicorn==0.55.0",
+]
 
 [tool.ruff]
 line-length = 220
