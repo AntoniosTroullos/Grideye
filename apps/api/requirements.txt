@@ -7,7 +7,7 @@ feedparser==6.0.14
 httpx==0.29.0
 numpy==2.5.5
 pgvector==0.5.1
-psycopg==3.3.9
+psycopg[binary]==3.3.9
 pydantic==2.14.4
 pydantic-settings==2.16.3
 pytest==9.2.0
