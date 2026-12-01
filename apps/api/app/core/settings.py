@@ -1,0 +1,72 @@
+"""Runtime configuration. Every secret comes from the environment; nothing is committed."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=(".env", "../../.env"), extra="ignore")
+
+    app_env: str = "local"  # local | ci | staging | production
+    database_url: str = "postgresql+psycopg://grideye:grideye@localhost:5432/grideye"
+
+    # Web origins allowed to call the API directly (the web app normally proxies).
+    api_cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+
+    session_ttl_hours: int = 12
+
+    # --- AI -----------------------------------------------------------------
+    # "auto": Anthropic when ANTHROPIC_API_KEY is set, otherwise the deterministic
+    # extractive provider. "extractive" forces the offline provider.
+    llm_provider: str = "auto"
+    anthropic_api_key: str | None = None
+    anthropic_model: str = "claude-opus-5-5"
+    llm_effort: str = "medium"
+
+    # --- Ingestion ------------------------------------------------------------
+    ingestion_user_agent: str = "GRIDEYE-intelligence-bot/0.1 (+hackathon research prototype)"
+    ingestion_timeout_seconds: float = 20.0
+    # Protects /internal/* cron endpoints (Vercel Cron or an external scheduler).
+    cron_secret: str | None = None
+
+    # --- Notifications ----------------------------------------------------------
+    # "sandbox" never contacts a third party; deliveries are recorded as simulated.
+    notification_mode: str = "sandbox"
+    smtp_url: str | None = None
+    sms_provider_url: str | None = None
+    vapid_public_key: str | None = None
+    vapid_private_key: str | None = None
+
+    # Elia-style organizational interest profile used by the relevance score.
+    home_countries: str = "BE,DE"
+    neighbour_countries: str = "NL,FR,LU,GB,DK,PL,CZ,AT,NO"
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [o.strip() for o in self.api_cors_origins.split(",") if o.strip()]
+
+    @property
+    def home_country_set(self) -> set[str]:
+        return {c.strip() for c in self.home_countries.split(",") if c.strip()}
+
+    @property
+    def neighbour_country_set(self) -> set[str]:
+        return {c.strip() for c in self.neighbour_countries.split(",") if c.strip()}
+
+    @property
+    def sqlalchemy_url(self) -> str:
+        url = self.database_url
+        # Neon and Vercel hand out postgres:// URLs; SQLAlchemy needs the driver.
+        if url.startswith("postgres://"):
+            url = "postgresql+psycopg://" + url[len("postgres://") :]
+        elif url.startswith("postgresql://"):
+            url = "postgresql+psycopg://" + url[len("postgresql://") :]
+        return url
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
