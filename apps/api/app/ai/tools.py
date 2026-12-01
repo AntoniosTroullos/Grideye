@@ -140,7 +140,7 @@ def event_record(ctx: ToolContext, ev: Event, with_sources: bool = True) -> dict
 
 def search_events(ctx: ToolContext, query: str = "", event_type: str | None = None, days: int = 30, company: str | None = None, limit: int = 8) -> dict:
     db, p = ctx.db, ctx.principal
-    stmt = select(Event).where(Event.org_id == p.org_id, Event.status != "superseded", Event.first_published_at >= utcnow() - timedelta(days=days))
+    stmt = select(Event).where(Event.org_id == p.org_id, Event.is_noise.is_(False), Event.status != "superseded", Event.first_published_at >= utcnow() - timedelta(days=days))
     if event_type:
         stmt = stmt.where(Event.event_type == event_type)
     if company:
@@ -342,7 +342,7 @@ def discover_partners(ctx: ToolContext, technology: str | None = None, country: 
 
 def analyze_market(ctx: ToolContext, technology: str | None = None, country: str | None = None, days: int = 90) -> dict:
     db, p = ctx.db, ctx.principal
-    stmt = select(Event).where(Event.org_id == p.org_id, Event.first_published_at >= utcnow() - timedelta(days=days), Event.status != "superseded")
+    stmt = select(Event).where(Event.org_id == p.org_id, Event.is_noise.is_(False), Event.first_published_at >= utcnow() - timedelta(days=days), Event.status != "superseded")
     if technology:
         stmt = stmt.where(any_(Event.technologies) == technology)
     if country:

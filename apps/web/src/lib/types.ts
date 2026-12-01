@@ -7,7 +7,10 @@ export type EventSummary = {
   technologies: string[]; legal_stage: string | null; deadline: string | null; amount_m_eur: number | null; capacity_mw: number | null;
   first_published_at: string; first_detected_at: string; last_updated_at: string; document_count: number; independent_source_count: number;
   data_origin: string; companies: CompanyRef[]; saved?: boolean;
+  noise_score?: number | null; is_noise?: boolean; noise_explanation?: NoiseExplanation | null;
 };
+
+export type NoiseExplanation = { version: string; p_noise: number; threshold: number; decision: string; towards_noise: string[]; towards_relevant: string[] };
 
 export type Me = {
   id: number; name: string; email: string; title: string; department: string; clearance: string; active_role: string; active_role_label: string;

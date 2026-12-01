@@ -91,7 +91,7 @@ def build(db: Session, org_id: int, days: int, summarize) -> dict:
     companies = {c.name: c for c in db.scalars(select(Company).where(Company.org_id == org_id))}
     since = utcnow() - timedelta(days=days)
     q = (select(Event).options(selectinload(Event.companies))
-         .where(Event.org_id == org_id, Event.superseded_by_id.is_(None), Event.first_published_at >= since))
+         .where(Event.org_id == org_id, Event.is_noise.is_(False), Event.superseded_by_id.is_(None), Event.first_published_at >= since))
     events = list(db.scalars(q))
     sections = []
     for s in SECTIONS:

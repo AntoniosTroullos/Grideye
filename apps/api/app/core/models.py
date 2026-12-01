@@ -33,6 +33,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy import text as sa_text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -311,6 +312,11 @@ class Event(Base):
     # Analysis (not fact): {role_key: [implication, ...]} plus generated_by.
     implications: Mapped[dict] = mapped_column(JSONB, default=dict)
     data_origin: Mapped[str] = mapped_column(String(24), default="live")
+    # Noise filter (ml/noise.py): probability the item is noise for this organization, the decision and its reasons.
+    # Noise is hidden from feeds by default, never deleted.
+    noise_score: Mapped[float | None] = mapped_column(Float)
+    is_noise: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_text("false"), index=True)
+    noise_explanation: Mapped[dict | None] = mapped_column(JSONB)
     search: Mapped[Any] = mapped_column(
         TSVECTOR,
         Computed("to_tsvector('english', coalesce(title,'') || ' ' || coalesce(summary,''))", persisted=True),
@@ -767,3 +773,63 @@ class MarketIngestRun(Base):
     points: Mapped[int] = mapped_column(Integer, default=0)
     detail: Mapped[list] = mapped_column(JSONB, default=list)
     error: Mapped[str | None] = mapped_column(Text)
+
+
+class EventFeedback(Base):
+    """A user's judgement that an event is relevant or noise; the strongest training signal for the noise filter."""
+
+    __tablename__ = "event_feedback"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), index=True)
+    event_id: Mapped[int] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"))
+    label: Mapped[str] = mapped_column(String(12))  # relevant, noise
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=_now())
+    __table_args__ = (UniqueConstraint("event_id", "employee_id"),)
+
+
+class MlModel(Base):
+    """A trained model per organization (currently the news noise filter), with its training card."""
+
+    __tablename__ = "ml_models"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), index=True)
+    key: Mapped[str] = mapped_column(String(40))
+    version: Mapped[str] = mapped_column(String(40))
+    trained_at: Mapped[datetime] = mapped_column(TS, server_default=_now())
+    params: Mapped[dict] = mapped_column(JSONB, default=dict)  # weights (sparse), bias, threshold, vocabulary sample
+    card: Mapped[dict] = mapped_column(JSONB, default=dict)  # label counts, holdout metrics, top features
+    __table_args__ = (UniqueConstraint("org_id", "key"),)
+
+
+class SimRun(Base):
+    """One PyPSA market-simulation run (executed outside the API, e.g. GitHub Actions) and its inputs."""
+
+    __tablename__ = "sim_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    model_version: Mapped[str] = mapped_column(String(40))
+    started_at: Mapped[datetime] = mapped_column(TS, server_default=_now())
+    finished_at: Mapped[datetime | None] = mapped_column(TS)
+    status: Mapped[str] = mapped_column(String(20), default="running")  # running, success, failed
+    runner: Mapped[str] = mapped_column(String(60), default="")
+    period_start: Mapped[datetime | None] = mapped_column(TS)
+    period_end: Mapped[datetime | None] = mapped_column(TS)
+    inputs: Mapped[dict] = mapped_column(JSONB, default=dict)  # zones, data sources, assumptions
+    error: Mapped[str | None] = mapped_column(Text)
+
+
+class SimScenario(Base):
+    """Results of one scenario in a simulation run: summary KPIs plus hourly prices, dispatch and flows."""
+
+    __tablename__ = "sim_scenarios"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("sim_runs.id", ondelete="CASCADE"), index=True)
+    key: Mapped[str] = mapped_column(String(80))
+    title: Mapped[str] = mapped_column(String(300))
+    kind: Mapped[str] = mapped_column(String(20))  # base, standard, news
+    description: Mapped[str] = mapped_column(Text, default="")
+    trigger: Mapped[dict | None] = mapped_column(JSONB)  # for news scenarios: event id, title, rule that fired
+    changes: Mapped[list] = mapped_column(JSONB, default=list)  # what was changed relative to base
+    summary: Mapped[dict] = mapped_column(JSONB, default=dict)
+    hourly: Mapped[dict] = mapped_column(JSONB, default=dict)
+    __table_args__ = (UniqueConstraint("run_id", "key"),)

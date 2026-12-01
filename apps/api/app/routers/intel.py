@@ -54,7 +54,7 @@ def _event_or_404(db: Session, p: Principal, event_id: int) -> Event:
 @router.get("/events")
 def list_events(
     q: str | None = None, event_type: str | None = None, status: str | None = None, priority: str | None = None, country: str | None = None,
-    company_id: int | None = None, days: int = 30, origin: str | None = None, limit: int = Query(50, le=200), offset: int = 0, sort: str = "priority",
+    company_id: int | None = None, days: int = 30, origin: str | None = None, limit: int = Query(50, le=200), offset: int = 0, sort: str = "priority", noise: str = "hide",
     p: Principal = Depends(get_principal), db: Session = Depends(get_db),
 ):
     p.require("events:read")
@@ -74,11 +74,18 @@ def list_events(
     if q:
         tsq = func.websearch_to_tsquery("english", q)
         stmt = stmt.where(or_(Event.search.op("@@")(tsq), Event.title.ilike(f"%{q}%")))
+    # Noise filter (ml/noise.py): hidden by default, available on request, never deleted.
+    noise_total = db.scalar(select(func.count()).select_from(stmt.where(Event.is_noise.is_(True)).subquery()))
+    if noise == "hide":
+        stmt = stmt.where(Event.is_noise.is_(False))
+    elif noise == "only":
+        stmt = stmt.where(Event.is_noise.is_(True))
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
     order = (desc(Event.last_updated_at), desc(Event.id)) if sort == "recent" else (Event.priority, desc(Event.first_published_at))
     rows = db.scalars(stmt.order_by(*order).limit(limit).offset(offset)).unique().all()
     saved = _saved_event_ids(db, p)
-    return {"total": total, "items": [event_summary(e) | {"saved": e.id in saved} for e in rows], "event_types": {k: v["label"] for k, v in EVENT_TYPES.items()}}
+    return {"total": total, "noise_hidden": noise_total if noise == "hide" else 0, "noise_total": noise_total,
+            "items": [event_summary(e) | {"saved": e.id in saved} for e in rows], "event_types": {k: v["label"] for k, v in EVENT_TYPES.items()}}
 
 
 def _saved_event_ids(db: Session, p: Principal) -> set[int]:
@@ -175,7 +182,7 @@ def map_layers(layers: str = "events,companies,assets,projects", days: int = 30,
     want = set(layers.split(","))
     out: dict = {}
     if "events" in want:
-        stmt = select(Event).where(Event.org_id == p.org_id, Event.lat.is_not(None), Event.first_published_at >= utcnow() - timedelta(days=days))
+        stmt = select(Event).where(Event.org_id == p.org_id, Event.is_noise.is_(False), Event.lat.is_not(None), Event.first_published_at >= utcnow() - timedelta(days=days))
         if priority:
             stmt = stmt.where(Event.priority.in_(priority.split(",")))
         if status:

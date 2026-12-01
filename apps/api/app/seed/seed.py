@@ -236,8 +236,8 @@ SYNTHETIC_COMPANIES = [
 
 
 def reset(db: Session) -> None:
-    # Public market series are shared reference data, not demo data: a demo reset keeps them.
-    tables = [t.name for t in reversed(Base.metadata.sorted_tables) if not t.name.startswith("market_")]
+    # Public market series and simulation runs are shared model/reference data, not demo data: a demo reset keeps them.
+    tables = [t.name for t in reversed(Base.metadata.sorted_tables) if not t.name.startswith(("market_", "sim_"))]
     db.execute(text("TRUNCATE " + ", ".join(tables) + " RESTART IDENTITY CASCADE"))
     db.commit()
 

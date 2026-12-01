@@ -40,6 +40,9 @@ def event_summary(e: Event) -> dict:
         "document_count": e.document_count,
         "independent_source_count": e.independent_source_count,
         "data_origin": e.data_origin,
+        "noise_score": e.noise_score,
+        "is_noise": e.is_noise,
+        "noise_explanation": e.noise_explanation,
         "companies": [{"id": ec.company_id, "name": ec.company.name, "role": ec.role, "relationship": ec.company.org_relationship} for ec in e.companies],
     }
 

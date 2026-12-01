@@ -40,14 +40,14 @@ def kpi(key, label, value, unit, definition, *, delta=None, tone=None, link=None
 
 
 def _events(db: Session, p: Principal, days: int):
-    return db.scalars(select(Event).where(Event.org_id == p.org_id, Event.first_published_at >= utcnow() - timedelta(days=days))).unique().all()
+    return db.scalars(select(Event).where(Event.org_id == p.org_id, Event.is_noise.is_(False), Event.first_published_at >= utcnow() - timedelta(days=days))).unique().all()
 
 
 def build(db: Session, p: Principal, role: str, days: int = 30) -> dict:
     now = utcnow()
     evs = _events(db, p, days)
     live = [e for e in evs if e.status != "superseded"]
-    prev = db.scalars(select(Event).where(Event.org_id == p.org_id, Event.first_published_at < now - timedelta(days=days), Event.first_published_at >= now - timedelta(days=2 * days))).unique().all()
+    prev = db.scalars(select(Event).where(Event.org_id == p.org_id, Event.is_noise.is_(False), Event.first_published_at < now - timedelta(days=days), Event.first_published_at >= now - timedelta(days=2 * days))).unique().all()
     projects = db.scalars(select(Project).where(Project.org_id == p.org_id)).all()
     win = f"last {days} days"
     common = {

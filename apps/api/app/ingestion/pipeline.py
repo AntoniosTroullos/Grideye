@@ -89,6 +89,10 @@ def run_source(db: Session, source: Source, *, max_stage: int | None = None, ite
             else:
                 run.events_updated += 1
             touched[ev.id] = ev
+    if touched:
+        from ..ml import noise
+
+        noise.score(db, source.org_id, list(touched.values()))
     for ev in touched.values():
         run.alerts_created += evaluate_event_alerts(db, ev)
     run.status = "success" if not any("error" in entry for entry in log) else "partial"

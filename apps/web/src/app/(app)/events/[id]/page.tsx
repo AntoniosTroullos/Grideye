@@ -10,7 +10,7 @@ import { COUNTRY, eurM, fmtDate, num, ROLE_LABELS } from "@/lib/format";
 import type { EventSummary } from "@/lib/types";
 import { useShell } from "@/components/shell-context";
 import { Badge, Button, Card, ErrorState, Loading, OriginBadge, Page, PriorityBadge, SensitivityBadge, STATUS_HELP, StatusBadge } from "@/components/ui";
-import { EventRow } from "@/components/events";
+import { EventRow, NoiseFeedback } from "@/components/events";
 import { ShareDialog } from "@/components/share-dialog";
 import { useToast } from "@/components/toast";
 
@@ -133,6 +133,17 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
               </div>
             ))}
             {["urgency", "priority"].map((k) => sc[k] && <p key={k} className="text-[11.5px]"><span className="text-muted">{k}:</span> {String((sc[k] as Factor).value)} <span className="text-faint">· {(sc[k] as Factor).reason}</span></p>)}
+          </Card>
+
+          <Card title="Noise filter" subtitle="Whether the ML filter shows or hides this item, and why" actions={<NoiseFeedback e={e} size="md" />}>
+            {e.noise_explanation ? (
+              <div className="space-y-1 text-[12px]">
+                <p><Badge tone={e.is_noise ? "warn" : "ok"}>{e.is_noise ? "hidden as noise" : "shown"}</Badge> <span className="text-muted">{e.noise_explanation.decision} · P(noise) <span className="tabular-nums text-fg">{e.noise_explanation.p_noise.toFixed(2)}</span> (threshold {e.noise_explanation.threshold})</span></p>
+                {e.noise_explanation.towards_noise.length > 0 && <p className="text-[11.5px] text-faint">Words pointing to noise: {e.noise_explanation.towards_noise.join(", ")}</p>}
+                {e.noise_explanation.towards_relevant.length > 0 && <p className="text-[11.5px] text-faint">Words pointing to relevance: {e.noise_explanation.towards_relevant.join(", ")}</p>}
+                <p className="text-[11px] text-faint">{e.noise_explanation.version}. Use the thumbs to correct it; the filter retrains at once.</p>
+              </div>
+            ) : <p className="text-[12px] text-faint">Not scored yet. Use the thumbs to teach the filter.</p>}
           </Card>
 
           <Card title="Exposure" subtitle="Organization projects and assets linked to this event">

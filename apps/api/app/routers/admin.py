@@ -33,6 +33,15 @@ def _run_dict(r: IngestionRun, s: Source | None = None) -> dict:
             "error": r.error, "log": r.log}
 
 
+def _retrain_noise(db: Session, org_id: int) -> dict:
+    """Retrain the organization's noise filter on the latest items and feedback (cheap: well under a second)."""
+    from ..ml import noise
+
+    m = noise.train(db, org_id)
+    db.commit()
+    return {"trained": m is not None, "hidden": db.scalar(select(func.count()).select_from(Event).where(Event.org_id == org_id, Event.is_noise.is_(True))) or 0}
+
+
 @router.get("/sources")
 def sources(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     out = []
@@ -146,6 +155,7 @@ def cron_ingest(authorization: str | None = Header(default=None), db: Session = 
         for s in db.scalars(select(Source).where(Source.org_id == org.id, Source.adapter.in_(("rss", "gdelt")), Source.is_active.is_(True))):
             r = run_source(db, s)
             out.append({"source": s.key, "status": r.status, "new": r.new_documents})
+        _retrain_noise(db, org.id)
     from ..market.service import ingest as market_ingest
 
     m = market_ingest(db)
@@ -176,7 +186,8 @@ def bootstrap():
         if db.scalar(select(Organization.id).limit(1)) is not None:
             stats = sync_reference(db)
             db.commit()
-            return {"migrated": True, "seeded": False, "reference_sync": stats, "detail": "Tenant already exists; only public reference data was synced."}
+            noise_stats = {org_id: _retrain_noise(db, org_id) for org_id in db.scalars(select(Organization.id))}
+            return {"migrated": True, "seeded": False, "reference_sync": stats, "noise_filter": noise_stats, "detail": "Tenant already exists; only public reference data was synced."}
         seed(db, replay=True)
     return {"migrated": True, "seeded": True}
 
@@ -197,9 +208,11 @@ def public_refresh(db: Session = Depends(get_db)):
     if last and last.started_at and utcnow() - last.started_at < timedelta(minutes=55):
         return {"refreshed": False, "detail": "Refreshed less than an hour ago.", "last_run": {"status": last.status, "points": last.points, "started_at": iso(last.started_at)}}
     m = market_ingest(db)
-    out = []
+    out: list[dict] = []
+    noise_stats: dict = {}
     for org in db.scalars(select(Organization)):
         for s in db.scalars(select(Source).where(Source.org_id == org.id, Source.adapter.in_(("rss", "gdelt")), Source.is_active.is_(True))):
             r = run_source(db, s)
             out.append({"source": s.key, "status": r.status, "fetched": r.fetched, "new": r.new_documents, "events_created": r.events_created, "error": r.error})
-    return {"refreshed": True, "market": {"status": m.status, "points": m.points, "detail": m.detail}, "sources": out}
+        noise_stats = _retrain_noise(db, org.id)
+    return {"refreshed": True, "noise_filter": noise_stats, "market": {"status": m.status, "points": m.points, "detail": m.detail}, "sources": out}

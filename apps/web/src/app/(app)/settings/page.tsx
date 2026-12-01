@@ -9,6 +9,7 @@ import { ago, fmtDate } from "@/lib/format";
 import { useShell } from "@/components/shell-context";
 import { Badge, Button, Card, Field, Input, Modal, OriginBadge, Page, Q, Select, Tabs } from "@/components/ui";
 import { useToast } from "@/components/toast";
+import { NoiseFilterCard } from "@/components/noise-card";
 
 type Tab = "notifications" | "sources" | "demo" | "audit" | "access";
 
@@ -81,6 +82,7 @@ function Sources() {
   const toggle = useAction((id: number) => api(`sources/${id}/toggle`, { body: {} }), ["sources"]);
   return (
     <div className="space-y-4">
+      <NoiseFilterCard />
       <Card title="Sources" subtitle="Tier 1 official/primary · Tier 2 established media · Tier 3 aggregators. Live feeds require network access from the API host." actions={canManage && <Button size="sm" onClick={() => setAdd(true)}><Plus className="h-3.5 w-3.5" />Add RSS source</Button>} bodyClass="p-0">
         <AddSource open={add} onClose={() => setAdd(false)} />
         <Q q={src}>

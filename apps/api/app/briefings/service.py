@@ -39,7 +39,7 @@ def build_brief(db: Session, p: Principal, cites: CitationRegistry | None = None
     role = db.scalar(select(Role).where(Role.key == p.active_role))
     focus = set(role.focus_event_types if role else [])
     followed = set(followed_company_ids(db, p.employee_id))
-    events = db.scalars(select(Event).where(Event.org_id == p.org_id, Event.status != "superseded", Event.first_published_at >= now - timedelta(days=7))).unique().all()
+    events = db.scalars(select(Event).where(Event.org_id == p.org_id, Event.is_noise.is_(False), Event.status != "superseded", Event.first_published_at >= now - timedelta(days=7))).unique().all()
 
     def score(e: Event) -> float:
         s = e.relevance + (15 if e.event_type in focus else 0) + {"P0": 30, "P1": 15, "P2": 5}.get(e.priority, 0)
