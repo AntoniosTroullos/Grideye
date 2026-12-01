@@ -164,11 +164,12 @@ export function StatusBadge({ s }: { s?: string | null }) {
 
 export function OriginBadge({ o }: { o?: string | null }) {
   if (!o || o === "live") return o === "live" ? <Badge tone="ok" title="Retrieved from a live external source">live</Badge> : null;
-  const label = { synthetic: "synthetic", replay: "replay", public_reference: "public ref.", historical: "historical", simulated: "simulated", model: "model output" }[o] ?? o;
+  const label = { synthetic: "synthetic", replay: "replay", public_reference: "public ref.", historical: "historical", simulated: "simulated", model: "model output", user: "org. input" }[o] ?? o;
   const help = {
     synthetic: "Synthetic demo data. Not a real company record or Elia measurement.",
     replay: "Replayed from a fixed fixture for the demo.",
     public_reference: "Publicly known organization, used as reference context only.",
+    user: "Entered by the organization (e.g. its strategy brief). Its own assessment, not independently verified.",
   }[o];
   return <Badge tone="neutral" className="border-dashed" title={help}>{label}</Badge>;
 }

@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell, BookOpen, Bot, Building2, CalendarDays, ChevronsLeft, ChevronsRight, FileText, Gauge, Globe2, Landmark, LayoutDashboard,
-  Lightbulb, LogOut, Network, Radar, Search, Settings, ShieldAlert, Sparkles, TrendingUp, Users, FolderKanban, X,
+  Lightbulb, LogOut, Network, Radar, Search, Settings, ShieldAlert, Sparkles, Target, TrendingUp, Users, FolderKanban, X,
 } from "lucide-react";
 import { api, useAction, useApi } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -22,6 +22,7 @@ export const NAV = [
   { href: "/market", label: "Market Intelligence", icon: Radar },
   { href: "/map", label: "Global Intelligence Map", icon: Globe2 },
   { href: "/companies", label: "Companies & Partners", icon: Building2 },
+  { href: "/strategy", label: "Strategy Profile", icon: Target },
   { href: "/research", label: "AI Research", icon: Sparkles },
   { href: "/scenarios", label: "Strategic Scenarios", icon: TrendingUp },
   { href: "/infrastructure", label: "Infrastructure & Grid", icon: Network },

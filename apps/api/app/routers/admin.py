@@ -157,7 +157,8 @@ def bootstrap():
     """First-run setup for a fresh database: apply migrations, then seed the synthetic demo tenant.
 
     Safe to call repeatedly: migrations are idempotent and seeding only happens when no organization
-    exists yet, so it can never overwrite data. Resetting an existing tenant stays behind `demo:reset`.
+    exists yet, so it can never overwrite data. On an existing tenant it only adds missing public reference
+    companies, GDELT sources and strategy-brief relationships (``sync_reference``). Resetting an existing tenant stays behind `demo:reset`.
     """
     import os
 
@@ -165,7 +166,7 @@ def bootstrap():
     from alembic.config import Config
 
     from ..core.db import get_sessionmaker
-    from ..seed.seed import seed
+    from ..seed.seed import seed, sync_reference
 
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     cfg = Config(os.path.join(root, "alembic.ini"))
@@ -173,7 +174,9 @@ def bootstrap():
     command.upgrade(cfg, "head")
     with get_sessionmaker()() as db:
         if db.scalar(select(Organization.id).limit(1)) is not None:
-            return {"migrated": True, "seeded": False, "detail": "Tenant already exists; nothing seeded."}
+            stats = sync_reference(db)
+            db.commit()
+            return {"migrated": True, "seeded": False, "reference_sync": stats, "detail": "Tenant already exists; only public reference data was synced."}
         seed(db, replay=True)
     return {"migrated": True, "seeded": True}
 

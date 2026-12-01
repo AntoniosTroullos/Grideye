@@ -71,15 +71,19 @@ EMPLOYEES = [
 
 # GDELT DOC 2.0 query: grid, interconnector and power-market news naming home-market players.
 GDELT_GRID_QUERY = ('("transmission system operator" OR interconnector OR HVDC OR "offshore grid" OR "power grid" OR "grid connection" '
-                    'OR Elia OR 50Hertz OR TenneT OR Amprion OR TransnetBW OR ENTSO-E) sourcelang:english')
+                    'OR Elia OR 50Hertz OR TenneT OR Amprion OR TransnetBW OR ENTSO-E OR "National Grid" OR Terna OR Redeia) sourcelang:english')
 
 PUBLIC_COMPANIES = [
     # name, aliases, type, city, country, lat, lon, relationship, description
     ("Elia Group", ["Elia", "Elia Transmission Belgium"], "tso", "Brussels", "BE", 50.86, 4.36, "self", "Belgian transmission system operator group (public reference data only)."),
     ("50Hertz Transmission", ["50Hertz"], "tso", "Berlin", "DE", 52.53, 13.37, "self", "German TSO in the north and east of Germany, part of Elia Group (public reference data only)."),
-    ("TenneT", ["TenneT TSO"], "tso", "Arnhem", "NL", 51.98, 5.91, "peer", "Dutch-German transmission system operator (public reference data only)."),
-    ("RTE", ["Réseau de Transport d'Électricité"], "tso", "Paris", "FR", 48.89, 2.24, "peer", "French transmission system operator (public reference data only)."),
-    ("Amprion", [], "tso", "Dortmund", "DE", 51.51, 7.47, "peer", "German transmission system operator (public reference data only)."),
+    # Competitors per the organization's competitive landscape (see COMPETITIVE_LANDSCAPE below).
+    ("TenneT", ["TenneT TSO"], "tso", "Arnhem", "NL", 51.98, 5.91, "competitor", "Dutch-German transmission system operator (public reference data only)."),
+    ("National Grid", ["National Grid plc", "National Grid Ventures", "National Grid Electricity Transmission"], "tso", "London", "GB", 51.51, -0.12, "competitor", "UK and US electricity transmission owner and interconnector developer (public reference data only)."),
+    ("Amprion", [], "tso", "Dortmund", "DE", 51.51, 7.47, "competitor", "German transmission system operator (public reference data only)."),
+    ("Terna", ["Terna S.p.A.", "Terna Rete Italia"], "tso", "Rome", "IT", 41.93, 12.47, "competitor", "Italian transmission system operator (public reference data only)."),
+    ("RTE", ["Réseau de Transport d'Électricité"], "tso", "Paris", "FR", 48.89, 2.24, "competitor", "French transmission system operator (public reference data only)."),
+    ("Redeia", ["Red Eléctrica", "Red Electrica", "Red Eléctrica de España"], "tso", "Alcobendas", "ES", 40.54, -3.64, "competitor", "Spanish transmission system operator group (public reference data only)."),
     ("ENTSO-E", ["European Network of Transmission System Operators for Electricity"], "eu_body", "Brussels", "BE", 50.84, 4.37, "none", "Association of European TSOs (public reference data only)."),
     ("ACER", ["Agency for the Cooperation of Energy Regulators"], "regulator", "Ljubljana", "SI", 46.05, 14.51, "none", "EU agency for energy regulators (public reference data only)."),
     ("European Commission", ["the Commission", "DG ENER"], "eu_body", "Brussels", "BE", 50.84, 4.38, "none", "EU executive (public reference data only)."),
@@ -92,7 +96,109 @@ PUBLIC_COMPANIES = [
     ("Vattenfall", ["Vattenfall Europe"], "utility", "Stockholm", "SE", 59.33, 18.06, "watch", "Swedish state-owned utility with large German and Dutch operations (public reference data only)."),
     ("Ørsted", ["Orsted", "DONG Energy", "Dong Energy"], "developer", "Fredericia", "DK", 55.57, 9.75, "watch", "Danish offshore wind developer (public reference data only)."),
     ("EnBW", ["EnBW Energie Baden-Württemberg"], "utility", "Karlsruhe", "DE", 49.01, 8.40, "watch", "German utility; parent of TransnetBW (public reference data only)."),
+    # Group ventures and partners named in the organization's partnership and M&A strategy (Dec 2026).
+    ("WindGrid", [], "developer", "Brussels", "BE", 50.86, 4.36, "self", "Elia Group's international growth arm for offshore and interconnector projects (public reference data only)."),
+    ("re.alto", ["realto", "re.alto energy"], "startup", "Brussels", "BE", 50.86, 4.36, "self", "Elia Group digital venture: energy data and API marketplace (public reference data only)."),
+    ("CPP Investments", ["Canada Pension Plan Investment Board", "CPPIB"], "investor", "Toronto", "CA", 43.65, -79.38, "partner", "Canadian pension investor; co-acquired the Tarchon interconnector project with Elia Group (public reference data only)."),
+    ("ATLAS Infrastructure", ["ATLAS Infrastructure Partners"], "investor", "London", "GB", 51.51, -0.13, "partner", "Global listed-infrastructure investor (public reference data only)."),
+    ("BlackRock", ["BlackRock Inc", "Global Infrastructure Partners"], "investor", "New York", "US", 40.73, -74.00, "partner", "Asset manager with infrastructure funds (public reference data only)."),
+    ("Copenhagen Infrastructure Partners", [], "investor", "Copenhagen", "DK", 55.68, 12.57, "watch", "Infrastructure fund manager; seller of the Tarchon interconnector project (public reference data only)."),
+    ("Swissgrid", [], "tso", "Aarau", "CH", 47.39, 8.05, "partner", "Swiss transmission system operator; Grid Innovation Alliance member (public reference data only)."),
+    ("SSEN Transmission", ["Scottish and Southern Electricity Networks Transmission", "SSEN"], "tso", "Perth", "GB", 56.40, -3.44, "partner", "Transmission owner in the north of Scotland; HansaLink partner (public reference data only)."),
+    ("Elli", ["Volkswagen Group Charging", "Elli Mobility"], "e_mobility", "Berlin", "DE", 52.52, 13.40, "partner", "Volkswagen Group's charging and energy company (public reference data only)."),
+    ("energyRe", ["energyRe Giga"], "developer", "New York", "US", 40.75, -73.99, "partner", "US clean energy developer holding offshore transmission rights; Elia Group holds a stake via WindGrid (public reference data only)."),
 ]
+
+# Competitive landscape supplied by the organization (Dec 2026). Elia Transmission Belgium and 50Hertz are natural
+# monopolies at home; competition is for supply-chain capacity (HVDC cables, transformers), institutional capital,
+# talent and cross-border offshore projects. The overlap text is the organization's own assessment, not reported fact.
+COMPETITIVE_LANDSCAPE = {
+    "TenneT": (["NL", "DE"], ["offshore grid", "HVDC", "interconnector"], "Direct rival in North Sea offshore grid expansion, HVDC supply chain procurement, and German transmission territory."),
+    "National Grid": (["GB", "US"], ["interconnector", "HVDC", "offshore transmission"], "Competes directly with WindGrid for UK subsea interconnectors and US offshore transmission projects (e.g. New York Bight)."),
+    "Amprion": (["DE"], ["transformers", "HVDC", "onshore grid"], "Competes for regulatory talent, capital allocation, and grid equipment within the German market alongside 50Hertz."),
+    "Terna": (["IT"], ["HVDC", "interconnector"], "Major European TSO benchmark competing for institutional infrastructure investors and EU grid funding."),
+    "RTE": (["FR"], ["interconnector", "balancing"], "Key benchmark for cross-border interconnector capacity and continental grid balancing technologies."),
+    "Redeia": (["ES"], ["renewable integration", "interconnector"], "Peer in high-renewable penetration grid management and international infrastructure investment."),
+}
+COMPETITOR_PROVENANCE = "Company facts: public reference, entered manually; verify before use. Competitive overlap: the organization's own assessment (competitive landscape, Dec 2026)."
+
+
+def _public_company_fields(name: str, aliases: list[str], ctype: str, city: str, cc: str, lat: float, lon: float, rel: str, desc: str) -> dict:
+    f = dict(name=name, aliases=aliases, company_type=ctype, hq_city=city, hq_country=cc, lat=lat, lon=lon, description=desc, org_relationship=rel,
+             data_origin="public_reference", provenance="Basic public reference facts entered manually; verify before use.")
+    if name in COMPETITIVE_LANDSCAPE:
+        countries, tech, overlap = COMPETITIVE_LANDSCAPE[name]
+        f.update(countries_active=countries, technologies=tech, description=f"{desc} Competitive overlap: {overlap}", provenance=COMPETITOR_PROVENANCE)
+    return f
+
+
+# GDELT DOC 2.0 query for news on the strategy profile's partner and target segments.
+GDELT_STRATEGY_QUERY = ('("Grid Innovation Alliance" OR HansaLink OR Tarchon OR "offshore transmission" OR "multi-purpose interconnector" '
+                        'OR DERMS OR "infrastructure fund" OR "subsea cable" OR "demand response" OR WindGrid) sourcelang:english')
+GDELT_TERMS = "GDELT DOC 2.0 API: free and open; cite the GDELT Project. Headlines and links only; each outlet's own terms apply to the article."
+GDELT_SOURCES = [
+    ("gdelt-grid-news", "GDELT: European grid and power news", GDELT_GRID_QUERY),
+    ("gdelt-strategy", "GDELT: partner and M&A target segments", GDELT_STRATEGY_QUERY),
+]
+
+# Relationships stated in the organization's strategy brief (Dec 2026): (from, to, type, description).
+STRATEGY_RELATIONSHIPS = [
+    ("Elia Group", "WindGrid", "owns", "International growth arm (M&A vehicle)"),
+    ("Elia Group", "re.alto", "owns", "Digital venture (energy data marketplace)"),
+    ("WindGrid", "energyRe", "invests_in", "Stake in energyRe Giga (US offshore transmission)"),
+    ("Elia Group", "CPP Investments", "partner", "Co-investor: joint acquisition of the Tarchon interconnector (DE-UK) from CIP"),
+    ("Elia Group", "ATLAS Infrastructure", "partner", "Institutional co-investor in offshore interconnectors"),
+    ("Elia Group", "BlackRock", "partner", "Institutional co-investor in offshore interconnectors"),
+    *[("Elia Group", n, "partner", "Grid Innovation Alliance (co-opetition)") for n in ("TenneT", "RTE", "Terna", "Amprion", "Swissgrid", "Redeia")],
+    ("Elia Group", "SSEN Transmission", "partner", "HansaLink multi-purpose interconnector"),
+    ("Elia Group", "Elli", "partner", "E-mobility flexibility integration"),
+    *[("Elia Group", n, "competitor", "Competitive landscape: supply chain, capital and offshore projects") for n in ("TenneT", "National Grid", "Amprion", "Terna", "RTE", "Redeia")],
+]
+
+
+def sync_reference(db: Session) -> dict:
+    """Idempotently bring every tenant's public reference data up to date without touching demo or user records.
+
+    Creates missing public companies (and refreshes the ones still marked ``public_reference``), the GDELT
+    sources, and the relationships from the organization's strategy brief. Safe to run on every bootstrap.
+    """
+    stats = {"companies_added": 0, "companies_updated": 0, "sources_added": 0, "relationships_added": 0}
+    for org in db.scalars(select(Organization)):
+        by_name = {c.name: c for c in db.scalars(select(Company).where(Company.org_id == org.id))}
+        for row in PUBLIC_COMPANIES:
+            fields = _public_company_fields(*row)
+            c = by_name.get(row[0])
+            if c is None:
+                c = Company(org_id=org.id, **fields)
+                db.add(c)
+                by_name[row[0]] = c
+                stats["companies_added"] += 1
+            elif c.data_origin == "public_reference" and any(getattr(c, k) != v for k, v in fields.items()):
+                for k, v in fields.items():
+                    setattr(c, k, v)
+                stats["companies_updated"] += 1
+        db.flush()
+        sources = {s.key: s for s in db.scalars(select(Source).where(Source.org_id == org.id))}
+        for key, name, query in GDELT_SOURCES:
+            if key in sources:
+                sources[key].url = query
+            else:
+                db.add(Source(org_id=org.id, key=key, name=name, publisher="GDELT Project (aggregated outlets)", category="news", adapter="gdelt", url=query,
+                              trust_tier=3, is_active=True, fetch_interval_minutes=60, terms_note=GDELT_TERMS, data_origin="live"))
+                stats["sources_added"] += 1
+        existing = {(r.from_company_id, r.to_company_id, r.relation_type) for r in db.scalars(select(CompanyRelationship).where(CompanyRelationship.org_id == org.id))}
+        for a, b, rel, desc in STRATEGY_RELATIONSHIPS:
+            if a not in by_name or b not in by_name:
+                continue
+            k = (by_name[a].id, by_name[b].id, rel)
+            if k not in existing:
+                db.add(CompanyRelationship(org_id=org.id, from_company_id=k[0], to_company_id=k[1], relation_type=rel, description=f"{desc} (per the organization's strategy brief)",
+                                           evidence_status="confirmed", sensitivity="public", data_origin="user"))
+                existing.add(k)
+                stats["relationships_added"] += 1
+    db.flush()
+    return stats
+
 
 SYNTHETIC_COMPANIES = [
     dict(name="Voltaris Cables", aliases=["Voltaris"], company_type="supplier", hq_city="Ghent", hq_country="BE", lat=51.07, lon=3.73,
@@ -167,11 +273,10 @@ def seed(db: Session, replay: bool = True) -> None:
     presenter = emp["demo"]
 
     comp: dict[str, Company] = {}
-    for name, aliases, ctype, city, cc, lat, lon, rel, desc in PUBLIC_COMPANIES:
-        c = Company(org_id=org.id, name=name, aliases=aliases, company_type=ctype, hq_city=city, hq_country=cc, lat=lat, lon=lon, description=desc,
-                    org_relationship=rel, data_origin="public_reference", provenance="Basic public reference facts entered manually; verify before use.")
+    for row in PUBLIC_COMPANIES:
+        c = Company(org_id=org.id, **_public_company_fields(*row))
         db.add(c)
-        comp[name] = c
+        comp[row[0]] = c
     for d in SYNTHETIC_COMPANIES:
         c = Company(org_id=org.id, data_origin="synthetic", provenance="Fictional company for the GRIDEYE demonstration.", **d)
         db.add(c)
@@ -378,9 +483,6 @@ def seed(db: Session, replay: bool = True) -> None:
     for key, name, pub, cat, url, tier in live:
         db.add(Source(org_id=org.id, key=key, name=name, publisher=pub, category=cat, adapter="rss", url=url, trust_tier=tier, is_active=True,
                       terms_note="Public RSS feed; headlines/summaries only, link back to the original. Feed URL to be verified in the deployment environment.", data_origin="live"))
-    db.add(Source(org_id=org.id, key="gdelt-grid-news", name="GDELT: European grid and power news", publisher="GDELT Project (aggregated outlets)", category="news",
-                  adapter="gdelt", url=GDELT_GRID_QUERY, trust_tier=3, is_active=True, fetch_interval_minutes=60,
-                  terms_note="GDELT DOC 2.0 API: free and open; cite the GDELT Project. Headlines and links only; each outlet's own terms apply to the article.", data_origin="live"))
     for key, name, pub, cat, tier in [
         ("replay-voltaris-newsroom", "Voltaris Cables newsroom (synthetic replay)", "Voltaris Cables (newsroom)", "official_company", 1),
         ("replay-gridwire", "Grid Industry Wire (synthetic replay)", "Grid Industry Wire", "news", 2),
@@ -390,6 +492,8 @@ def seed(db: Session, replay: bool = True) -> None:
     ]:
         db.add(Source(org_id=org.id, key=key, name=name, publisher=pub, category=cat, adapter="replay", url="demo_scenario.json", trust_tier=tier, is_active=True,
                       terms_note="Synthetic demo content replayed from a fixture; clearly labelled in the UI.", data_origin="synthetic"))
+    db.flush()
+    sync_reference(db)
     db.commit()
 
     if replay:

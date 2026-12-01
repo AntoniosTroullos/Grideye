@@ -41,7 +41,7 @@ Live data is refreshed by the daily cron (`/v1/internal/ingest`, secret-protecte
 | `live` | Retrieved from a live external source | green *live* |
 | `synthetic` | Fictional demo data (companies, employees, notes, projects, network, replayed news) | dashed *synthetic* |
 | `public_reference` | Real, publicly known organization used only as context; no non-public data | dashed *public ref.* |
-| `user` | Created by a signed-in user in this deployment | — |
+| `user` | Entered by the organization: created by a signed-in user, or taken from its strategy brief (`strategy/profile.py`) | dashed *org. input* |
 
 ## Evidence status (`scoring-v1`)
 
@@ -140,3 +140,4 @@ Every KPI tile shows its unit and this definition on hover. Window = the global 
 | `finance-v1` | `finance/engine.py` | NPV, IRR, payback, sensitivity |
 | `dcpf-synthetic-v1` | `engineering/dcpf.py` | network scenarios |
 | `grideye-extractive-v1` | `ai/assistant.py` | offline answer composer |
+| `strategy-profile-v1` | `strategy/profile.py` | competitors, partnership pillars, M&A segments and their keyword/company matching |
