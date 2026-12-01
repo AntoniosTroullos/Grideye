@@ -1,0 +1,149 @@
+"""Sources, ingestion runs, demo replay controls, audit log, health and cron."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Header, HTTPException
+from pydantic import BaseModel, HttpUrl
+from sqlalchemy import desc, func, select, text
+from sqlalchemy.orm import Session
+
+from ..auth.access import Principal
+from ..auth.service import audit, get_principal
+from ..core.clock import utcnow
+from ..core.db import get_db
+from ..core.models import AuditLog, Employee, Event, IngestionRun, Organization, Source
+from ..core.settings import get_settings
+from ..demo.replay import MAX_STAGE, run_replay_stage
+from ..ingestion.pipeline import run_source
+from .common import iso
+
+router = APIRouter(tags=["admin"])
+
+
+@router.get("/health")
+def health(db: Session = Depends(get_db)):
+    db.execute(text("select 1"))
+    s = get_settings()
+    return {"ok": True, "env": s.app_env, "llm_provider": "anthropic" if (s.anthropic_api_key and s.llm_provider != "extractive") else "extractive", "notification_mode": s.notification_mode, "time": utcnow().isoformat()}
+
+
+def _run_dict(r: IngestionRun, s: Source | None = None) -> dict:
+    return {"id": r.id, "source_id": r.source_id, "source": s.name if s else None, "started_at": iso(r.started_at), "finished_at": iso(r.finished_at), "status": r.status, "fetched": r.fetched,
+            "new_documents": r.new_documents, "duplicates": r.duplicates, "syndicated": r.syndicated, "events_created": r.events_created, "events_updated": r.events_updated, "alerts_created": r.alerts_created,
+            "error": r.error, "log": r.log}
+
+
+@router.get("/sources")
+def sources(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    out = []
+    for s in db.scalars(select(Source).where(Source.org_id == p.org_id).order_by(Source.adapter, Source.name)):
+        out.append({"id": s.id, "key": s.key, "name": s.name, "publisher": s.publisher, "category": s.category, "adapter": s.adapter, "url": s.url, "trust_tier": s.trust_tier, "is_active": s.is_active,
+                    "last_fetched_at": iso(s.last_fetched_at), "last_success_at": iso(s.last_success_at), "last_error": s.last_error, "consecutive_failures": s.consecutive_failures, "item_count": s.item_count,
+                    "terms_note": s.terms_note, "data_origin": s.data_origin})
+    return out
+
+
+class SourceIn(BaseModel):
+    name: str
+    publisher: str
+    category: str = "news"
+    url: HttpUrl
+    trust_tier: int = 2
+
+
+@router.post("/sources")
+def add_source(body: SourceIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    p.require("sources:manage")
+    key = "rss-" + "".join(ch if ch.isalnum() else "-" for ch in body.name.lower())[:60]
+    s = Source(org_id=p.org_id, key=key, name=body.name, publisher=body.publisher, category=body.category, adapter="rss", url=str(body.url), trust_tier=max(1, min(3, body.trust_tier)),
+               terms_note="Added by an administrator; confirm the feed's terms permit automated retrieval.", data_origin="live")
+    db.add(s)
+    audit(db, p, "source.create", "source", None, url=str(body.url))
+    db.commit()
+    return {"id": s.id}
+
+
+@router.post("/sources/{sid}/toggle")
+def toggle_source(sid: int, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    p.require("sources:manage")
+    s = db.get(Source, sid)
+    if not s or s.org_id != p.org_id:
+        raise HTTPException(404, "Source not found")
+    s.is_active = not s.is_active
+    db.commit()
+    return {"is_active": s.is_active}
+
+
+@router.post("/sources/{sid}/run")
+def run_one(sid: int, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    p.require("ingestion:run")
+    s = db.get(Source, sid)
+    if not s or s.org_id != p.org_id:
+        raise HTTPException(404, "Source not found")
+    r = run_source(db, s, max_stage=MAX_STAGE if s.adapter == "replay" else None)
+    audit(db, p, "ingestion.run", "source", s.id, status=r.status)
+    db.commit()
+    return _run_dict(r, s)
+
+
+@router.get("/ingestion/runs")
+def runs(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    rows = db.execute(select(IngestionRun, Source).join(Source, Source.id == IngestionRun.source_id).where(Source.org_id == p.org_id).order_by(desc(IngestionRun.id)).limit(50)).all()
+    return [_run_dict(r, s) for r, s in rows]
+
+
+@router.get("/demo/state")
+def demo_state(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    from ..core.models import SourceDocument
+
+    n = db.scalar(select(func.count()).select_from(SourceDocument).where(SourceDocument.org_id == p.org_id, SourceDocument.data_origin == "synthetic")) or 0
+    voltaris = db.scalar(select(Event).where(Event.org_id == p.org_id, Event.title.ilike("%Voltaris%")).limit(1))
+    stage = 1 if not voltaris else (3 if voltaris.document_count >= 2 else 2)
+    return {"stage": stage, "max_stage": MAX_STAGE, "synthetic_documents": n, "key_event_id": voltaris.id if voltaris else None,
+            "stages": {1: "Background market activity", 2: "First unverified report: Helion in talks to acquire Voltaris", 3: "Official announcement + syndicated copy (deduplicated, status confirmed)"}}
+
+
+@router.post("/demo/replay/{stage}")
+def demo_replay(stage: int, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    p.require("ingestion:run")
+    if stage < 1 or stage > MAX_STAGE:
+        raise HTTPException(422, "Unknown stage")
+    rs = run_replay_stage(db, p.org_id, stage)
+    audit(db, p, "demo.replay", None, None, stage=stage)
+    db.commit()
+    return {"stage": stage, "runs": [_run_dict(r) for r in rs if r.fetched]}
+
+
+@router.post("/demo/reset")
+def demo_reset(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Rebuild the synthetic demo tenant (stage 1). Destroys all data in this database."""
+    p.require("demo:reset")
+    if get_settings().app_env == "production" and not get_settings().cron_secret:
+        raise HTTPException(403, "Reset disabled in production")
+    from ..seed.seed import reset, seed
+
+    reset(db)
+    seed(db, replay=True)
+    return {"ok": True}
+
+
+@router.get("/audit")
+def audit_log(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    p.require("audit:read")
+    rows = db.scalars(select(AuditLog).where(AuditLog.org_id == p.org_id).order_by(desc(AuditLog.id)).limit(200)).all()
+    names = {e.id: e.name for e in db.scalars(select(Employee))}
+    return [{"id": a.id, "actor": names.get(a.actor_id), "action": a.action, "target_type": a.target_type, "target_id": a.target_id, "detail": a.detail, "created_at": iso(a.created_at)} for a in rows]
+
+
+@router.post("/internal/ingest")
+def cron_ingest(authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
+    """Scheduled ingestion of all active live sources (Vercel Cron / external scheduler)."""
+    secret = get_settings().cron_secret
+    if not secret or authorization != f"Bearer {secret}":
+        raise HTTPException(401, "Unauthorized")
+    out = []
+    for org in db.scalars(select(Organization)):
+        for s in db.scalars(select(Source).where(Source.org_id == org.id, Source.adapter == "rss", Source.is_active.is_(True))):
+            r = run_source(db, s)
+            out.append({"source": s.key, "status": r.status, "new": r.new_documents})
+    return {"runs": out}

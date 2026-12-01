@@ -13,7 +13,7 @@ import argparse
 import os
 from datetime import date, timedelta
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from ..auth.access import ALL_ROLE_KEYS, PERMISSION_DESCRIPTIONS, ROLE_PERMISSIONS

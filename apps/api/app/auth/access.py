@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from fastapi import HTTPException
-from sqlalchemy import and_, false, or_
+from sqlalchemy import and_, any_, false, or_
 from sqlalchemy.sql import ColumnElement
 
 SENSITIVITY_ORDER = ["public", "internal", "confidential", "restricted"]
@@ -74,7 +74,7 @@ def record_filter(principal: Principal, model, *, author_col: str | None = "auth
     clauses = [sens.in_(principal.allowed_levels())]
     depts = getattr(model, "allowed_departments", None)
     if depts is not None:
-        clauses.append(or_(depts == [], depts.is_(None), depts.any(principal.department)))
+        clauses.append(or_(depts == [], depts.is_(None), any_(depts) == principal.department))
     readable = and_(*clauses)
     if author_col and hasattr(model, author_col):
         readable = or_(readable, getattr(model, author_col) == principal.employee_id)
