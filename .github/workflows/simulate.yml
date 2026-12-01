@@ -1,0 +1,50 @@
+name: Market simulation (PyPSA)
+
+# Runs the GRIDEYE zonal market model on this week's live data and the current news, and writes the
+# results to the GRIDEYE database. Needs one repository secret: GRIDEYE_DATABASE_URL (the Neon connection
+# string, the same value as DATABASE_URL on the API). Without it the run still solves and uploads the
+# results as a workflow artifact, so it can be checked before any database is connected.
+
+on:
+  schedule:
+    - cron: "30 5 * * *"   # daily, 07:30 Athens time in winter
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Days of history to simulate"
+        default: "7"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: simulate
+  cancel-in-progress: false
+
+jobs:
+  simulate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/sim
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/sim/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q
+      - name: Run scenarios
+        env:
+          GRIDEYE_DATABASE_URL: ${{ secrets.GRIDEYE_DATABASE_URL }}
+        run: python -m grideye_sim.run --days "${{ github.event.inputs.days || '7' }}" --out results.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulation-results
+          path: apps/sim/results.json
+          if-no-files-found: ignore
+          retention-days: 7

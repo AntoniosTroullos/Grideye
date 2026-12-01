@@ -170,18 +170,11 @@ def bootstrap():
     exists yet, so it can never overwrite data. On an existing tenant it only adds missing public reference
     companies, GDELT sources and strategy-brief relationships (``sync_reference``). Resetting an existing tenant stays behind `demo:reset`.
     """
-    import os
-
-    from alembic import command
-    from alembic.config import Config
-
     from ..core.db import get_sessionmaker
+    from ..core.migrate import upgrade_to_head
     from ..seed.seed import seed, sync_reference
 
-    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    cfg = Config(os.path.join(root, "alembic.ini"))
-    cfg.set_main_option("script_location", os.path.join(root, "migrations"))
-    command.upgrade(cfg, "head")
+    upgrade_to_head()
     with get_sessionmaker()() as db:
         if db.scalar(select(Organization.id).limit(1)) is not None:
             stats = sync_reference(db)

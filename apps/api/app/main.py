@@ -1,15 +1,34 @@
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
+from .core.migrate import ensure_schema_once
 from .core.settings import get_settings
-from .routers import admin, alerts, auth, intel, knowledge, market, ml, strategy, workspace
+from .routers import admin, alerts, auth, intel, knowledge, market, ml, sim, strategy, workspace
 
 app = FastAPI(title="GRIDEYE API", version="0.1.0", description="AI-native market and organizational intelligence platform (hackathon build).")
 app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origins, allow_credentials=True, allow_methods=["*"], allow_headers=["*"], expose_headers=["x-session-token"])
 
-for r in (auth.router, intel.router, knowledge.router, alerts.router, workspace.router, market.router, strategy.router, ml.router, admin.router):
+
+
+@app.middleware("http")
+async def schema_guard(request: Request, call_next):
+    """First request per process: make sure the database schema matches this code (see core/migrate.py)."""
+    if get_settings().auto_migrate:
+        try:
+            await run_in_threadpool(ensure_schema_once)
+        except Exception:  # noqa: BLE001 - report cleanly instead of failing every query with a column error
+            import logging
+
+            logging.getLogger(__name__).exception("Schema upgrade failed")
+            return JSONResponse({"detail": "The database is being updated or unavailable. Please retry in a minute."}, status_code=503)
+    return await call_next(request)
+
+
+for r in (auth.router, intel.router, knowledge.router, alerts.router, workspace.router, market.router, strategy.router, ml.router, sim.router, admin.router):
     app.include_router(r, prefix="/v1")
 # Unprefixed health for platform probes.
 app.add_api_route("/health", admin.health, methods=["GET"])

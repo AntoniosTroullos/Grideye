@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", "../../.env"), extra="ignore")
 
     app_env: str = "local"  # local | ci | staging | production
+    auto_migrate: bool = True  # upgrade the schema to the code's Alembic head on the first request (core/migrate.py)
     database_url: str = "postgresql+psycopg://grideye:grideye@localhost:5432/grideye"
 
     # Web origins allowed to call the API directly (the web app normally proxies).

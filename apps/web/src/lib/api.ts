@@ -23,9 +23,17 @@ export async function api<T = unknown>(path: string, init?: { method?: string; b
     throw new ApiError(401, "Signed out");
   }
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      // A crashed or misrouted server answers with HTML or plain text: report the status, never a JSON parse error.
+      throw new ApiError(res.status, res.ok ? "The server sent an unreadable response. Please retry." : `The server hit an error (HTTP ${res.status}). Please retry in a moment; if it persists, tell an administrator.`);
+    }
+  }
   if (!res.ok) {
-    const detail = data?.detail;
+    const detail = (data as { detail?: unknown } | null)?.detail;
     throw new ApiError(res.status, typeof detail === "string" ? detail : Array.isArray(detail) ? detail.map((d: { msg: string }) => d.msg).join("; ") : `Request failed (${res.status})`);
   }
   return data as T;
