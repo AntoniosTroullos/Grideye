@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "functions": { "index.py": { "maxDuration": 60 } },
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.py" }],
+  "functions": { "api/index.py": { "maxDuration": 60, "includeFiles": "{app,migrations}/**" } },
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }],
   "crons": [{ "path": "/v1/internal/ingest", "schedule": "0 6 * * *" }]
 }

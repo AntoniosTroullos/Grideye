@@ -11,7 +11,7 @@ _Last updated: 2026-12-01_
 - **Organizational memory**: meeting notes → extraction → review/edit → confirm; knowledge requests → answer → answerer confirms → profile updated → requester and cleared followers notified.
 - **Engines**: `finance-v1` (NPV, IRR, payback, sensitivity, inputs hash), `dcpf-synthetic-v1` (10-bus DC power flow, 96 × 15 min).
 - **Web**: Next.js 16 BFF proxy (HttpOnly cookie, SSE pass-through), shell with search, filters, notifications, role selector and assistant drawer; six role dashboards (every KPI has unit + definition); event viewer; map; company profiles; research; knowledge; meetings; alerts; scenarios; infrastructure; regulatory; projects; innovation; team; reports; settings with demo replay.
-- **Deployment files**: `apps/api/index.py` + `vercel.json` (daily cron to `/v1/internal/ingest`, secret-protected), `apps/api/Dockerfile`, `.env.example`.
+- **Deployment files**: `apps/api/api/index.py` + `vercel.json` (daily cron to `/v1/internal/ingest`, secret-protected), `apps/api/Dockerfile`, `.env.example`.
 
 ## Tests
 

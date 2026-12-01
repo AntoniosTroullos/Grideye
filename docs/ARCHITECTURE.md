@@ -76,7 +76,7 @@ Each notification gets delivery rows per channel from the recipient's preference
 ## Deployment topology
 
 - Web: Vercel project, root `apps/web`, env `GRIDEYE_API_URL`.
-- API: Vercel Python project, root `apps/api` (`index.py`, `vercel.json` with a daily cron to `/v1/internal/ingest` protected by `CRON_SECRET`), or the provided Dockerfile on any container host for long-running work.
+- API: Vercel Python project, root `apps/api` (`api/index.py`, `vercel.json` with a daily cron to `/v1/internal/ingest` protected by `CRON_SECRET`), or the provided Dockerfile on any container host for long-running work.
 - Database: Neon (or any Postgres with pgvector). Migrations with Alembic; seed with `python -m app.seed.seed --reset`.
 
 ## Decisions
