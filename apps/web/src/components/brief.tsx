@@ -11,7 +11,7 @@ type Brief = {
   major_developments: { cite: string; event_id: number; title: string; priority: string; status: string; confidence: number; implications_for_role: string[]; why_for_you: string[] }[];
   critical_alerts: { id: number; title: string; priority: string; link: string }[];
   company_updates: { company_id: number; company: string; events: { event_id: number; title: string; status: string }[] }[];
-  new_internal_knowledge: { id: number; content: string; company?: string; author?: string; type?: string }[];
+  new_internal_knowledge: { id?: number; cite?: string; content: string; company?: string; author?: string; type?: string }[];
   opportunities: { id: number; title: string; score: number; company_id: number | null }[];
   upcoming_meetings: { id: number; title: string; starts_at: string }[];
   follow_ups: { id: number; title: string; due: string | null }[];
@@ -54,7 +54,7 @@ export function DailyBrief() {
             {b.new_internal_knowledge.length > 0 && (
               <section>
                 <h3 className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-faint"><HelpCircle className="h-3 w-3" />New internal knowledge</h3>
-                <ul className="space-y-1">{b.new_internal_knowledge.slice(0, 4).map((k) => <li key={k.id} className="text-muted">{k.content} {k.author && <span className="text-faint">· {k.author}</span>}</li>)}</ul>
+                <ul className="space-y-1">{b.new_internal_knowledge.slice(0, 4).map((k, i) => <li key={k.cite ?? i} className="text-muted">{k.content} {k.author && <span className="text-faint">· {k.author}</span>}</li>)}</ul>
               </section>
             )}
           </div>

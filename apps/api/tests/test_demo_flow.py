@@ -121,7 +121,8 @@ def test_knowledge_request_loop(client, as_user):
     pieter, lukas = as_user("pieter.claes"), as_user("lukas.weber")
     experts = client.get("/v1/experts", params={"topic": "Voltaris"}, headers=pieter).json()
     lukas_id = next(x["id"] for x in experts if x["name"] == "Lukas Weber")
-    kr = client.post("/v1/knowledge-requests", json={"recipient_id": lukas_id, "question": "Does the NSL-2 cable contract contain a change-of-control clause?"}, headers=pieter)
+    vid = next(c["id"] for c in client.get("/v1/companies", params={"q": "Voltaris"}, headers=pieter).json())
+    kr = client.post("/v1/knowledge-requests", json={"recipient_id": lukas_id, "company_id": vid, "question": "Does the NSL-2 cable contract contain a change-of-control clause?"}, headers=pieter)
     assert kr.status_code == 200, kr.text
     kid = kr.json()["id"]
     assert client.post(f"/v1/knowledge-requests/{kid}/answer", json={"answer": "Yes, clause 14.2 allows termination on change of control."}, headers=lukas).status_code == 200
@@ -129,6 +130,14 @@ def test_knowledge_request_loop(client, as_user):
     know = client.get("/v1/knowledge", params={"q": "change of control"}, headers=pieter).json()
     rows = know["items"] if isinstance(know, dict) else know
     assert any("14.2" in k["content"] for k in rows)
+    # Spec step 14: another authorized follower of the company gets the enriched update.
+    marc = client.get("/v1/notifications", headers=as_user("marc.vermeulen")).json()["items"]
+    assert any(n["kind"] == "knowledge_update" and "Voltaris" in n["title"] for n in marc)
+    brief = client.get("/v1/briefings/today", headers=as_user("marc.vermeulen")).json()
+    assert any("14.2" in k["content"] for k in brief["new_internal_knowledge"]), brief["new_internal_knowledge"]
+    # The answered gap no longer appears for the requester.
+    gaps = client.get(f"/v1/companies/{vid}", headers=pieter).json()["knowledge_gaps"]
+    assert not any("change-of-control" in g["question"] for g in gaps)
 
 
 def test_meeting_note_requires_confirmation(client, as_user):

@@ -1,0 +1,91 @@
+# Architecture
+
+GRIDEYE is two deployable units and one database. No microservices, no queue: ingestion runs inside the API (triggered by an admin, the demo replay, or a cron call), which is enough for hackathon volumes and keeps the system easy to operate.
+
+```
+ Browser ──► Next.js (apps/web)                         FastAPI (apps/api)                    PostgreSQL + pgvector
+            ├─ App Router pages (client components)     ├─ /v1 routers (auth, intel, knowledge, ├─ ~36 tables (see DATA_MODEL.md)
+            └─ /api/gx/[...path]  BFF proxy ──Bearer──►  │   alerts, workspace, admin)           ├─ generated tsvector + GIN for search
+               (HttpOnly cookie → Bearer, SSE passthru)  ├─ ingestion pipeline ◄── RSS / replay  └─ vector(1024) columns reserved for
+                                                         ├─ intel: classify, link, geo, score       semantic retrieval
+                                                         ├─ alerts: route, deliver (sandbox)
+                                                         ├─ ai: tools, citations, providers ──► Anthropic API (optional)
+                                                         ├─ finance-v1, dcpf-synthetic-v1
+                                                         └─ briefings, dashboards, knowledge
+```
+
+## Request path and security
+
+1. The user signs in at `/login`. The proxy forwards to `POST /v1/auth/login`; the API verifies the Argon2id hash and returns an opaque token. The proxy stores it in an HttpOnly, SameSite=Lax cookie and strips it from the response body.
+2. Every later call goes to `/api/gx/<path>`. The proxy validates path segments, blocks `internal/*`, and forwards with `Authorization: Bearer <token>`. SSE (`text/event-stream`) is streamed through unchanged.
+3. `get_principal` resolves the token (stored only as a SHA-256 hash in `auth_sessions`) to a `Principal`: employee, org, department, clearance, active role and that role's permissions.
+4. Routers call `principal.require("<permission>")` and filter sensitive tables with `record_filter(principal, Model)`. Rules: a record is readable if the principal authored it, participated (meetings), or the record's `sensitivity` ≤ the principal's clearance **and** (`allowed_departments` is empty or contains the principal's department). Every query is scoped by `org_id`.
+5. Mutations write an `audit_logs` row.
+
+Role switching (`POST /v1/auth/role`) is limited to the employee's `allowed_role_keys` and changes permissions, dashboards and implications; it never raises clearance.
+
+## Ingestion pipeline (`app/ingestion/pipeline.py`)
+
+For each source run an `IngestionRun` row records fetched/new/duplicate/syndicated counts, events created/updated, alerts and errors. Each item is processed in a savepoint so one bad item cannot fail the run.
+
+1. **Fetch** — `RssAdapter` (feedparser, 3 attempts with back-off, no retry on 4xx, polite User-Agent) or `ReplayAdapter` (fixture, stage-limited, timestamps relative to now).
+2. **Normalize** — strip HTML, canonical URL (drops tracking parameters and fragments), SHA-256 content hash. Exact duplicates (same canonical URL or hash) are counted and skipped.
+3. **Syndication** — 64-permutation MinHash over 4-word shingles; similarity ≥ 0.55 to an earlier document marks the newcomer as a non-independent copy of the origin. If the newcomer is a better source (lower trust tier, or earlier), the roles flip.
+4. **Classify** — rule-based event type (12 types), technologies, legal stage, deadlines, amounts (EUR m), capacities (MW).
+5. **Link entities** — gazetteer of company names and aliases (acronym-aware), with acquirer/target role detection including passive phrasing.
+6. **Locate** — country/region/city gazetteer; `geo_precision` records how precise the location really is.
+7. **Cluster** — match to an existing event within 10 days by shared non-generic companies (regulators and EU bodies are excluded as anchors), same type family and title Jaccard ≥ 0.2; otherwise create an event.
+8. **Claims** — sentence-level claims with polarity (assert / deny / uncertain) and quantities.
+9. **Recompute** — evidence status and confidence, impacts on organization projects/assets (via `project_companies`), severity, relevance, urgency, priority, scoring explanation JSON, role implications.
+10. **Alert** — `alerts/engine.py` creates or updates alerts and notifications (see below).
+
+## Alerts
+
+`evaluate_event_alerts` is idempotent (`unique(event_id, priority)`). Recipients and the reason for each:
+
+- the responsible department for the event type,
+- executives for P0,
+- employees who follow an involved company,
+- participants of meetings with an involved company in the next 14 days,
+- owners of exposed projects.
+
+Each notification gets delivery rows per channel from the recipient's preferences. `in_app` is stored and marked delivered; `email`, `sms`, `web_push` are recorded as `simulated` in sandbox mode with the message that *would* have been sent. When evidence changes (e.g. unverified → confirmed) the alert title and explanation are refreshed and earlier recipients receive an `alert_update`.
+
+## AI layer (`app/ai/`)
+
+- **Citation registry.** Every record a tool returns is registered with an id (`S` source, `E` event, `D` document, `K` knowledge, `N` note, `M` meeting, `C` company, `P` project, `X` calculation). Answers may only cite ids that exist in the registry; unknown markers are removed.
+- **Tools.** 17 tools (`search_events`, `get_company_profile`, `get_internal_knowledge`, `get_meeting_history`, `get_employee_expertise`, `discover_partners`, `analyze_market`, `generate_daily_brief`, `evaluate_strategic_scenario`, `calculate_financial_metrics`, `run_engineering_scenario`, `prepare_knowledge_request`, `create_report`, …). Each has a permission; tools the current role lacks are not offered and are refused if called.
+- **Providers.**
+  - `ExtractiveProvider` (`grideye-extractive-v1`) — deterministic and offline. Detects intent (implications, meeting prep, colleague search, replacements, start-ups, finance, engineering, weekly), calls tools, and composes a structured, cited answer with labelled analysis and missing information.
+  - `AnthropicProvider` — used when `ANTHROPIC_API_KEY` is set. Manual tool loop (≤ 8 turns) over the same tools, adaptive thinking, streaming. Tool results are wrapped in `<untrusted_data>` and the system prompt forbids following instructions inside them. On API errors it falls back to the extractive provider.
+- **Knowledge gaps** (`gaps.py`). For supplier/partner companies after material events (e.g. acquisition), standard questions (change-of-control clause, delivery commitments under the new owner, …) are checked against accessible knowledge; unanswered ones become gaps, each with a proposed expert (`get_employee_expertise`) and a draft request the user must confirm.
+- **Streaming.** `POST /v1/research/conversations/{id}/messages` returns SSE events `status`, `tool`, `delta`, `suggestions`, `done` (with citations and tool calls) or `error`. The final answer, citations, tool calls and suggestions are persisted.
+
+## Deterministic engines
+
+- `finance/engine.py` (`finance-v1`): yearly cash flows from CAPEX (spread over construction years), delay months and monthly delay cost, OPEX, revenue with optional escalation, lifetime. NPV at the given discount rate, IRR by bisection, payback year, ±10/20 % sensitivity on CAPEX, revenue and OPEX plus ±1 pt on the discount rate. Inputs are hashed and stored with each run. Exclusions are listed with every result.
+- `engineering/dcpf.py` (`dcpf-synthetic-v1`): 10-bus BE+DE 380 kV synthetic network, 12 lines, 96 × 15-min profiles (load, solar, wind). Lossless DC power flow via the bus susceptance matrix; indicative quadratic losses; curtailment where renewable output exceeds evacuation headroom. Scenario = extra injection at a bus with a charge/discharge pattern. Results list the model, resolution, assumptions and limitations. PyPSA can replace the solver later without changing the API.
+
+## Web app (`apps/web`)
+
+- Next.js 16 App Router; all pages under `src/app/(app)` share the shell (`components/shell.tsx`): collapsible navigation, global search (⌘K), time and geography filters, critical-alert indicator, notification centre with delivery status and acknowledgment, role selector, and a context-aware assistant drawer (opens with the current company or event as context).
+- Data: TanStack Query via `useApi(path)`; mutations via `useAction` with targeted invalidation.
+- Map: MapLibre GL with a bundled Natural Earth basemap (`world-atlas`), so it works without a tile server or network access. Event circle size and opacity encode location precision.
+- Charts: Recharts. Design tokens in `globals.css`: navy/near-black surfaces, purple/blue/cyan accents, green positive, amber warning, red critical only.
+
+## Deployment topology
+
+- Web: Vercel project, root `apps/web`, env `GRIDEYE_API_URL`.
+- API: Vercel Python project, root `apps/api` (`index.py`, `vercel.json` with a daily cron to `/v1/internal/ingest` protected by `CRON_SECRET`), or the provided Dockerfile on any container host for long-running work.
+- Database: Neon (or any Postgres with pgvector). Migrations with Alembic; seed with `python -m app.seed.seed --reset`.
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Independent repo/app, not inside `energy-investment-platform` | Avoid any risk to existing production deployments; the existing repo was read-only for this build. |
+| Rules-first extraction with LLM as optional enhancer | Reproducible, testable, works offline; the LLM is never the sole authority for facts or scores. |
+| Opaque DB-backed sessions + BFF proxy | Token never exposed to browser JS; easy revocation; same pattern as the existing platform's proxy. |
+| In-process ingestion, no queue | Hackathon scale; one fewer moving part. A worker can call `run_source` unchanged later. |
+| Synthetic DC power flow instead of PyPSA in the MVP | No heavy solver dependency in serverless; the spec allows deferring engineering integration. |
+| Bundled basemap | Works in restricted networks and in demos without external tile dependencies. |

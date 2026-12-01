@@ -81,7 +81,7 @@ def build_brief(db: Session, p: Principal, cites: CitationRegistry | None = None
     from ..auth.access import record_filter
     from ..core.models import KnowledgeEntry
 
-    involved = {ec.company_id for e in ranked[:6] for ec in e.companies}
+    involved = {ec.company_id for e in ranked[:6] for ec in e.companies} | set(followed_company_ids(db, p.employee_id))
     fresh_knowledge = []
     if involved:
         for k in db.scalars(select(KnowledgeEntry).where(record_filter(p, KnowledgeEntry), KnowledgeEntry.company_id.in_(involved), KnowledgeEntry.created_at >= now - timedelta(days=3)).order_by(desc(KnowledgeEntry.created_at)).limit(4)):

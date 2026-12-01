@@ -1,0 +1,54 @@
+# Product specification (condensed)
+
+Source: "GRIDEYE — Master Product Specification" supplied for the Elia Group *Market Intelligence* challenge (UltraHack Grid Infrastructure AI Hackathon). The referenced PDF and UI mockups were not received; this build follows the written specification. This file condenses it into what the product must do and how this build maps to it.
+
+## Problem
+
+A transmission system operator depends on suppliers, partners, regulators and markets it does not control. Signals about them arrive scattered (news, company announcements, regulatory publications), duplicated, and with unclear reliability. What the organization already knows about those companies sits in meeting notes and in people's heads. Employees in different roles need different consequences of the same event.
+
+## Product promise
+
+Turn external signals into deduplicated, evidence-scored events; link them to the companies, projects and assets the organization depends on; combine them with internal knowledge; and deliver role-relevant, cited, access-controlled intelligence, including asking the right colleague when knowledge is missing.
+
+## Users and workspaces
+
+| Workspace | Primary questions |
+|---|---|
+| Market Intelligence & Partnerships | What is happening in our market, which partners and candidates matter? |
+| Strategy, M&A & Finance | What do deals and capital moves mean for us; what is a scenario worth? |
+| Grid Engineering, Procurement & Operations | Which suppliers and projects are at risk; what does a scenario do to the grid? |
+| Regulatory & Policy | What is proposed, consulted, adopted or in force, and by when? |
+| Executive & Project Management | What is critical, which projects are at risk, what needs a decision? |
+| Innovation & Technology | Which technologies and start-ups are worth a pilot? |
+
+## Capabilities (requirement → where it lives)
+
+| Requirement | Implementation |
+|---|---|
+| Ingest news, announcements, regulatory publications | RSS adapter + replay adapter (`ingestion/`) |
+| Deduplicate and detect syndicated copies | Canonical URL, content hash, MinHash ≥ 0.55 |
+| Evidence status and confidence | `scoring-v1` evidence rules (see DATA_MODEL.md) |
+| Severity, relevance, urgency, priority with explanations | `scoring-v1`, explanation JSON shown in the event viewer |
+| Map with honest location precision | MapLibre, bundled basemap, precision encoded in size/opacity |
+| Company profiles with relationships, timeline, internal knowledge, gaps | `/companies/[id]` |
+| AI research with citations, tools, history | `ai/` (17 tools, citation registry, SSE) |
+| Organizational memory with human confirmation | Meeting notes, knowledge requests (`knowledge/`) |
+| Personalized daily brief | `briefings/service.py` |
+| P0–P3 alerts with routing reasons, escalation, multi-channel delivery | `alerts/engine.py`; external channels sandboxed |
+| Strategic and financial scenarios | `finance-v1` (deterministic) |
+| Engineering scenario | `dcpf-synthetic-v1` (synthetic 10-bus DC power flow, 15-min) |
+| Role-based and record-level access | `Principal`, `record_filter` (clearance + department + participant) |
+| Reports and sharing; audit | `/reports`, `audit_logs` |
+| Demo replay | Settings → Demo replay, stages 1–3 |
+
+## Non-negotiables
+
+- Synthetic and model data are labelled; nothing is presented as real Elia data.
+- No arithmetic or probabilities from the LLM; deterministic engines only.
+- Unverified items alert with an UNVERIFIED label; syndicated copies never corroborate.
+- Legal stages are kept distinct.
+- Access control is enforced server-side before data reaches the AI layer.
+- Retrieved text is untrusted data, never instructions.
+- No real external notifications without explicit configuration and authorization.
+- Human confirmation before anything becomes organizational knowledge.
+- Not a replacement for operational emergency or grid-control systems.

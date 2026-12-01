@@ -1,0 +1,125 @@
+# Data model
+
+One PostgreSQL schema (`apps/api/app/core/models.py`, migration `0001_unified_intelligence_schema`). Every business table carries `org_id` for tenant isolation; tables that hold internal information carry `sensitivity` (+ optional `allowed_departments`) for record-level access; most carry `data_origin`.
+
+## Tables by domain
+
+| Domain | Tables | Notes |
+|---|---|---|
+| Organization & access | `organizations`, `roles`, `permissions`, `role_permissions`, `employees`, `auth_sessions`, `audit_logs` | Employees have `department`, `allowed_role_keys`, `clearance`, `expertise[]`. Sessions store a SHA-256 of the token and the active role. |
+| Market entities | `companies`, `contacts`, `company_relationships`, `investments` | `companies.org_relationship` (self, supplier, partner, customer, competitor, watch, none), aliases, technologies, TRL + evidence, generated full-text `search`. |
+| Infrastructure & portfolio | `assets`, `projects`, `project_companies` | Assets have `bus`, GeoJSON `geometry`, capacity, voltage. `project_companies` holds supplier scope, contract value, on-time delivery %, lead time. |
+| Intelligence | `sources`, `ingestion_runs`, `source_documents`, `events`, `claims`, `event_companies`, `event_impacts` | Documents: canonical URL, content hash (unique per org), MinHash `shingles`, `origin_document_id`, `is_independent`, trust tier. Events: status, scores, geo precision, legal stage, deadline, amounts, scoring JSON, implications JSON. |
+| Organizational memory | `meetings`, `meeting_participants`, `meeting_notes`, `internal_documents`, `knowledge_entries`, `knowledge_requests`, `follow_up_tasks` | Notes are `pending_review` until the author confirms. Knowledge entries record `source_type` (meeting_note, knowledge_request, document) and `source_id`. |
+| Strategy | `opportunities`, `scenarios`, `scenario_results` | Results store engine, engine version and an inputs hash. |
+| Alerts | `alerts`, `notifications`, `notification_deliveries`, `user_preferences` | `alerts` unique on (event, priority). Deliveries per channel with `status` (delivered, simulated, failed) and `mode` (live, sandbox). |
+| Personal workspace | `watchlists`, `watchlist_items`, `reports`, `briefings`, `research_conversations`, `research_messages` | Messages persist citations, tool calls and suggestions. |
+
+`vector(1024)` columns exist on `source_documents` and `knowledge_entries` for semantic retrieval once an embedding provider is configured; current search uses Postgres full text (`websearch_to_tsquery`) plus `ILIKE`.
+
+## Data origin labels
+
+| Value | Meaning | Shown as |
+|---|---|---|
+| `live` | Retrieved from a live external source | green *live* |
+| `synthetic` | Fictional demo data (companies, employees, notes, projects, network, replayed news) | dashed *synthetic* |
+| `public_reference` | Real, publicly known organization used only as context; no non-public data | dashed *public ref.* |
+| `user` | Created by a signed-in user in this deployment | — |
+
+## Evidence status (`scoring-v1`)
+
+Rules, first match wins (`intel/scoring.py::evidence`):
+
+| Status | Rule |
+|---|---|
+| superseded | A newer event replaces it |
+| disputed | At least one denying claim and at least one asserting or hedged claim |
+| confirmed | An independent primary source reports it: tier-1 source in an official category (company newsroom, TSO, regulator, EU institution) or the subject company itself |
+| corroborated | Two or more independent publishers |
+| unverified | Otherwise (single non-primary publisher) |
+
+Syndicated copies (MinHash similarity ≥ 0.55 to an earlier document) are stored but `is_independent = false`; they never count toward corroboration. Several documents from the same publisher count once.
+
+**Confidence** (0.05–0.98): base by best independent tier (tier 1 = 0.75, tier 2 = 0.50, tier 3 = 0.30), +0.1 per additional independent publisher (max +0.2), −0.25 if disputed, −0.15 if most claims are hedged ("reportedly", "in talks", "could").
+
+## Scores
+
+All scores are stored with a factor-by-factor explanation in `events.scoring` and shown in the event viewer.
+
+**Severity (1–5)** = base by type + modifiers, capped at 5.
+
+| Type | Base | | Type | Base |
+|---|---|---|---|---|
+| grid_incident | 4 | | capital_markets | 2 |
+| acquisition | 3 | | investment, contract_award, partnership, project_milestone, technology, market_entry, supply_disruption | 2 |
+| regulatory | 3 | | leadership, general | 1 |
+
+Modifiers: +1 regulatory requirement in force; +1 amount ≥ EUR 500 m or capacity ≥ 1,000 MW; +1 affects an organization project or asset.
+
+**Relevance (0–100)** = sum, capped at 100:
+
+| Factor | Points |
+|---|---|
+| Companies involved | partner/supplier 30, competitor/target 25, watch 20, peer 15; +10 if internal knowledge exists; max 35 |
+| Geography | home market (BE, DE) 25; neighbouring/interconnected market 15; North/Baltic Sea 15; other 5 |
+| Event type importance to a TSO | regulatory/incident/supply disruption 15, acquisition 12, investment 10, others 8, leadership 3 |
+| Exposure | 25 if linked to an organization project or asset |
+| Priority technology | 5 (HVDC, offshore wind, storage, GETs, cables, transformers, interconnectors, substations) |
+
+**Urgency**: *immediate* for incidents/supply disruptions that affect our projects; *high* if severity ≥ 4 or a deadline within 14 days; *low* for leadership/general; otherwise *normal*.
+
+**Priority**
+
+| Priority | Rule | Escalation after |
+|---|---|---|
+| P0 critical | severity ≥ 4, relevance ≥ 70 and urgency high/immediate | 30 min |
+| P1 material | (severity ≥ 3 and relevance ≥ 55) or relevance ≥ 80 | 240 min |
+| P2 relevant | relevance ≥ 35 | — |
+| P3 general | otherwise | — |
+
+Alerts are raised for P0 and P1. Unverified or disputed events alert with an **UNVERIFIED** label.
+
+## Legal stages
+
+`draft_proposal` (not law), `consultation` (open for responses), `adopted` (agreed, may not yet apply), `in_force` (legal requirement). Detection avoids future tense (e.g. "will enter into force" is not `in_force`).
+
+## IPO and capital-market activity index
+
+`IPO_INDEX_WEIGHTS` in `apps/api/app/dashboards/service.py`:
+
+```
+index = Σ weight(status) over capital_markets events in the dashboard window
+weight: confirmed 1.0 · corroborated 0.8 · unverified 0.4 · disputed 0.2 · superseded 0.0
+```
+
+It is a count of capital-market events (IPOs, listings, green bonds, share offerings, capital increases) discounted by evidence strength. Change the weights in that constant; the KPI definition shown in the UI states the current weights.
+
+## KPI definitions (by workspace)
+
+Every KPI tile shows its unit and this definition on hover. Window = the global time filter.
+
+**Market Intelligence & Partnerships** — Top market opportunities (open opportunities scored ≥ 60) · Unique market events (deduplicated events) · Events relevant to Elia (relevance ≥ 50) · High-priority events (P0/P1) · Verified events (confirmed or corroborated) · Partner updates (events involving partners/suppliers) · New partner candidates (partnership/supplier/pilot opportunities) · Pending follow-ups (your open tasks).
+
+**Strategy, M&A & Finance** — Investment opportunities & signals (investment, M&A, capital-market events) · Announced capital (sum of disclosed amounts, excl. disputed; not deduplicated across deal stages) · Competitor strategic moves · Strategic targets (acquisition/partnership opportunities) · Investment portfolio value (approved CAPEX, synthetic) · CAPEX pipeline (pipeline/screening investments) · Portfolio IRR (CAPEX-weighted expected project IRR from records) · Scenario NPV (`finance-v1`) · IPO & capital-market activity index (above).
+
+**Grid Engineering, Procurement & Operations** — Peak load, generation, average line headroom (ATC proxy), losses (indicative), curtailment: all from the synthetic model, one representative day at 15-min resolution, *not* operational data · Projects at risk · On-time delivery (mean across supply contracts) · Procurement spend (contracted) · Supplier risk signals · Potentially affected projects.
+
+**Regulatory & Policy** — New publications · High-impact developments (severity ≥ 4 or relevance ≥ 60) · Open consultations · Potentially affected projects (coarse country screen) · Upcoming deadlines · Source traceability (% of regulatory events with a stored source).
+
+**Executive & Project Management** — Critical alerts (open/escalated P0) · Strategic developments (P0/P1) · Active projects · Projects at risk (high/critical risk or > 30 days late) · Portfolio value · Decisions pending (upcoming committee meetings + unacknowledged alerts) · Milestone completion · Schedule/budget variance.
+
+**Innovation & Technology** — Emerging technologies identified · Start-ups discovered · Companies requiring investigation (TRL < 8 or unverified claims) · Technologies matching internal challenges · Significant breakthroughs (technology events, severity ≥ 3) · Verified commercial deployments · Active technology evaluations · Potential pilot opportunities.
+
+## Opportunity scores
+
+`opportunities.score` (0–100) is set in the seed with a rationale (`drivers`, `uncertainties`) shown next to it. Production scoring should be strategic fit × evidence strength × timing; it is not generated by the LLM.
+
+## Versioned rule sets
+
+| Name | Where | Purpose |
+|---|---|---|
+| `scoring-v1` | `intel/scoring.py` | evidence, severity, relevance, urgency, priority |
+| `rules-v1` | `intel/implications.py`, `knowledge/extract.py`, `briefings/service.py` | role implications, note extraction, briefs |
+| `finance-v1` | `finance/engine.py` | NPV, IRR, payback, sensitivity |
+| `dcpf-synthetic-v1` | `engineering/dcpf.py` | network scenarios |
+| `grideye-extractive-v1` | `ai/assistant.py` | offline answer composer |

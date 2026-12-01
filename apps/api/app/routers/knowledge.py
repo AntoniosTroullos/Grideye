@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..ai.tools import CitationRegistry, ToolContext, get_employee_expertise
 from ..alerts.engine import notify
 from ..auth.access import Principal, record_filter
-from ..auth.service import audit, get_principal
+from ..auth.service import audit, get_principal, principal_from_employee
 from ..core.clock import utcnow
 from ..core.db import get_db
 from ..core.models import (
@@ -25,6 +25,8 @@ from ..core.models import (
     MeetingNote,
     MeetingParticipant,
     Notification,
+    Watchlist,
+    WatchlistItem,
 )
 from ..knowledge.extract import ENTRY_TYPES, extract
 from .common import employee_summary, iso, meeting_summary
@@ -279,6 +281,16 @@ def confirm_kr(kr_id: int, body: ConfirmIn, p: Principal = Depends(get_principal
     c = db.get(Company, k.company_id) if k.company_id else None
     notify(db, org_id=p.org_id, employee_id=k.requester_id, kind="knowledge_answer", title=f"{p.name} answered your question" + (f" on {c.name}" if c else ""),
            body=content[:500], link=f"/companies/{k.company_id}" if k.company_id else "/knowledge", reason="you asked this question")
+    # Colleagues who follow this company and are cleared for the entry get an enriched update.
+    sens = body.sensitivity if body.sensitivity in ("internal", "confidential") else "internal"
+    if c:
+        followers = db.scalars(select(Watchlist.employee_id).join(WatchlistItem, WatchlistItem.watchlist_id == Watchlist.id)
+                               .where(WatchlistItem.item_type == "company", WatchlistItem.item_id == c.id)).all()
+        for emp_id in set(followers) - {p.employee_id, k.requester_id}:
+            emp = db.get(Employee, emp_id)
+            if emp and emp.org_id == p.org_id and principal_from_employee(emp, emp.department).can_read(sens):
+                notify(db, org_id=p.org_id, employee_id=emp_id, kind="knowledge_update", title=f"New internal knowledge on {c.name}",
+                       body=f"{p.name} confirmed: {content[:300]}", link=f"/companies/{c.id}", reason=f"you follow {c.name}")
     audit(db, p, "knowledge_request.confirm", "knowledge_request", k.id)
     db.commit()
     return _kr_dict(db, k)

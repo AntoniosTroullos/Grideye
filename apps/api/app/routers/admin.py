@@ -135,7 +135,7 @@ def audit_log(p: Principal = Depends(get_principal), db: Session = Depends(get_d
     return [{"id": a.id, "actor": names.get(a.actor_id), "action": a.action, "target_type": a.target_type, "target_id": a.target_id, "detail": a.detail, "created_at": iso(a.created_at)} for a in rows]
 
 
-@router.post("/internal/ingest")
+@router.api_route("/internal/ingest", methods=["GET", "POST"])
 def cron_ingest(authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
     """Scheduled ingestion of all active live sources (Vercel Cron / external scheduler)."""
     secret = get_settings().cron_secret
