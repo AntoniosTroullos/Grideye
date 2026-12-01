@@ -185,6 +185,28 @@ def bootstrap():
     return {"migrated": True, "seeded": True}
 
 
+def _elia_catalog(db: Session) -> dict:
+    """Record the Elia Open Data catalog (ids, fields, licence, samples) at most once a day."""
+    from datetime import timedelta
+
+    from ..core.models import MarketIngestRun
+    from ..market import elia
+
+    last = db.scalars(select(MarketIngestRun).where(MarketIngestRun.source == elia.SOURCE, MarketIngestRun.status == "success").order_by(desc(MarketIngestRun.id)).limit(1)).first()
+    if last and last.started_at and utcnow() - last.started_at < timedelta(hours=24):
+        return {"status": "fresh", "datasets": len(last.detail or [])}
+    run = MarketIngestRun(source=elia.SOURCE)
+    try:
+        run.detail = elia.fetch_catalog()
+        run.status, run.points = "success", len(run.detail)
+    except Exception as e:
+        run.status, run.error, run.detail = "failed", f"{type(e).__name__}: {e}"[:300], []
+    run.finished_at = utcnow()
+    db.add(run)
+    db.commit()
+    return {"status": run.status, "datasets": run.points, "error": run.error}
+
+
 @router.get("/internal/refresh")
 def public_refresh(db: Session = Depends(get_db)):
     """Refresh public data (market series, live news sources) at most once per hour, without credentials.
@@ -197,10 +219,11 @@ def public_refresh(db: Session = Depends(get_db)):
     from ..core.models import MarketIngestRun
     from ..market.service import ingest as market_ingest
 
-    last = db.scalars(select(MarketIngestRun).order_by(desc(MarketIngestRun.id)).limit(1)).first()
+    last = db.scalars(select(MarketIngestRun).where(MarketIngestRun.source == "energy-charts").order_by(desc(MarketIngestRun.id)).limit(1)).first()
     if last and last.started_at and utcnow() - last.started_at < timedelta(minutes=55):
         return {"refreshed": False, "detail": "Refreshed less than an hour ago.", "last_run": {"status": last.status, "points": last.points, "started_at": iso(last.started_at)}}
     m = market_ingest(db)
+    elia = _elia_catalog(db)
     out: list[dict] = []
     noise_stats: dict = {}
     for org in db.scalars(select(Organization)):
@@ -208,4 +231,4 @@ def public_refresh(db: Session = Depends(get_db)):
             r = run_source(db, s)
             out.append({"source": s.key, "status": r.status, "fetched": r.fetched, "new": r.new_documents, "events_created": r.events_created, "error": r.error})
         noise_stats = _retrain_noise(db, org.id)
-    return {"refreshed": True, "noise_filter": noise_stats, "market": {"status": m.status, "points": m.points, "detail": m.detail}, "sources": out}
+    return {"refreshed": True, "elia_catalog": elia, "noise_filter": noise_stats, "market": {"status": m.status, "points": m.points, "detail": m.detail}, "sources": out}

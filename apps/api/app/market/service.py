@@ -105,7 +105,7 @@ def overview(db: Session, country: str, days: int = 7) -> dict:
     country = country.upper()
     series = {s.key: s for s in db.scalars(select(MarketSeries).where(MarketSeries.country == country))}
     last = max((s.last_observed_at for s in series.values() if s.last_observed_at), default=None)
-    runs = db.scalars(select(MarketIngestRun).order_by(MarketIngestRun.id.desc()).limit(1)).first()
+    runs = db.scalars(select(MarketIngestRun).where(MarketIngestRun.source == ec.SOURCE).order_by(MarketIngestRun.id.desc()).limit(1)).first()
     base = {"country": country, "data_origin": "live", "source": ec.SOURCE, "attribution": ec.ATTRIBUTION,
             "license_notes": sorted({s.license_note for s in series.values() if s.license_note}),
             "last_observed_at": last.isoformat() if last else None, "stale": bool(last and utcnow() - last > STALE_AFTER),

@@ -33,7 +33,8 @@ def grid_live(hours: int = 48, p: Principal = Depends(get_principal), db: Sessio
 
 
 def _run_dict(r: MarketIngestRun) -> dict:
-    return {"id": r.id, "source": r.source, "started_at": iso(r.started_at), "finished_at": iso(r.finished_at), "status": r.status, "points": r.points, "detail": r.detail, "error": r.error}
+    return {"id": r.id, "source": r.source, "started_at": iso(r.started_at), "finished_at": iso(r.finished_at), "status": r.status, "points": r.points,
+            "detail": r.detail if r.source != "elia-catalog" else [{"id": d.get("id"), "title": d.get("title"), "license": d.get("license")} for d in r.detail or []], "error": r.error}
 
 
 @router.get("/market/runs")

@@ -9,10 +9,12 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import feedparser
 import httpx
@@ -41,11 +43,19 @@ class FetchError(Exception):
     pass
 
 
+_DRUPAL_DATE = re.compile(r"(\d{2})/(\d{2})/(\d{4}) - (\d{2}):(\d{2})")
+
+
 def _parse_time(entry) -> datetime | None:
     for key in ("published_parsed", "updated_parsed"):
         t = entry.get(key)
         if t:
             return datetime(*t[:6], tzinfo=UTC)
+    # Some EU agency feeds (e.g. ACER) publish Drupal-style "Wed, 10/21/2026 - 08:50", Brussels local time.
+    m = _DRUPAL_DATE.search(entry.get("published") or entry.get("updated") or "")
+    if m:
+        mo, d, y, hh, mm = map(int, m.groups())
+        return datetime(y, mo, d, hh, mm, tzinfo=ZoneInfo("Europe/Brussels")).astimezone(UTC)
     return None
 
 
@@ -179,7 +189,15 @@ class GdeltAdapter:
     def __init__(self, query: str, timespan: str = "1d", max_records: int = 75):
         self.query, self.timespan, self.max_records = query, timespan, max_records
 
+    #: GDELT asks for at most one request every 5 seconds; consecutive sources wait their turn.
+    MIN_GAP = 5.5
+    _last_call = 0.0
+
     def fetch(self, log: list) -> list[RawItem]:
+        wait = GdeltAdapter._last_call + self.MIN_GAP - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        GdeltAdapter._last_call = time.monotonic()
         s = get_settings()
         params = {"query": self.query, "mode": "artlist", "format": "json", "maxrecords": str(self.max_records), "timespan": self.timespan, "sort": "datedesc"}
         try:

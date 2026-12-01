@@ -175,3 +175,26 @@ def test_public_refresh_is_rate_limited(client, db, monkeypatch):
     db.commit()
     r = client.get("/v1/internal/refresh")
     assert r.status_code == 200 and r.json()["refreshed"] is False
+
+
+ACER_FEED = """<?xml version="1.0" encoding="utf-8"?><rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>www.acer.europa.eu</title><link>https://www.acer.europa.eu/</link>
+<item><title>ACER seeks feedback on its preliminary model for assessing electricity flexibility needs in the EU</title><link>https://www.acer.europa.eu/news/acer-seeks-feedback</link>
+<description>Public consultation open until January.</description><pubDate>Wed, 10/21/2026 - 08:50</pubDate></item></channel></rss>"""
+
+
+def test_acer_style_dates_parse_as_brussels_time():
+    from app.ingestion.adapters import parse_feed
+
+    [item] = parse_feed(ACER_FEED)
+    assert item.published_at == datetime(2026, 10, 21, 6, 50, tzinfo=UTC)  # 08:50 CEST
+
+
+def test_official_feeds_are_synced_as_primary_sources(db):
+    from app.seed.seed import sync_reference
+
+    sync_reference(db)
+    src = db.query(Source).filter(Source.key == "acer-news").one()
+    assert src.trust_tier == 1 and src.category == "regulator" and src.adapter == "rss" and "2011/833/EU" in src.terms_note
+    before = db.query(Source).count()
+    sync_reference(db)
+    assert db.query(Source).count() == before

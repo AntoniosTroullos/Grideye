@@ -141,6 +141,15 @@ GDELT_SOURCES = [
     ("gdelt-strategy", "GDELT: partner and M&A target segments", GDELT_STRATEGY_QUERY),
 ]
 
+EU_REUSE = ("EU institution website: reuse authorised provided the source is acknowledged (Commission Decision 2011/833/EU). "
+            "Headlines and summaries only, linked to the original.")
+#: Official regulatory feeds (verified 2026-12-01 to return valid RSS): (key, name, publisher, category, url).
+OFFICIAL_FEEDS = [
+    ("acer-news", "ACER news", "ACER (EU Agency for the Cooperation of Energy Regulators)", "regulator", "https://www.acer.europa.eu/rss.xml"),
+    ("ec-energy-news", "European Commission: Energy news", "European Commission, DG Energy", "eu_institution", "https://energy.ec.europa.eu/node/2/rss_en"),
+    ("ec-energy-publications", "European Commission: Energy publications", "European Commission, DG Energy", "eu_institution", "https://energy.ec.europa.eu/node/3/rss_en"),
+]
+
 # Relationships stated in the organization's strategy brief (Dec 2026): (from, to, type, description).
 STRATEGY_RELATIONSHIPS = [
     ("Elia Group", "WindGrid", "owns", "International growth arm (M&A vehicle)"),
@@ -185,6 +194,13 @@ def sync_reference(db: Session) -> dict:
             else:
                 db.add(Source(org_id=org.id, key=key, name=name, publisher="GDELT Project (aggregated outlets)", category="news", adapter="gdelt", url=query,
                               trust_tier=3, is_active=True, fetch_interval_minutes=60, terms_note=GDELT_TERMS, data_origin="live"))
+                stats["sources_added"] += 1
+        for key, name, pub, cat, url in OFFICIAL_FEEDS:
+            if key in sources:
+                sources[key].url = url
+            else:
+                db.add(Source(org_id=org.id, key=key, name=name, publisher=pub, category=cat, adapter="rss", url=url, trust_tier=1, is_active=True,
+                              fetch_interval_minutes=60, terms_note=EU_REUSE, data_origin="live"))
                 stats["sources_added"] += 1
         existing = {(r.from_company_id, r.to_company_id, r.relation_type) for r in db.scalars(select(CompanyRelationship).where(CompanyRelationship.org_id == org.id))}
         for a, b, rel, desc in STRATEGY_RELATIONSHIPS:
