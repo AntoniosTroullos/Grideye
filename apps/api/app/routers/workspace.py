@@ -24,6 +24,7 @@ from ..core.models import (
     Employee,
     Event,
     Project,
+    ProjectCompany,
     Report,
     ResearchConversation,
     ResearchMessage,
@@ -60,7 +61,12 @@ def global_search(q: str, p: Principal = Depends(get_principal), db: Session = D
 
 @router.get("/projects")
 def projects(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
-    return [_project(x) for x in db.scalars(select(Project).where(Project.org_id == p.org_id).order_by(Project.code))]
+    out = []
+    for x in db.scalars(select(Project).where(Project.org_id == p.org_id).order_by(Project.code)):
+        links = db.execute(select(ProjectCompany, Company).join(Company, Company.id == ProjectCompany.company_id).where(ProjectCompany.project_id == x.id)).all()
+        out.append(_project(x) | {"description": x.description, "suppliers": [{"company_id": c.id, "company": c.name, "relation": pc.relation, "scope": pc.scope, "contract_value_m_eur": pc.contract_value_m_eur,
+                                                                               "on_time_delivery_pct": pc.on_time_delivery_pct, "lead_time_weeks": pc.lead_time_weeks} for pc, c in links]})
+    return out
 
 
 # ------------------------------------------------------------------ research
