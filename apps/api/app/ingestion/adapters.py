@@ -1,0 +1,146 @@
+"""Source adapters. Each returns normalised RawItems; nothing here touches the database.
+
+* RssAdapter fetches a permitted public RSS/Atom feed (polite UA, timeouts, retries).
+* ReplayAdapter reads recorded/fixture items from ``replay/*.json`` so the demo keeps
+  working when a source is unavailable. Replayed items keep ``data_origin='replay'``
+  (or ``synthetic`` when the fixture says so) and are labelled in the UI.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+
+import feedparser
+import httpx
+
+from ..core.settings import get_settings
+from ..intel.text import strip_html
+
+REPLAY_DIR = Path(__file__).parent / "replay"
+
+
+@dataclass
+class RawItem:
+    url: str
+    title: str
+    summary: str = ""
+    content: str = ""
+    published_at: datetime | None = None
+    author: str | None = None
+    publisher: str | None = None
+    language: str = "en"
+    data_origin: str = "live"
+    extra: dict = field(default_factory=dict)
+
+
+class FetchError(Exception):
+    pass
+
+
+def _parse_time(entry) -> datetime | None:
+    for key in ("published_parsed", "updated_parsed"):
+        t = entry.get(key)
+        if t:
+            return datetime(*t[:6], tzinfo=UTC)
+    return None
+
+
+def parse_feed(payload: bytes | str) -> list[RawItem]:
+    feed = feedparser.parse(payload)
+    if feed.bozo and not feed.entries:
+        raise FetchError(f"Unparseable feed: {feed.bozo_exception}")
+    items = []
+    for e in feed.entries:
+        link = e.get("link")
+        title = strip_html(e.get("title", ""))
+        if not link or not title:
+            continue
+        content = ""
+        if e.get("content"):
+            content = strip_html(" ".join(c.get("value", "") for c in e.content))
+        summary = strip_html(e.get("summary", ""))
+        items.append(RawItem(url=link, title=title, summary=summary[:2000], content=content[:20000] or summary, published_at=_parse_time(e), author=e.get("author")))
+    return items
+
+
+class RssAdapter:
+    def __init__(self, url: str, attempts: int = 3, backoff: float = 1.5):
+        self.url = url
+        self.attempts = attempts
+        self.backoff = backoff
+
+    def fetch(self, log: list) -> list[RawItem]:
+        s = get_settings()
+        last: Exception | None = None
+        for attempt in range(1, self.attempts + 1):
+            try:
+                with httpx.Client(timeout=s.ingestion_timeout_seconds, follow_redirects=True, headers={"User-Agent": s.ingestion_user_agent, "Accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.5"}) as client:
+                    r = client.get(self.url)
+                if r.status_code in (429, 500, 502, 503, 504):
+                    raise FetchError(f"HTTP {r.status_code}")
+                if r.status_code >= 400:
+                    # Client errors (403/404) will not fix themselves; do not retry.
+                    log.append({"attempt": attempt, "error": f"HTTP {r.status_code}"})
+                    raise FetchError(f"HTTP {r.status_code} (not retried)")
+                items = parse_feed(r.content)
+                log.append({"attempt": attempt, "ok": True, "items": len(items)})
+                return items
+            except FetchError as e:
+                last = e
+                if "not retried" in str(e):
+                    break
+                log.append({"attempt": attempt, "error": str(e)})
+            except httpx.HTTPError as e:
+                last = e
+                log.append({"attempt": attempt, "error": f"{type(e).__name__}: {e}"})
+            if attempt < self.attempts:
+                time.sleep(self.backoff ** attempt)
+        raise FetchError(str(last))
+
+
+def _replay_time(it: dict) -> datetime | None:
+    # Fixtures use offsets relative to replay time so the demo is always "current".
+    if "published_offset_hours" in it:
+        from datetime import timedelta
+
+        from ..core.clock import utcnow
+
+        return utcnow() - timedelta(hours=float(it["published_offset_hours"]))
+    return datetime.fromisoformat(it["published_at"]) if it.get("published_at") else None
+
+
+class ReplayAdapter:
+    """Replays a fixture file. ``stage`` limits which items are released (demo steps)."""
+
+    def __init__(self, fixture: str, max_stage: int | None = None, source_key: str | None = None):
+        self.path = REPLAY_DIR / fixture
+        self.max_stage = max_stage
+        self.source_key = source_key
+
+    def fetch(self, log: list) -> list[RawItem]:
+        data = json.loads(self.path.read_text())
+        items = []
+        for it in data["items"]:
+            if self.max_stage is not None and it.get("stage", 1) > self.max_stage:
+                continue
+            if self.source_key and it.get("source_key") not in (None, self.source_key):
+                continue
+            items.append(
+                RawItem(
+                    url=it["url"],
+                    title=it["title"],
+                    summary=it.get("summary", ""),
+                    content=it.get("content", it.get("summary", "")),
+                    published_at=_replay_time(it),
+                    author=it.get("author"),
+                    publisher=it.get("publisher"),
+                    data_origin=data.get("data_origin", "replay"),
+                    extra={"stage": it.get("stage", 1), "source_key": it.get("source_key")},
+                )
+            )
+        log.append({"replay": self.path.name, "items": len(items)})
+        return items

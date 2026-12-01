@@ -1,0 +1,84 @@
+{
+  "name": "GRIDEYE demo scenario",
+  "data_origin": "synthetic",
+  "notice": "SYNTHETIC DEMO CONTENT. All companies, publishers and articles in this file are fictional and written for the GRIDEYE hackathon demonstration. They do not describe real events. Timestamps are offsets relative to replay time.",
+  "items": [
+    {
+      "stage": 1, "source_key": "replay-eu-bulletin", "published_offset_hours": 30,
+      "url": "https://replay.grideye.local/eu-bulletin/consultation-cross-border-tariffs",
+      "title": "Commission opens consultation on cross-border grid tariff methodology",
+      "summary": "The European Commission has opened a public consultation on a harmonised methodology for cross-border transmission tariffs. Stakeholders are invited to respond by 15 January 2027.",
+      "content": "Brussels. The European Commission has opened a public consultation on a harmonised methodology for cross-border transmission tariffs and inter-TSO compensation. The draft proposal would change how transmission system operators recover costs for interconnectors and offshore hybrid assets. Stakeholders are invited to respond by 15 January 2027. Transmission system operators in Belgium, Germany and the Netherlands are expected to be among the most affected because of their high share of transit flows."
+    },
+    {
+      "stage": 1, "source_key": "replay-storage-weekly", "published_offset_hours": 50,
+      "url": "https://replay.grideye.local/storage-weekly/nordwind-fid-rostock",
+      "title": "Nordwind Speicher takes final investment decision on 400 MW battery storage park near Rostock",
+      "summary": "Nordwind Speicher has reached a final investment decision on a 400 MW / 800 MWh battery storage park near Rostock, with an investment of €260 million.",
+      "content": "Nordwind Speicher has reached a final investment decision on a 400 MW / 800 MWh battery energy storage park near Rostock in northern Germany. The company said the €260 million investment will provide balancing services and reduce curtailment of offshore wind. Construction is planned to start in 2027 and the project has applied for a grid connection at the 380 kV level."
+    },
+    {
+      "stage": 1, "source_key": "replay-gridwire", "published_offset_hours": 20,
+      "url": "https://replay.grideye.local/gridwire/kronberg-transformer-delays",
+      "title": "Kronberg Transformatoren warns of six-month delivery delays for large power transformers",
+      "summary": "Kronberg Transformatoren told customers that delivery of large power transformers will be delayed by up to six months because of a shortage of grain-oriented electrical steel.",
+      "content": "Kronberg Transformatoren told customers that deliveries of large power transformers will be delayed by up to six months because of a shortage of grain-oriented electrical steel at its plant in Leipzig. Lead times for 380 kV transformers have now reached more than 120 weeks, the company said. Several European transmission system operators are among its customers."
+    },
+    {
+      "stage": 1, "source_key": "replay-syndicate", "published_offset_hours": 70,
+      "url": "https://replay.grideye.local/syndicate/gridsense-raises-18m",
+      "title": "GridSense Analytics raises €18 million to scale dynamic line rating platform",
+      "summary": "Ghent-based start-up GridSense Analytics has raised €18 million to scale its dynamic line rating sensors and software.",
+      "content": "Ghent-based start-up GridSense Analytics has raised €18 million in a Series A funding round to scale its dynamic line rating platform. The company says its sensors and forecasting software increased usable line capacity by 15 to 30 percent in a pilot on a 150 kV line. The round was led by a group of European climate-tech investors."
+    },
+    {
+      "stage": 1, "source_key": "replay-gridwire", "published_offset_hours": 40,
+      "url": "https://replay.grideye.local/gridwire/kestrel-considering-exit",
+      "title": "Kestrel Offshore reportedly considering exit from Belgian offshore wind tender",
+      "summary": "Kestrel Offshore is reportedly considering withdrawing from the Belgian offshore wind tender, according to people familiar with the matter.",
+      "content": "Kestrel Offshore is reportedly considering withdrawing from the Belgian offshore wind tender for the Princess Elisabeth zone, according to people familiar with the matter. The developer could focus on projects in the United Kingdom instead, the sources said."
+    },
+    {
+      "stage": 1, "source_key": "replay-storage-weekly", "published_offset_hours": 34,
+      "url": "https://replay.grideye.local/storage-weekly/kestrel-denies-exit",
+      "title": "Kestrel Offshore denies reports of Belgian offshore wind tender exit",
+      "summary": "Kestrel Offshore denied reports that it plans to leave the Belgian offshore wind tender.",
+      "content": "Kestrel Offshore denied reports that it plans to withdraw from the Belgian offshore wind tender. A spokesperson said the reports are not true and that the company remains committed to the tender in Belgium."
+    },
+    {
+      "stage": 1, "source_key": "replay-storage-weekly", "published_offset_hours": 90,
+      "url": "https://replay.grideye.local/storage-weekly/albion-helion-hybrid-study",
+      "title": "Albion Grid Services partners with Helion Infrastructure Partners on North Sea hybrid interconnector study",
+      "summary": "Albion Grid Services and Helion Infrastructure Partners signed a memorandum of understanding to study a hybrid offshore interconnector in the North Sea.",
+      "content": "Albion Grid Services partners with Helion Infrastructure Partners on a feasibility study for a 2 GW hybrid offshore interconnector in the North Sea. The memorandum of understanding covers HVDC design options and a joint approach to financing."
+    },
+    {
+      "stage": 1, "source_key": "replay-eu-bulletin", "published_offset_hours": 120,
+      "url": "https://replay.grideye.local/eu-bulletin/demand-response-code-adopted",
+      "title": "Network code on demand response adopted",
+      "summary": "The network code on demand response has been adopted and will enter into force after publication in the Official Journal.",
+      "content": "The European Commission adopted the network code on demand response. The regulation sets common rules for aggregators and flexibility service providers to access balancing and congestion management markets. Transmission system operators will need to adapt prequalification processes."
+    },
+    {
+      "stage": 2, "source_key": "replay-gridwire", "published_offset_hours": 3,
+      "url": "https://replay.grideye.local/gridwire/helion-in-talks-voltaris",
+      "title": "Helion Infrastructure Partners reportedly in talks to acquire Voltaris Cables",
+      "summary": "Infrastructure investor Helion Infrastructure Partners is in talks to acquire HVDC cable maker Voltaris Cables, according to people familiar with the matter.",
+      "content": "Infrastructure investor Helion Infrastructure Partners is in talks to acquire Voltaris Cables, the Ghent-based manufacturer of HVDC subsea export cables, according to people familiar with the matter. A deal could value Voltaris at about €1.2 billion. Voltaris supplies export cables to several North Sea grid projects."
+    },
+    {
+      "stage": 3, "source_key": "replay-voltaris-newsroom", "published_offset_hours": 1,
+      "url": "https://replay.grideye.local/voltaris-newsroom/helion-agreement",
+      "title": "Helion Infrastructure Partners to acquire Voltaris Cables for €1.2 billion",
+      "summary": "Voltaris Cables announced that Helion Infrastructure Partners has agreed to acquire 100% of the company for €1.2 billion. Closing is expected in the second quarter of 2027, subject to regulatory approvals.",
+      "content": "Ghent, Belgium. Helion Infrastructure Partners has agreed to acquire 100% of Voltaris Cables, the Ghent-based manufacturer of HVDC subsea export cables, for €1.2 billion. Closing is expected in the second quarter of 2027, subject to merger control and foreign investment approvals. Helion said it plans to expand production capacity and prioritise long-term offshore wind and interconnector contracts. Voltaris will continue to operate under its own brand. Existing customer contracts remain in place until closing."
+    },
+    {
+      "stage": 3, "source_key": "replay-syndicate", "published_offset_hours": 0.5,
+      "url": "https://replay.grideye.local/syndicate/helion-voltaris-deal",
+      "title": "Helion Infrastructure Partners to acquire Voltaris Cables for €1.2 billion",
+      "summary": "Voltaris Cables announced that Helion Infrastructure Partners has agreed to acquire 100% of the company for €1.2 billion.",
+      "content": "Ghent, Belgium. Helion Infrastructure Partners has agreed to acquire 100% of Voltaris Cables, the Ghent-based manufacturer of HVDC subsea export cables, for €1.2 billion. Closing is expected in the second quarter of 2027, subject to merger control and foreign investment approvals. Helion said it plans to expand production capacity and prioritise long-term offshore wind and interconnector contracts. Voltaris will continue to operate under its own brand. Existing customer contracts remain in place until closing. (Syndicated from the Voltaris Cables newsroom.)"
+    }
+  ]
+}

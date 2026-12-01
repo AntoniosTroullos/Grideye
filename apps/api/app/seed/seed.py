@@ -1,0 +1,402 @@
+"""Repeatable seed: ``python -m app.seed.seed [--reset] [--no-replay]``.
+
+Everything internal here is SYNTHETIC demo data for a fictional "Elia Group (synthetic
+demo tenant)". Fictional companies carry ``data_origin='synthetic'``. Real public bodies
+(Elia, 50Hertz, ENTSO-E, ACER, ...) are included only with basic public reference facts
+(``public_reference``) so that live news can be linked to them; no internal records are
+attached to real companies.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+from datetime import date, timedelta
+
+from sqlalchemy import delete, select, text
+from sqlalchemy.orm import Session
+
+from ..auth.access import ALL_ROLE_KEYS, PERMISSION_DESCRIPTIONS, ROLE_PERMISSIONS
+from ..auth.service import hash_password
+from ..core.clock import utcnow
+from ..core.db import Base, get_sessionmaker
+from ..core.models import (
+    Asset,
+    Company,
+    CompanyRelationship,
+    Contact,
+    Employee,
+    FollowUpTask,
+    InternalDocument,
+    Investment,
+    KnowledgeEntry,
+    Meeting,
+    MeetingNote,
+    MeetingParticipant,
+    Opportunity,
+    Organization,
+    Permission,
+    Project,
+    ProjectCompany,
+    Role,
+    RolePermission,
+    Scenario,
+    Source,
+    UserPreference,
+    Watchlist,
+    WatchlistItem,
+)
+
+DEMO_PASSWORD = os.environ.get("GRIDEYE_DEMO_PASSWORD", "grideye-demo")
+
+ROLES = [
+    ("market_intel", "Market Intelligence, Business Development & Partnerships", ["partnership", "market_entry", "acquisition", "contract_award"]),
+    ("strategy_finance", "Corporate Strategy, M&A, Investment & Finance", ["acquisition", "investment", "capital_markets"]),
+    ("grid_engineering", "Grid Planning, Engineering, Supply Chain & Procurement", ["supply_disruption", "grid_incident", "contract_award", "project_milestone"]),
+    ("regulatory", "Regulatory Affairs & Public Policy", ["regulatory"]),
+    ("executive", "Executive & Project Management", ["acquisition", "grid_incident", "supply_disruption", "regulatory"]),
+    ("innovation", "Innovation & Technology", ["technology", "investment", "partnership"]),
+]
+
+EMPLOYEES = [
+    # email, name, title, dept, clearance, expertise, admin, extra roles
+    ("sophie.laurent@grideye.demo", "Sophie Laurent", "Head of Partnerships & Market Intelligence", "market_intel", "confidential", ["partnerships", "offshore wind", "North Sea market", "HVDC suppliers"], False, []),
+    ("pieter.claes@grideye.demo", "Pieter Claes", "M&A and Investment Director", "strategy_finance", "confidential", ["M&A", "valuation", "infrastructure funds", "capital markets"], False, []),
+    ("lukas.weber@grideye.demo", "Lukas Weber", "Lead Procurement Engineer, HVDC & Cables", "grid_engineering", "confidential", ["HVDC cables", "procurement", "supplier audits", "Voltaris Cables", "transformers"], False, []),
+    ("amelie.dubois@grideye.demo", "Amélie Dubois", "Senior Regulatory Affairs Manager", "regulatory", "internal", ["EU network codes", "tariffs", "CREG", "BNetzA", "consultations"], False, []),
+    ("marc.vermeulen@grideye.demo", "Marc Vermeulen", "Chief Strategy Officer (Executive Committee)", "executive", "restricted", ["strategy", "portfolio management", "board reporting"], False, []),
+    ("nora.hendriks@grideye.demo", "Nora Hendriks", "Innovation Programme Lead", "innovation", "internal", ["grid-enhancing technologies", "dynamic line rating", "start-up scouting", "battery storage"], False, []),
+    ("demo.presenter@grideye.demo", "Demo Presenter", "Hackathon demonstration account (all roles)", "executive", "restricted", ["demonstration"], True, ALL_ROLE_KEYS),
+]
+
+PUBLIC_COMPANIES = [
+    # name, aliases, type, city, country, lat, lon, relationship, description
+    ("Elia Group", ["Elia", "Elia Transmission Belgium"], "tso", "Brussels", "BE", 50.86, 4.36, "self", "Belgian transmission system operator group (public reference data only)."),
+    ("50Hertz Transmission", ["50Hertz"], "tso", "Berlin", "DE", 52.53, 13.37, "self", "German TSO in the north and east of Germany, part of Elia Group (public reference data only)."),
+    ("TenneT", ["TenneT TSO"], "tso", "Arnhem", "NL", 51.98, 5.91, "peer", "Dutch-German transmission system operator (public reference data only)."),
+    ("RTE", ["Réseau de Transport d'Électricité"], "tso", "Paris", "FR", 48.89, 2.24, "peer", "French transmission system operator (public reference data only)."),
+    ("Amprion", [], "tso", "Dortmund", "DE", 51.51, 7.47, "peer", "German transmission system operator (public reference data only)."),
+    ("ENTSO-E", ["European Network of Transmission System Operators for Electricity"], "eu_body", "Brussels", "BE", 50.84, 4.37, "none", "Association of European TSOs (public reference data only)."),
+    ("ACER", ["Agency for the Cooperation of Energy Regulators"], "regulator", "Ljubljana", "SI", 46.05, 14.51, "none", "EU agency for energy regulators (public reference data only)."),
+    ("European Commission", ["the Commission", "DG ENER"], "eu_body", "Brussels", "BE", 50.84, 4.38, "none", "EU executive (public reference data only)."),
+    ("CREG", ["Commission for Electricity and Gas Regulation"], "regulator", "Brussels", "BE", 50.85, 4.36, "none", "Belgian federal energy regulator (public reference data only)."),
+    ("BNetzA", ["Bundesnetzagentur"], "regulator", "Bonn", "DE", 50.72, 7.12, "none", "German federal network agency (public reference data only)."),
+]
+
+SYNTHETIC_COMPANIES = [
+    dict(name="Voltaris Cables", aliases=["Voltaris"], company_type="supplier", hq_city="Ghent", hq_country="BE", lat=51.07, lon=3.73,
+         description="Manufacturer of HVDC subsea export cables and accessories, with a cable plant in Ghent and a smaller plant in Norway.",
+         ownership="Family-owned holding (until announced sale)", technologies=["HVDC", "cables", "offshore wind"], countries_active=["BE", "NO", "DE", "NL", "GB"],
+         employees_estimate=2100, revenue_m_eur=640.0, financials_source="Synthetic annual report 2025", org_relationship="supplier", technology_readiness=9,
+         trl_evidence="Cables in commercial operation on multiple offshore links (synthetic)."),
+    dict(name="Helion Infrastructure Partners", aliases=["Helion"], company_type="investor", hq_city="London", hq_country="GB", lat=51.51, lon=-0.09,
+         description="Infrastructure investment manager focused on energy transition supply chains and transmission assets.",
+         ownership="Partnership owned by senior management", technologies=["HVDC", "interconnector", "offshore wind"], countries_active=["GB", "DE", "NL", "BE", "DK"],
+         org_relationship="watch"),
+    dict(name="Nordwind Speicher", aliases=["Nordwind Speicher GmbH", "Nordwind"], company_type="developer", hq_city="Rostock", hq_country="DE", lat=54.09, lon=12.10,
+         description="Developer of grid-scale battery storage in northern Germany.", technologies=["battery storage", "flexibility"], countries_active=["DE"],
+         org_relationship="partner", technology_readiness=9, trl_evidence="Operating 50 MW reference plant (synthetic)."),
+    dict(name="Kronberg Transformatoren", aliases=["Kronberg"], company_type="supplier", hq_city="Leipzig", hq_country="DE", lat=51.34, lon=12.37,
+         description="Manufacturer of large power transformers up to 400 kV.", technologies=["transformers", "substations"], countries_active=["DE", "BE", "PL", "AT"],
+         revenue_m_eur=910.0, financials_source="Synthetic annual report 2025", org_relationship="supplier"),
+    dict(name="GridSense Analytics", aliases=["GridSense"], company_type="startup", hq_city="Ghent", hq_country="BE", lat=51.05, lon=3.72,
+         description="Start-up offering dynamic line rating sensors and forecasting software.", technologies=["grid-enhancing technologies", "digital & AI"], countries_active=["BE", "NL"],
+         org_relationship="watch", technology_readiness=7, trl_evidence="Pilot on a 150 kV line reported +15-30% usable capacity (synthetic, company-reported)."),
+    dict(name="Kestrel Offshore", aliases=["Kestrel"], company_type="developer", hq_city="Copenhagen", hq_country="DK", lat=55.68, lon=12.57,
+         description="Offshore wind developer active in the North Sea.", technologies=["offshore wind"], countries_active=["DK", "GB", "BE"], org_relationship="watch"),
+    dict(name="Albion Grid Services", aliases=["Albion"], company_type="developer", hq_city="London", hq_country="GB", lat=51.50, lon=-0.12,
+         description="Developer of merchant interconnectors and offshore hybrid projects.", technologies=["interconnector", "HVDC"], countries_active=["GB", "BE", "NL"], org_relationship="competitor"),
+    dict(name="Fjordkabel AS", aliases=["Fjordkabel"], company_type="supplier", hq_city="Oslo", hq_country="NO", lat=59.91, lon=10.75,
+         description="Norwegian manufacturer of high-voltage submarine cables (alternative supplier candidate).", technologies=["HVDC", "cables"], countries_active=["NO", "DK", "DE"],
+         org_relationship="none", technology_readiness=9, trl_evidence="Commercial HVAC/HVDC submarine cable deliveries (synthetic)."),
+    dict(name="Meridian Cable Works", aliases=["Meridian Cable"], company_type="supplier", hq_city="Milan", hq_country="IT", lat=45.46, lon=9.19,
+         description="Cable manufacturer with HVDC extruded cable qualification (alternative supplier candidate).", technologies=["HVDC", "cables"], countries_active=["IT", "FR", "ES", "DE"],
+         org_relationship="none", technology_readiness=9),
+    dict(name="FlexiGrid Robotics", aliases=["FlexiGrid"], company_type="startup", hq_city="Eindhoven", hq_country="NL", lat=51.44, lon=5.47,
+         description="Start-up developing robotic inspection for substations and overhead lines.", technologies=["digital & AI", "substations"], countries_active=["NL", "BE"],
+         org_relationship="none", technology_readiness=6, trl_evidence="Field trials only (synthetic)."),
+]
+
+
+def reset(db: Session) -> None:
+    tables = [t.name for t in reversed(Base.metadata.sorted_tables)]
+    db.execute(text("TRUNCATE " + ", ".join(tables) + " RESTART IDENTITY CASCADE"))
+    db.commit()
+
+
+def seed(db: Session, replay: bool = True) -> None:
+    now = utcnow()
+    today = now.date()
+    org = Organization(name="Elia Group (synthetic demo tenant)", slug="elia-demo")
+    db.add(org)
+    db.flush()
+
+    for key, desc in PERMISSION_DESCRIPTIONS.items():
+        db.add(Permission(key=key, description=desc))
+    roles: dict[str, Role] = {}
+    for key, name, focus in ROLES:
+        roles[key] = Role(key=key, name=name, description=name, focus_event_types=focus)
+        db.add(roles[key])
+    db.flush()
+    for key, perms in ROLE_PERMISSIONS.items():
+        for p in perms:
+            db.add(RolePermission(role_id=roles[key].id, permission_key=p))
+
+    emp: dict[str, Employee] = {}
+    pw = hash_password(DEMO_PASSWORD)
+    for email, name, title, dept, clearance, expertise, admin, extra in EMPLOYEES:
+        e = Employee(org_id=org.id, email=email, name=name, title=title, department=dept, role_id=roles[dept].id,
+                     allowed_role_keys=sorted({dept, *extra}), clearance=clearance, expertise=expertise, location="Brussels" if dept != "grid_engineering" else "Berlin",
+                     phone="+32 000 00 00 00 (synthetic)", password_hash=pw, is_admin=admin)
+        db.add(e)
+        emp[name.split()[0].lower()] = e
+    db.flush()
+    sophie, pieter, lukas, amelie, marc, nora = (emp[k] for k in ("sophie", "pieter", "lukas", "amélie", "marc", "nora"))
+    presenter = emp["demo"]
+
+    comp: dict[str, Company] = {}
+    for name, aliases, ctype, city, cc, lat, lon, rel, desc in PUBLIC_COMPANIES:
+        c = Company(org_id=org.id, name=name, aliases=aliases, company_type=ctype, hq_city=city, hq_country=cc, lat=lat, lon=lon, description=desc,
+                    org_relationship=rel, data_origin="public_reference", provenance="Basic public reference facts entered manually; verify before use.")
+        db.add(c)
+        comp[name] = c
+    for d in SYNTHETIC_COMPANIES:
+        c = Company(org_id=org.id, data_origin="synthetic", provenance="Fictional company for the GRIDEYE demonstration.", **d)
+        db.add(c)
+        comp[d["name"]] = c
+    db.flush()
+    V, H, N, K, G, KE, A, F, M = (comp[n] for n in ["Voltaris Cables", "Helion Infrastructure Partners", "Nordwind Speicher", "Kronberg Transformatoren", "GridSense Analytics", "Kestrel Offshore", "Albion Grid Services", "Fjordkabel AS", "Meridian Cable Works"])
+
+    db.add_all([
+        Contact(company_id=V.id, name="Ingrid Maes", title="Key Account Director, TSO customers", email="i.maes@voltaris.example", sensitivity="internal"),
+        Contact(company_id=V.id, name="Tomas Lind", title="Plant Director, Norway", sensitivity="internal"),
+        Contact(company_id=N.id, name="Jana Krüger", title="CEO", sensitivity="internal"),
+        Contact(company_id=G.id, name="Bram De Smet", title="Co-founder & CTO", sensitivity="internal"),
+    ])
+    db.add_all([
+        CompanyRelationship(org_id=org.id, from_company_id=A.id, to_company_id=H.id, relation_type="partner", description="North Sea hybrid interconnector study (synthetic)", evidence_status="confirmed"),
+        CompanyRelationship(org_id=org.id, from_company_id=V.id, to_company_id=comp["Elia Group"].id, relation_type="supplier", description="HVDC export cable framework agreement (synthetic internal record)", sensitivity="confidential"),
+        CompanyRelationship(org_id=org.id, from_company_id=K.id, to_company_id=comp["50Hertz Transmission"].id, relation_type="supplier", description="380 kV transformer framework (synthetic internal record)", sensitivity="internal"),
+        CompanyRelationship(org_id=org.id, from_company_id=F.id, to_company_id=V.id, relation_type="competitor", description="Both qualified for HVDC submarine cables (synthetic)", evidence_status="corroborated"),
+        CompanyRelationship(org_id=org.id, from_company_id=M.id, to_company_id=V.id, relation_type="competitor", description="Both qualified for HVDC submarine cables (synthetic)", evidence_status="corroborated"),
+        CompanyRelationship(org_id=org.id, from_company_id=N.id, to_company_id=comp["50Hertz Transmission"].id, relation_type="partner", description="Grid connection and flexibility cooperation (synthetic)", evidence_status="confirmed"),
+    ])
+
+    # --- Synthetic network (approximate coordinates; NOT operational Elia data) ---
+    def asset(name, atype, cc, lat, lon, cap=None, kv=None, bus=None, owner=None, status="operational", geom=None, **attrs):
+        a = Asset(org_id=org.id, name=name, asset_type=atype, country=cc, lat=lat, lon=lon, capacity_mw=cap, voltage_kv=kv, bus=bus,
+                  owner_company_id=owner.id if owner else None, status=status, geometry=geom, attributes=attrs, data_origin="synthetic")
+        db.add(a)
+        return a
+
+    elia, hz = comp["Elia Group"], comp["50Hertz Transmission"]
+    buses = {
+        "BE-COAST": ("Coastal 380 kV hub (synthetic)", "BE", 51.30, 3.20),
+        "BE-ANTW": ("Antwerp 380 kV (synthetic)", "BE", 51.24, 4.38),
+        "BE-BRUX": ("Brussels 380 kV (synthetic)", "BE", 50.86, 4.40),
+        "BE-LIEGE": ("Liège 380 kV (synthetic)", "BE", 50.62, 5.55),
+        "BE-HAIN": ("Hainaut 380 kV (synthetic)", "BE", 50.45, 4.10),
+        "DE-ROST": ("Rostock 380 kV (synthetic)", "DE", 54.05, 12.15),
+        "DE-BERL": ("Berlin 380 kV (synthetic)", "DE", 52.45, 13.35),
+        "DE-LEIP": ("Leipzig 380 kV (synthetic)", "DE", 51.30, 12.40),
+        "DE-HAMB": ("Hamburg 380 kV (synthetic)", "DE", 53.55, 10.05),
+        "DE-MAGD": ("Magdeburg 380 kV (synthetic)", "DE", 52.12, 11.62),
+    }
+    sub = {}
+    for b, (n, cc, lat, lon) in buses.items():
+        sub[b] = asset(n, "substation", cc, lat, lon, kv=380, bus=b, owner=elia if cc == "BE" else hz)
+    lines = [("BE-COAST", "BE-ANTW", 2400), ("BE-COAST", "BE-HAIN", 1800), ("BE-ANTW", "BE-BRUX", 2600), ("BE-BRUX", "BE-LIEGE", 2200), ("BE-BRUX", "BE-HAIN", 2000), ("BE-LIEGE", "BE-HAIN", 1500),
+             ("DE-ROST", "DE-HAMB", 2000), ("DE-ROST", "DE-BERL", 2400), ("DE-HAMB", "DE-MAGD", 2600), ("DE-MAGD", "DE-BERL", 2400), ("DE-MAGD", "DE-LEIP", 2200), ("DE-BERL", "DE-LEIP", 2000)]
+    for a_, b_, cap in lines:
+        A1, B1 = buses[a_], buses[b_]
+        asset(f"Line {a_}–{b_} (synthetic)", "line", A1[1], (A1[2] + B1[2]) / 2, (A1[3] + B1[3]) / 2, cap=cap, kv=380, bus=f"{a_}|{b_}",
+              owner=elia if A1[1] == "BE" else hz, geom={"type": "LineString", "coordinates": [[A1[3], A1[2]], [B1[3], B1[2]]]}, from_bus=a_, to_bus=b_, reactance_pu=0.01 + 0.00001 * cap / 100)
+    gen = [
+        ("Offshore wind cluster BE (synthetic)", "wind_offshore", "BE", 51.60, 2.80, 2260, "BE-COAST"),
+        ("CCGT Antwerp (synthetic)", "gas", "BE", 51.28, 4.30, 900, "BE-ANTW"),
+        ("Nuclear unit Liège region (synthetic)", "nuclear", "BE", 50.53, 5.27, 1000, "BE-LIEGE"),
+        ("Solar fleet Hainaut (synthetic)", "solar", "BE", 50.40, 4.00, 800, "BE-HAIN"),
+        ("Baltic offshore wind (synthetic)", "wind_offshore", "DE", 54.60, 13.30, 1100, "DE-ROST"),
+        ("Onshore wind Brandenburg (synthetic)", "wind_onshore", "DE", 52.70, 13.80, 3000, "DE-BERL"),
+        ("Lignite plant Saxony (synthetic)", "coal", "DE", 51.40, 12.60, 1600, "DE-LEIP"),
+        ("Solar Saxony-Anhalt (synthetic)", "solar", "DE", 52.00, 11.80, 1400, "DE-MAGD"),
+    ]
+    for n, t, cc, lat, lon, cap, b in gen:
+        asset(n, t, cc, lat, lon, cap=cap, bus=b, owner=None)
+    bess = asset("Battery park Rostock (planned, synthetic)", "bess", "DE", 54.07, 12.05, cap=400, bus="DE-ROST", owner=N, status="planned", energy_mwh=800)
+    asset("Interconnector BE–GB (public reference, approximate)", "interconnector", "BE", 51.33, 2.60, cap=1000, kv=400, bus="BE-COAST", owner=elia, data_note="Approximate public reference")
+    db.flush()
+
+    # --- Projects (synthetic) ---
+    def project(code, name, ptype, cc, lat, lon, status, capex, spent, bvar, svar, mile, start, target, risk, owner, irr=None, assets=None, desc=""):
+        p = Project(org_id=org.id, code=code, name=name, project_type=ptype, country=cc, lat=lat, lon=lon, status=status, capex_m_eur=capex, spent_m_eur=spent,
+                    budget_variance_pct=bvar, schedule_variance_days=svar, milestone_completion_pct=mile, start_date=start, target_date=target, risk_level=risk,
+                    owner_employee_id=owner.id, expected_irr_pct=irr, asset_ids=assets or [], description=desc, data_origin="synthetic")
+        db.add(p)
+        return p
+
+    p_osl = project("NSL-2", "North Sea Offshore Grid Link 2 (synthetic)", "offshore_grid", "BE", 51.45, 2.95, "procurement", 1850, 210, 3.5, 45, 22, date(2025, 3, 1), date(2030, 12, 31), "high", lukas, 6.1, [sub["BE-COAST"].id],
+                    "HVDC export link from the offshore hub to the coastal 380 kV substation. Export cables sourced from Voltaris Cables under a framework agreement.")
+    p_sub = project("SUB-LEI", "Leipzig 380 kV substation extension (synthetic)", "substation", "DE", 51.30, 12.40, "execution", 140, 61, 7.8, 60, 48, date(2024, 6, 1), date(2027, 9, 30), "medium", lukas, 5.4, [sub["DE-LEIP"].id],
+                    "Two new 380/110 kV transformers from Kronberg Transformatoren.")
+    p_rost = project("CON-ROS", "Rostock storage grid connection (synthetic)", "grid_connection", "DE", 54.05, 12.15, "planning", 35, 2, 0.0, 0, 8, date(2026, 9, 1), date(2028, 6, 30), "low", lukas, 5.8, [sub["DE-ROST"].id, bess.id])
+    p_dlr = project("DLR-PIL", "Dynamic line rating pilot (synthetic)", "innovation", "BE", 51.10, 4.10, "execution", 4.5, 1.9, -2.0, -5, 55, date(2026, 2, 1), date(2027, 3, 31), "low", nora, None)
+    p_bru = project("BRU-UPG", "Brussels ring reinforcement (synthetic)", "line_upgrade", "BE", 50.86, 4.40, "permitting", 260, 18, 1.2, 20, 15, date(2025, 9, 1), date(2029, 6, 30), "medium", marc, 5.2)
+    p_inter = project("HYB-NS", "North Sea hybrid interconnector study (synthetic)", "interconnector", "BE", 51.70, 3.10, "planning", 2400, 5, 0.0, 0, 5, date(2026, 6, 1), date(2033, 12, 31), "medium", pieter, 7.0)
+    db.flush()
+    db.add_all([
+        ProjectCompany(project_id=p_osl.id, company_id=V.id, relation="supplier", scope="320 kV HVDC export cables, 2 x 75 km", contract_value_m_eur=410, on_time_delivery_pct=92, lead_time_weeks=104),
+        ProjectCompany(project_id=p_sub.id, company_id=K.id, relation="supplier", scope="2 x 380/110 kV 400 MVA transformers", contract_value_m_eur=18, on_time_delivery_pct=71, lead_time_weeks=126),
+        ProjectCompany(project_id=p_rost.id, company_id=N.id, relation="partner", scope="400 MW BESS grid connection customer"),
+        ProjectCompany(project_id=p_dlr.id, company_id=G.id, relation="supplier", scope="DLR sensors and forecasting software (pilot)", contract_value_m_eur=0.8, on_time_delivery_pct=100, lead_time_weeks=10),
+        ProjectCompany(project_id=p_bru.id, company_id=K.id, relation="supplier", scope="Phase-shifting transformer option", contract_value_m_eur=9, on_time_delivery_pct=80, lead_time_weeks=110),
+    ])
+    db.add_all([
+        Investment(org_id=org.id, project_id=p_osl.id, title="NSL-2 approved CAPEX", investment_type="capex", amount_m_eur=1850, technology="HVDC", country="BE", stage="pipeline", is_org_portfolio=True),
+        Investment(org_id=org.id, project_id=p_sub.id, title="SUB-LEI approved CAPEX", investment_type="capex", amount_m_eur=140, technology="substations", country="DE", stage="pipeline", is_org_portfolio=True),
+        Investment(org_id=org.id, project_id=p_rost.id, title="CON-ROS approved CAPEX", investment_type="capex", amount_m_eur=35, technology="battery storage", country="DE", stage="screening", is_org_portfolio=True),
+        Investment(org_id=org.id, project_id=p_bru.id, title="BRU-UPG approved CAPEX", investment_type="capex", amount_m_eur=260, technology="lines", country="BE", stage="pipeline", is_org_portfolio=True),
+        Investment(org_id=org.id, project_id=p_inter.id, title="HYB-NS development budget", investment_type="capex", amount_m_eur=2400, technology="interconnector", country="BE", stage="screening", is_org_portfolio=True),
+        Investment(org_id=org.id, project_id=p_dlr.id, title="DLR pilot budget", investment_type="capex", amount_m_eur=4.5, technology="grid-enhancing technologies", country="BE", stage="completed", is_org_portfolio=True),
+    ])
+
+    # --- Meetings, notes and knowledge (synthetic internal records) ---
+    def meeting(title, company, start, hours, status, participants, sens="internal", depts=None, project=None, agenda=""):
+        m = Meeting(org_id=org.id, title=title, company_id=company.id if company else None, project_id=project.id if project else None, starts_at=start, ends_at=start + timedelta(hours=hours),
+                    status=status, sensitivity=sens, allowed_departments=depts or [], agenda=agenda, created_by=participants[0].id, location="Brussels HQ / video")
+        m.participants = [MeetingParticipant(employee_id=p.id, role="organizer" if i == 0 else "attendee") for i, p in enumerate(participants)]
+        db.add(m)
+        return m
+
+    m_v_audit = meeting("Voltaris Cables factory audit – export cable capacity", V, now - timedelta(days=94), 3, "completed", [lukas], sens="confidential", depts=["grid_engineering", "executive", "strategy_finance"], project=p_osl,
+                        agenda="Production slot reservation for NSL-2, quality audit, Norway plant ramp-up")
+    m_v_qbr = meeting("Voltaris quarterly business review", V, now - timedelta(days=30), 1.5, "completed", [sophie, lukas], sens="internal", project=p_osl)
+    m_v_next = meeting("Voltaris – contract continuity call", V, now + timedelta(days=1, hours=2), 1, "scheduled", [sophie, lukas], sens="internal", project=p_osl,
+                       agenda="Ownership change, delivery commitments for NSL-2")
+    meeting("Nordwind Speicher – connection planning workshop", N, now + timedelta(days=3), 2, "scheduled", [lukas, nora])
+    meeting("GridSense pilot steering committee", G, now - timedelta(days=12), 1, "completed", [nora, lukas])
+    meeting("GridSense pilot – results review", G, now + timedelta(days=6), 1, "scheduled", [nora])
+    meeting("Executive committee – portfolio review", None, now + timedelta(days=2), 2, "scheduled", [marc, pieter], sens="restricted", agenda="NSL-2 risk, CAPEX pipeline")
+    m_k = meeting("Kronberg delivery escalation", K, now - timedelta(days=8), 1, "completed", [lukas], project=p_sub)
+    meeting("CREG tariff methodology bilateral", comp["CREG"], now + timedelta(days=5), 1, "scheduled", [amelie])
+    db.flush()
+
+    db.add(MeetingNote(meeting_id=m_v_audit.id, author_id=lukas.id, status="confirmed", sensitivity="confidential", confirmed_at=now - timedelta(days=93),
+                       raw_text="Audit at Ghent plant. Voltaris reserved a production slot for NSL-2 export cables in Q2 2027. Norway plant qualification for 320 kV expected mid-2027. Quality findings minor. Open: Voltaris could not confirm insurance cover for delay liquidated damages above EUR 40 m.",
+                       extracted={"company": "Voltaris Cables", "topics": ["production slot", "quality audit", "Norway plant"], "findings": ["Production slot reserved for NSL-2 in Q2 2027", "Norway plant 320 kV qualification expected mid-2027"], "open_questions": ["Insurance cover for delay LDs above EUR 40 m"], "commitments": ["Voltaris to hold Q2 2027 production slot"], "follow_ups": []}))
+    db.add(MeetingNote(meeting_id=m_v_qbr.id, author_id=sophie.id, status="confirmed", sensitivity="internal", confirmed_at=now - timedelta(days=29),
+                       raw_text="QBR with Voltaris. On-time delivery 92% YTD. Voltaris mentioned the owners are reviewing strategic options. Interest in joint R&D on 525 kV cables.",
+                       extracted={"company": "Voltaris Cables", "findings": ["On-time delivery 92% YTD", "Owners reviewing strategic options"], "opportunities": ["Joint R&D on 525 kV cables"]}))
+    db.add(MeetingNote(meeting_id=m_k.id, author_id=lukas.id, status="confirmed", sensitivity="internal", confirmed_at=now - timedelta(days=7),
+                       raw_text="Kronberg confirms GOES steel shortage. Our two SUB-LEI transformers may slip by 3-6 months.", extracted={"company": "Kronberg Transformatoren", "findings": ["Transformers for SUB-LEI may slip 3-6 months"]}))
+
+    def ke(company, etype, content, author, source_type="meeting_note", sens="internal", depts=None, project=None, tech=None, days_ago=10, resolved=False):
+        db.add(KnowledgeEntry(org_id=org.id, company_id=company.id if company else None, project_id=project.id if project else None, technology=tech, entry_type=etype, content=content,
+                              author_id=author.id, source_type=source_type, sensitivity=sens, allowed_departments=depts or [], resolved=resolved, created_at=now - timedelta(days=days_ago)))
+
+    ke(V, "commitment", "Voltaris reserved a production slot for NSL-2 export cables in Q2 2027 (factory audit).", lukas, sens="confidential", depts=["grid_engineering", "executive", "strategy_finance", "market_intel"], project=p_osl, tech="HVDC", days_ago=94)
+    ke(V, "finding", "Voltaris Norway plant 320 kV qualification expected mid-2027; currently the Ghent plant is the only qualified source.", lukas, sens="internal", project=p_osl, tech="cables", days_ago=94)
+    ke(V, "open_question", "Insurance cover for delay liquidated damages above EUR 40 m not confirmed by Voltaris.", lukas, sens="confidential", depts=["grid_engineering", "executive", "strategy_finance"], project=p_osl, days_ago=94)
+    ke(V, "finding", "On-time delivery 92% year-to-date (QBR).", sophie, days_ago=30)
+    ke(V, "finding", "Voltaris owners were reviewing strategic options (mentioned at QBR).", sophie, days_ago=30)
+    ke(V, "opportunity", "Voltaris interested in joint R&D on 525 kV HVDC cables.", sophie, tech="HVDC", days_ago=30)
+    ke(K, "risk", "Two SUB-LEI transformers may slip 3-6 months due to electrical steel shortage.", lukas, project=p_sub, tech="transformers", days_ago=8)
+    ke(G, "evaluation", "DLR pilot after 6 months: +18% average usable capacity on the pilot line versus static rating; sensor availability 99.1%. Results internal, not yet independently verified.", nora, tech="grid-enhancing technologies", days_ago=12)
+    ke(N, "finding", "Nordwind requests 400 MW connection at Rostock 380 kV; studies needed for N-1 on Rostock–Hamburg corridor.", lukas, project=p_rost, tech="battery storage", days_ago=20)
+    ke(H, "finding", "Helion previously approached the strategy team about co-investment in offshore grid assets (2025).", pieter, sens="restricted", depts=["strategy_finance", "executive"], days_ago=200)
+
+    db.add(InternalDocument(org_id=org.id, title="Supplier evaluation: Voltaris Cables (2026)", doc_type="evaluation", company_id=V.id, project_id=p_osl.id, author_id=lukas.id, sensitivity="confidential",
+                            allowed_departments=["grid_engineering", "executive", "strategy_finance", "market_intel"],
+                            content="Synthetic evaluation. Technical capability: strong (320 kV qualified, 525 kV in development). Delivery: 92% on-time. Financial: revenue EUR 640 m, moderate leverage. Single-source risk for NSL-2 export cables. Alternative qualified suppliers: Fjordkabel AS (Norway, lead time ~120 weeks), Meridian Cable Works (Italy, lead time ~130 weeks)."))
+    db.add(InternalDocument(org_id=org.id, title="Board memo: NSL-2 investment case", doc_type="board_memo", project_id=p_osl.id, author_id=marc.id, sensitivity="restricted", allowed_departments=["executive", "strategy_finance"],
+                            content="Synthetic memo. NSL-2 CAPEX EUR 1,850 m, regulated return assumption 6.1%. Main risks: cable supply concentration (Voltaris), offshore installation vessel availability."))
+    db.add(InternalDocument(org_id=org.id, title="Innovation radar note: dynamic line rating", doc_type="research", company_id=G.id, author_id=nora.id, sensitivity="internal",
+                            content="Synthetic note. DLR can unlock 10-30% additional capacity on overhead lines depending on weather. GridSense is the most advanced Belgian start-up; competitors exist in NL and DE."))
+
+    db.add_all([
+        Opportunity(org_id=org.id, title="Joint R&D on 525 kV HVDC cables with Voltaris", opportunity_type="partnership", company_id=V.id, technology="HVDC", score=72, owner_id=sophie.id, departments=["market_intel", "innovation"],
+                    rationale={"drivers": ["Supplier interest stated at QBR", "525 kV needed for future offshore hubs"], "uncertainties": ["Ownership change may alter R&D priorities"]}),
+        Opportunity(org_id=org.id, title="Scale dynamic line rating beyond pilot (GridSense)", opportunity_type="technology_pilot", company_id=G.id, technology="grid-enhancing technologies", score=78, owner_id=nora.id, departments=["innovation", "grid_engineering"],
+                    rationale={"drivers": ["Internal pilot +18% capacity", "Funding round secures delivery capacity"], "uncertainties": ["Results not independently verified"]}),
+        Opportunity(org_id=org.id, title="Qualify Fjordkabel as second HVDC cable source", opportunity_type="supplier", company_id=F.id, technology="cables", score=66, owner_id=lukas.id, departments=["grid_engineering"],
+                    rationale={"drivers": ["Reduce single-source risk on NSL-2"], "uncertainties": ["Lead time ~120 weeks"]}),
+        Opportunity(org_id=org.id, title="Co-development of North Sea hybrid interconnector", opportunity_type="partnership", company_id=H.id, technology="interconnector", score=58, owner_id=pieter.id, departments=["strategy_finance", "market_intel"],
+                    rationale={"drivers": ["Helion active in hybrid interconnector studies"], "uncertainties": ["Helion also partners with competitor Albion"]}),
+    ])
+    db.add_all([
+        FollowUpTask(org_id=org.id, assignee_id=sophie.id, title="Prepare Voltaris contract continuity call", due_date=today + timedelta(days=1), company_id=V.id, meeting_id=m_v_next.id, source="meeting"),
+        FollowUpTask(org_id=org.id, assignee_id=lukas.id, title="Confirm revised Kronberg delivery dates for SUB-LEI", due_date=today + timedelta(days=4), company_id=K.id, source="meeting"),
+        FollowUpTask(org_id=org.id, assignee_id=amelie.id, title="Draft response to tariff methodology consultation", due_date=today + timedelta(days=30), source="manual"),
+        FollowUpTask(org_id=org.id, assignee_id=nora.id, title="Commission independent verification of DLR pilot results", due_date=today + timedelta(days=14), company_id=G.id, source="manual"),
+    ])
+
+    db.add(Scenario(org_id=org.id, name="NSL-2: Voltaris cable delivery delayed 9 months", scenario_type="supplier_disruption", created_by=lukas.id,
+                    description="What if export cable delivery for NSL-2 slips by 9 months?",
+                    baseline={"capex_m_eur": 1850, "commissioning": "2030-12-31", "regulated_return_pct": 6.1},
+                    assumptions={"capex_m_eur": 1850, "opex_m_eur_per_year": 22, "annual_revenue_m_eur": 168, "lifetime_years": 30, "discount_rate_pct": 6.1, "construction_years": 4, "delay_months": 9, "delay_cost_m_eur_per_month": 6.5, "revenue_escalation_pct": 0.0},
+                    uncertainties=["Delay length depends on new owner's production priorities", "Availability of installation vessels after delay"],
+                    alternatives=["Qualify Fjordkabel as second source", "Negotiate slot guarantee with new owner", "Re-sequence offshore installation"]))
+
+    # --- Watchlists & preferences ---
+    def wl(e, items):
+        w = Watchlist(employee_id=e.id, name="Followed companies")
+        db.add(w)
+        db.flush()
+        for c in items:
+            db.add(WatchlistItem(watchlist_id=w.id, item_type="company", item_id=c.id, label=c.name))
+        db.add(Watchlist(employee_id=e.id, name="Saved events"))
+
+    wl(sophie, [V, H, A, KE])
+    wl(pieter, [H, A])
+    wl(lukas, [V, K, F, M])
+    wl(amelie, [comp["CREG"], comp["ACER"], comp["European Commission"]])
+    wl(marc, [V])
+    wl(nora, [G, comp["FlexiGrid Robotics"], N])
+    wl(presenter, [V, H])
+    for e in emp.values():
+        db.add(UserPreference(employee_id=e.id, channels={"P0": ["in_app", "web_push", "email", "sms"], "P1": ["in_app", "email"], "P2": ["in_app"], "P3": []}, min_priority="P2"))
+
+    # --- Sources ---
+    live = [
+        ("energy-storage-news", "Energy-Storage.news", "Solar Media", "news", "https://www.energy-storage.news/feed/", 2),
+        ("pv-magazine", "pv magazine International", "pv magazine", "news", "https://www.pv-magazine.com/feed/", 2),
+        ("offshorewind-biz", "offshoreWIND.biz", "Navingo", "news", "https://www.offshorewind.biz/feed/", 2),
+        ("clean-energy-wire", "Clean Energy Wire", "Clean Energy Wire", "news", "https://www.cleanenergywire.org/rss.xml", 2),
+    ]
+    for key, name, pub, cat, url, tier in live:
+        db.add(Source(org_id=org.id, key=key, name=name, publisher=pub, category=cat, adapter="rss", url=url, trust_tier=tier, is_active=True,
+                      terms_note="Public RSS feed; headlines/summaries only, link back to the original. Feed URL to be verified in the deployment environment.", data_origin="live"))
+    for key, name, pub, cat, tier in [
+        ("replay-voltaris-newsroom", "Voltaris Cables newsroom (synthetic replay)", "Voltaris Cables (newsroom)", "official_company", 1),
+        ("replay-gridwire", "Grid Industry Wire (synthetic replay)", "Grid Industry Wire", "news", 2),
+        ("replay-storage-weekly", "Storage & Flex Weekly (synthetic replay)", "Storage & Flex Weekly", "news", 2),
+        ("replay-syndicate", "Energy Syndicate Network (synthetic replay)", "Energy Syndicate Network", "news", 3),
+        ("replay-eu-bulletin", "EU Energy Policy Bulletin (synthetic replay)", "EU Energy Policy Bulletin", "eu_institution", 1),
+    ]:
+        db.add(Source(org_id=org.id, key=key, name=name, publisher=pub, category=cat, adapter="replay", url="demo_scenario.json", trust_tier=tier, is_active=True,
+                      terms_note="Synthetic demo content replayed from a fixture; clearly labelled in the UI.", data_origin="synthetic"))
+    db.commit()
+
+    if replay:
+        from ..demo.replay import run_replay_stage
+
+        run_replay_stage(db, org.id, 1)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--reset", action="store_true")
+    ap.add_argument("--no-replay", action="store_true")
+    args = ap.parse_args()
+    db = get_sessionmaker()()
+    if args.reset:
+        reset(db)
+    elif db.scalar(select(Organization.id).limit(1)):
+        print("Database already seeded; use --reset to rebuild.")
+        return
+    seed(db, replay=not args.no_replay)
+    print("Seeded GRIDEYE demo tenant.")
+
+
+if __name__ == "__main__":
+    main()
