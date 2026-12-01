@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Radio } from "lucide-react";
-import { useApi } from "@/lib/api";
+import { api, useApi } from "@/lib/api";
 import { ago } from "@/lib/format";
 import type { EventSummary } from "@/lib/types";
 import { useShell } from "./shell-context";
@@ -12,6 +14,7 @@ const DOT: Record<string, string> = { P0: "bg-crit", P1: "bg-warn", P2: "bg-blue
 /** Newest events across every source, scrolling in the top bar. Pauses on hover; static when the user prefers reduced motion. */
 export function LiveTicker() {
   const { filters } = useShell();
+  useHourlyRefresh();
   const q = useApi<{ items: EventSummary[] }>(`events?sort=recent&limit=12&days=${Math.max(filters.days, 7)}`, { refetchInterval: 60_000 });
   const items = q.data?.items ?? [];
   if (!items.length) return null;
@@ -31,4 +34,21 @@ export function LiveTicker() {
       </div>
     </div>
   );
+}
+
+/**
+ * Asks the API to refresh public data (market series, live news). The API itself runs it at most once
+ * per hour; the browser only asks once per tab every 20 minutes, then reloads data if anything new came in.
+ */
+function useHourlyRefresh() {
+  const qc = useQueryClient();
+  useEffect(() => {
+    const KEY = "gx-refresh-asked";
+    try {
+      const last = Number(sessionStorage.getItem(KEY) || 0);
+      if (Date.now() - last < 20 * 60_000) return;
+      sessionStorage.setItem(KEY, String(Date.now()));
+    } catch { /* storage unavailable: ask anyway */ }
+    api<{ refreshed: boolean }>("internal/refresh").then((r) => { if (r?.refreshed) qc.invalidateQueries(); }).catch(() => {});
+  }, [qc]);
 }

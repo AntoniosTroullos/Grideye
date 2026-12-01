@@ -28,6 +28,7 @@ _Last updated: 2026-12-01_
 - Each pillar lists its linked companies and the current events that name one of them or contain one of its keywords, with the match reason shown. The brief is labelled *org. input* (`data_origin = user`, `strategy-profile-v1`): the organization's own assessment, not reported fact.
 - New public-reference companies: National Grid, Terna, Redeia, Swissgrid, SSEN Transmission, CPP Investments, ATLAS Infrastructure, BlackRock, Copenhagen Infrastructure Partners, Elli, energyRe, plus WindGrid and re.alto as group ventures. TenneT, Amprion and RTE moved from *peer* to *competitor*; competitors carry the overlap text and countries. Relationships from the brief (alliances, co-investors, ownership, energyRe stake) are stored with `data_origin = user`.
 - A second GDELT source (`gdelt-strategy`) follows the partner and target-segment topics.
+- While someone has the app open, it asks the API for a public-data refresh (market series and live news) at most every 20 minutes per tab; the API runs it at most hourly. The daily cron still covers quiet periods.
 - `seed.sync_reference()` adds missing public companies, GDELT sources and brief relationships to an existing tenant without touching demo or user records. `/v1/internal/bootstrap` runs it, so the live site picks these up without a reset.
 
 ## Tests
