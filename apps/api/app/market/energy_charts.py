@@ -1,9 +1,11 @@
-"""Fetch and parse Belgian and German series from the Energy-Charts public API.
+"""Fetch and parse Belgian, German, Dutch and French series from the Energy-Charts public API.
 
 Energy-Charts (Fraunhofer ISE) republishes ENTSO-E Transparency Platform data without a key.
-Two endpoints are used: ``public_power`` (generation by technology, load and net cross-border
-trade, MW, 15-minute or hourly) and ``price`` (day-ahead price, EUR/MWh). Both return parallel
-arrays of unix seconds and values.
+Three endpoints are used: ``public_power`` (generation by technology, load and net cross-border
+trade, MW, 15-minute or hourly), ``price`` (day-ahead price, EUR/MWh) and ``cbpf`` (physical
+cross-border flows per neighbour, GW, positive = import into the queried country). All return
+parallel arrays of unix seconds and values. These are the same ENTSO-E series that open
+grid maps such as Electricity Maps build on.
 
 Parsing is separate from fetching so it is tested on recorded payload shapes. A null value is
 a gap at the source and is skipped, never stored as zero. Series the source derives from other
@@ -29,10 +31,17 @@ SOURCE = "energy-charts"
 ATTRIBUTION = "Energy-Charts (Fraunhofer ISE), based on ENTSO-E Transparency Platform data"
 
 #: country code -> (public_power country parameter, price bidding zone)
-MARKETS = {"BE": ("be", "BE"), "DE": ("de", "DE-LU")}
+MARKETS = {"BE": ("be", "BE"), "DE": ("de", "DE-LU"), "NL": ("nl", "NL"), "FR": ("fr", "FR")}
+
+#: Energy-Charts neighbour names in ``cbpf`` -> ISO 3166 alpha-2 (GB for Great Britain, as ENTSO-E does).
+NEIGHBOURS = {
+    "austria": "AT", "belgium": "BE", "czech republic": "CZ", "czechia": "CZ", "denmark": "DK", "france": "FR", "germany": "DE",
+    "great britain": "GB", "united kingdom": "GB", "luxembourg": "LU", "netherlands": "NL", "norway": "NO", "poland": "PL",
+    "switzerland": "CH", "sweden": "SE", "italy": "IT", "spain": "ES", "ireland": "IE", "slovenia": "SI", "hungary": "HU", "slovakia": "SK",
+}
 
 DERIVED = frozenset({"Residual load", "Renewable share of load", "Renewable share of generation"})
-RENEWABLE_GROUPS = frozenset({"wind_onshore", "wind_offshore", "solar", "hydro", "biomass", "geothermal"})
+RENEWABLE_GROUPS = frozenset({"wind", "wind_onshore", "wind_offshore", "solar", "hydro", "biomass", "geothermal"})
 
 
 @dataclass(frozen=True)
@@ -44,6 +53,8 @@ class SeriesDef:
     category: str
     group: str
     unit: str
+    source: str = SOURCE
+    attribution: str = ATTRIBUTION
 
 
 @dataclass(frozen=True)
@@ -124,6 +135,27 @@ def parse_price(country: str, payload: dict) -> Parsed:
     return Parsed(points, [sd], [], license_note=payload.get("license_info"))
 
 
+def parse_cbpf(country: str, payload: dict) -> Parsed:
+    """Physical flows per neighbour. GW upstream, stored in MW; positive = import into ``country``."""
+    secs = payload.get("unix_seconds") or []
+    durs = _durations(secs, 15)
+    points: list[Point] = []
+    series: list[SeriesDef] = []
+    skipped: list[str] = []
+    for entry in payload.get("countries") or []:
+        name = str(entry.get("name") or "")
+        code = NEIGHBOURS.get(name.strip().lower())
+        if not code or code == country:
+            skipped.append(name)
+            continue
+        sd = SeriesDef(f"{country.lower()}.flow.{code.lower()}", country, f"cbpf:{name}", f"Physical flow {code} \u2192 {country}", "flow", code, "MW")
+        series.append(sd)
+        for s, d, v in zip(secs, durs, entry.get("data") or [], strict=False):
+            if v is not None:
+                points.append(Point(sd, _ts(s), float(v) * 1000, d))
+    return Parsed(points, series, skipped)
+
+
 def _iso(moment: datetime) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%MZ")
 
@@ -150,3 +182,7 @@ def fetch_public_power(country: str, start: datetime, end: datetime) -> dict:
 
 def fetch_price(country: str, start: datetime, end: datetime) -> dict:
     return fetch_json("price", {"bzn": MARKETS[country][1], "start": _iso(start), "end": _iso(end)})
+
+
+def fetch_cbpf(country: str, start: datetime, end: datetime) -> dict:
+    return fetch_json("cbpf", {"country": MARKETS[country][0], "start": _iso(start), "end": _iso(end)})

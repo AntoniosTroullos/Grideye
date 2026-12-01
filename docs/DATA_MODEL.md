@@ -142,8 +142,13 @@ Every KPI tile shows its unit and this definition on hover. Window = the global 
 | `grideye-extractive-v1` | `ai/assistant.py` | offline answer composer |
 | `noise-v1` | `ml/noise.py` | news noise classifier: features, weak labels, threshold, guardrails |
 | `pypsa-zonal-v1` / `news-rules-v1` | `apps/sim` | zonal market model and news-to-scenario rules |
+| `grid-carbon-v1` | `market/grid.py` | live carbon intensity: IPCC AR5 lifecycle factors, one-step import adjustment, partial-hour rule |
 | `strategy-profile-v1` | `strategy/profile.py` | competitors, partnership pillars, M&A segments and their keyword/company matching |
 
+
+## Live grid series
+
+`market_series` / `market_observations` also hold, without schema changes: `{cc}.flow.{neighbour}` (category `flow`, group = neighbour code, MW, positive = import into `cc`) from Energy-Charts `cbpf` for BE, NL, DE and FR, and `gb.*` series from Elexon FUELINST (`source = elexon-bmrs`, hourly means; `gb.flow.*` sums the interconnectors per neighbour). Observations older than 35 days are pruned on each ingest.
 
 ## Noise filter and simulation tables
 

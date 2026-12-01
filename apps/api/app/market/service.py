@@ -8,23 +8,26 @@ averaging and summing of stored observations; each KPI carries its definition.
 from __future__ import annotations
 
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from ..core.clock import utcnow
 from ..core.models import MarketIngestRun, MarketObservation, MarketSeries
+from . import elexon
 from . import energy_charts as ec
 
 STALE_AFTER = timedelta(hours=36)
-GROUP_ORDER = ["nuclear", "gas", "coal", "oil", "biomass", "hydro", "wind_onshore", "wind_offshore", "solar", "geothermal", "other", "storage_discharge"]
+RETENTION = timedelta(days=35)
+GROUP_ORDER = ["nuclear", "gas", "coal", "oil", "biomass", "hydro", "wind", "wind_onshore", "wind_offshore", "solar", "geothermal", "other", "storage_discharge"]
 
 
 def _upsert_series(db: Session, sd: ec.SeriesDef, license_note: str | None) -> None:
     values = {"key": sd.key, "country": sd.country, "upstream_name": sd.upstream_name, "label": sd.label, "category": sd.category, "group": sd.group,
-              "unit": sd.unit, "source": ec.SOURCE, "attribution": ec.ATTRIBUTION, "license_note": license_note}
+              "unit": sd.unit, "source": sd.source, "attribution": sd.attribution, "license_note": license_note}
     stmt = insert(MarketSeries).values(**values)
     update = {k: stmt.excluded[k] for k in ("label", "category", "group", "unit", "attribution")}
     if license_note:
@@ -45,8 +48,13 @@ def store(db: Session, parsed: ec.Parsed) -> int:
     return len(rows)
 
 
-def ingest(db: Session, days: int | None = None, *, fetch_power=ec.fetch_public_power, fetch_price=ec.fetch_price) -> MarketIngestRun:
-    """Fetch the recent window for every market. Backfills 7 days the first time, else 2 days."""
+def ingest(db: Session, days: int | None = None, *, fetch_power=ec.fetch_public_power, fetch_price=ec.fetch_price,
+           fetch_flows=ec.fetch_cbpf, fetch_gb=elexon.fetch_fuelinst) -> MarketIngestRun:
+    """Fetch the recent window for every market. Backfills 7 days the first time, else 2 days.
+
+    Requests run in a small thread pool (the refresh must fit a 60 s serverless limit); parsing and
+    storing stay sequential on the one session. Observations older than ``RETENTION`` are pruned.
+    """
     if days is None:
         days = 2 if db.scalar(select(func.count()).select_from(MarketObservation)) else 7
     end = utcnow()
@@ -54,18 +62,33 @@ def ingest(db: Session, days: int | None = None, *, fetch_power=ec.fetch_public_
     run = MarketIngestRun(source=ec.SOURCE)
     db.add(run)
     db.flush()
+    jobs = [(country, kind, fetch, parse) for country in ec.MARKETS
+            for kind, fetch, parse in (("public_power", fetch_power, ec.parse_public_power), ("price", fetch_price, ec.parse_price), ("cbpf", fetch_flows, ec.parse_cbpf))]
+    jobs.append(("GB", "elexon_fuelinst", lambda _c, s, e: fetch_gb(s, e), lambda _c, payload: elexon.parse_fuelinst(payload)))
+
+    def get(job):
+        country, _kind, fetch, _parse = job
+        try:
+            return fetch(country, start, end), None
+        except Exception as e:  # one failing endpoint must not lose the others
+            return None, e
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        fetched = list(pool.map(get, jobs))
     detail, failures = [], 0
-    for country in ec.MARKETS:
-        for kind, fetch, parse in (("public_power", fetch_power, ec.parse_public_power), ("price", fetch_price, ec.parse_price)):
-            try:
-                with db.begin_nested():
-                    parsed = parse(country, fetch(country, start, end))
-                    n = store(db, parsed)
-                run.points += n
-                detail.append({"country": country, "endpoint": kind, "points": n, "skipped": parsed.skipped})
-            except Exception as e:  # one failing endpoint must not lose the others
-                failures += 1
-                detail.append({"country": country, "endpoint": kind, "error": f"{type(e).__name__}: {e}"[:300]})
+    for (country, kind, _fetch, parse), (payload, err) in zip(jobs, fetched, strict=True):
+        try:
+            if err is not None:
+                raise err
+            with db.begin_nested():
+                parsed = parse(country, payload)
+                n = store(db, parsed)
+            run.points += n
+            detail.append({"country": country, "endpoint": kind, "points": n, "skipped": parsed.skipped})
+        except Exception as e:
+            failures += 1
+            detail.append({"country": country, "endpoint": kind, "error": f"{type(e).__name__}: {e}"[:300]})
+    db.execute(delete(MarketObservation).where(MarketObservation.observed_at < end - RETENTION))
     run.detail = detail
     run.finished_at = utcnow()
     run.status = "success" if failures == 0 else ("failed" if failures == len(detail) else "partial")

@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from app.core.clock import utcnow
 from app.core.models import MarketObservation, MarketSeries, Source
 from app.ingestion.adapters import parse_gdelt
 from app.ingestion.pipeline import run_source
+from app.market import elexon, grid, service
 from app.market import energy_charts as ec
-from app.market import service
 
 H0 = int((utcnow() - timedelta(hours=3)).timestamp()) // 3600 * 3600
 
@@ -33,6 +33,63 @@ def price_payload():
             "price": [80.0, None, 100.0], "unit": "EUR / MWh"}
 
 
+def cbpf_payload(country="BE"):
+    # Energy-Charts cbpf: GW, positive = import into the queried country.
+    names = {"BE": [("France", [0.9, 1.1]), ("Netherlands", [-0.5, -0.4]), ("Great Britain", [0.3, 0.2]), ("Luxembourg", [None, 0.1]), ("sum", [0.7, 1.0])],
+             "NL": [("Belgium", [0.5, 0.4]), ("Germany", [1.2, 1.0])], "DE": [("Netherlands", [-1.2, -1.0]), ("France", [-0.6, -0.6]), ("Belgium", [0.0, 0.0])],
+             "FR": [("Belgium", [-0.9, -1.1]), ("Germany", [0.6, 0.6])]}
+    return {"unix_seconds": [H0, H0 + 3600], "countries": [{"name": n, "data": d} for n, d in names[country]]}
+
+
+def fuelinst_payload():
+    rows = []
+    for minute in (0, 5, 30):
+        t = (utcnow() - timedelta(hours=3)).replace(minute=minute, second=0, microsecond=0).isoformat().replace("+00:00", "Z")
+        rows += [{"startTime": t, "fuelType": "CCGT", "generation": 9000}, {"startTime": t, "fuelType": "WIND", "generation": 8000},
+                 {"startTime": t, "fuelType": "NUCLEAR", "generation": 4000}, {"startTime": t, "fuelType": "INTNEM", "generation": -900},
+                 {"startTime": t, "fuelType": "INTFR", "generation": 1000}, {"startTime": t, "fuelType": "INTIFA2", "generation": 500},
+                 {"startTime": t, "fuelType": "INTXYZ", "generation": 1}]
+    return {"data": rows}
+
+
+STUBS = {"fetch_flows": lambda c, s, e: cbpf_payload(c), "fetch_gb": lambda s, e: fuelinst_payload()}
+
+
+def test_parse_cbpf_and_fuelinst():
+    flows = ec.parse_cbpf("BE", cbpf_payload())
+    keys = {s.key: s for s in flows.series}
+    assert set(keys) == {"be.flow.fr", "be.flow.nl", "be.flow.gb", "be.flow.lu"} and "sum" in flows.skipped
+    fr = [p.value for p in flows.points if p.series.key == "be.flow.fr"]
+    assert fr == [900.0, 1100.0] and keys["be.flow.fr"].category == "flow" and keys["be.flow.fr"].group == "FR"
+    assert len([p for p in flows.points if p.series.key == "be.flow.lu"]) == 1  # null is a gap, not zero
+
+    gb = elexon.parse_fuelinst(fuelinst_payload())
+    by = {p.series.key: p for p in gb.points}
+    assert by["gb.flow.fr"].value == 1500 and by["gb.flow.be"].value == -900  # three French links summed, hourly mean
+    assert by["gb.ccgt"].series.group == "gas" and by["gb.ccgt"].series.source == "elexon-bmrs" and by["gb.ccgt"].duration_minutes == 60
+    assert gb.skipped == ["INTXYZ"]
+
+
+def test_grid_live_carbon_and_flows(db):
+    service.ingest(db, days=2, fetch_power=lambda c, s, e: power_payload(), fetch_price=lambda c, s, e: price_payload(), **STUBS)
+    out = grid.live(db, 48)
+    assert out["available"] and out["data_origin"] == "live" and out["version"] == "grid-carbon-v1"
+    f = out["frames"][out["hours"].index(datetime.fromtimestamp(H0, tz=UTC).isoformat())]
+    be = f["zones"]["BE"]
+    # Production mix at H0: nuclear 3900, gas 1500, wind offshore 1200, solar 0 (battery charging and trade excluded).
+    expected = (3900 * 12 + 1500 * 490 + 1200 * 12) / 6600
+    assert be["ci_production"] == round(expected)
+    assert be["low_carbon_pct"] == round(100 * 5100 / 6600, 1) and be["renewable_pct"] == round(100 * 1200 / 6600, 1)
+    # One-step import adjustment: FR import 900 MW at FR intensity, GB import 300 at GB intensity, LU outside the map is unknown.
+    assert be["flows"]["FR"] == 900 and be["imports_mw"] == 1200 and be["exports_mw"] == 500
+    assert be["ci"] != be["ci_production"]
+    gb = f["zones"]["GB"]
+    assert gb["ci_production"] == round((9000 * 490 + 8000 * 11 + 4000 * 12) / 21000)
+    # Link orientation: BE-FR a->b = FR's import from BE = -900 (i.e. 900 MW FR -> BE).
+    assert f["flows"]["BE-FR"] == -900 and f["flows"]["BE-NL"] == 500 and f["flows"]["BE-GB"] == -900  # GB (Elexon) report wins over BE when both exist
+    assert out["factors"]["oil"]["source"] == "assumption" and out["attribution"] and out["notes"]["GB"]
+
+
 def test_parse_skips_derived_and_null_and_classifies():
     parsed = ec.parse_public_power("BE", power_payload())
     keys = {s.key: s for s in parsed.series}
@@ -51,10 +108,10 @@ def test_ingest_is_idempotent_and_overview_has_defined_kpis(db):
         calls.append(country)
         return power_payload()
 
-    run = service.ingest(db, days=2, fetch_power=fp, fetch_price=lambda c, s, e: price_payload())
-    assert run.status == "success" and set(calls) == {"BE", "DE"}
+    run = service.ingest(db, days=2, fetch_power=fp, fetch_price=lambda c, s, e: price_payload(), **STUBS)
+    assert run.status == "success" and set(calls) == {"BE", "DE", "NL", "FR"}
     n = db.query(MarketObservation).count()
-    service.ingest(db, days=2, fetch_power=fp, fetch_price=lambda c, s, e: price_payload())
+    service.ingest(db, days=2, fetch_power=fp, fetch_price=lambda c, s, e: price_payload(), **STUBS)
     assert db.query(MarketObservation).count() == n
     assert db.get(MarketSeries, "be.price.day_ahead").license_note.startswith("CC BY")
 
@@ -70,7 +127,7 @@ def test_failed_endpoint_does_not_lose_the_others(db):
     def boom(country, start, end):
         raise RuntimeError("upstream down")
 
-    run = service.ingest(db, days=1, fetch_power=boom, fetch_price=lambda c, s, e: price_payload())
+    run = service.ingest(db, days=1, fetch_power=boom, fetch_price=lambda c, s, e: price_payload(), **STUBS)
     assert run.status == "partial" and run.points > 0
 
 
@@ -80,6 +137,8 @@ def test_market_api(client, as_user):
     assert r.status_code == 200 and r.json()["country"] == "DE"
     assert client.get("/v1/market/overview?country=XX", headers=h).status_code == 400
     assert client.post("/v1/market/ingest", headers=h).status_code == 403  # admins only
+    g = client.get("/v1/grid/live?hours=24", headers=h)
+    assert g.status_code == 200 and set(g.json()["zones"]) == {"BE", "NL", "DE", "FR", "GB"}
 
 
 def test_power_plants_link_owners_to_companies(client, as_user):

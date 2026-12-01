@@ -10,7 +10,7 @@ from ..auth.access import Principal
 from ..auth.service import audit, get_principal
 from ..core.db import get_db
 from ..core.models import Company, MarketIngestRun
-from ..market import energy_charts, service
+from ..market import energy_charts, grid, service
 from ..reference import plants as plant_ref
 from .common import iso
 
@@ -23,6 +23,13 @@ def market_overview(country: str = "BE", days: int = 7, p: Principal = Depends(g
     if country.upper() not in energy_charts.MARKETS:
         raise HTTPException(400, f"Supported markets: {', '.join(energy_charts.MARKETS)}")
     return service.overview(db, country, max(1, min(days, 31)))
+
+
+@router.get("/grid/live")
+def grid_live(hours: int = 48, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Observed hourly mix, carbon intensity, prices and physical flows for BE, NL, DE, FR and GB."""
+    p.require("events:read")
+    return grid.live(db, hours)
 
 
 def _run_dict(r: MarketIngestRun) -> dict:

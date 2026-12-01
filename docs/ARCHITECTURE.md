@@ -71,6 +71,8 @@ Per-organization logistic regression over hashed text features, stored in `ml_mo
 
 ## Market simulation (`apps/sim`)
 
+**Live grid** (`app/market/grid.py`, `/v1/grid/live`): reads the stored Energy-Charts and Elexon series, builds hourly frames per zone (mix, price, load, flows per neighbour), computes `grid-carbon-v1` intensities and orients flows onto the drawn interconnections. The web page reuses the simulation map component with observed values.
+
 A separate Python package (PyPSA 1.4 + HiGHS) run by GitHub Actions, because its dependencies exceed the Vercel function size limit. `grideye_sim.data` fetches Energy-Charts series and calibrates the WRI fleet; `model` builds and solves one network per scenario; `news` turns noise-filtered events into scenarios; `run` calibrates thermal costs against observed prices, runs every scenario and writes `sim_runs` / `sim_scenarios` with psycopg. The API only reads them (`/v1/sim/latest`, `/v1/sim/scenarios/{id}`, `/v1/sim/runs`).
 
 ## Schema upgrades

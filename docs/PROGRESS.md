@@ -39,11 +39,17 @@ _Last updated: 2026-12-01_
 - **Market Simulation page** (`/simulation`): countries coloured by model price or carbon intensity per hour, animated interconnector flow arrows with GW labels, play / scrub through the week, per-zone dispatch and price chart, calibration chart against observed prices, scenario comparison table, interconnector table, and all assumptions, sources and fleet calibration notes. Everything is labelled *model output*.
 - **Reliability:** the API upgrades the database schema on its first request after a deploy (under an advisory lock), so new code can no longer reach production ahead of its migration (this caused the 500s on 2026-12-01). The web client reports a non-JSON error response as a plain "server error (HTTP n)" message.
 
+## Live grid map (2026-12-01)
+
+- **Sources**, the open upstream families Electricity Maps' own parsers use for this region (no Electricity Maps data or assets are used): ENTSO-E Transparency Platform series via Energy-Charts for BE, NL, DE and FR (generation by type, load, day-ahead price, and physical cross-border flows per neighbour from `cbpf`), and Elexon BMRS FUELINST for GB (generation by fuel and interconnector flows; transmission-metered only, so embedded solar and wind are missing, and no price). Refreshed hourly with the other market series, fetched in parallel to stay inside the 60 s function limit; observations older than 35 days are pruned. Nord Pool prices were skipped as commercial.
+- **Carbon intensity** (`market/grid.py`, `grid-carbon-v1`): production intensity from IPCC AR5 lifecycle medians (oil and "other" are labelled assumptions), then a one-step import adjustment at the exporting zone's intensity. Imports from zones outside the map count at the importer's own intensity and the MW affected are shown. Hours where a zone's generation is under 70% of its window median are flagged as partial; the page opens on the latest hour where the most zones are complete.
+- **Live Grid page** (`/live-grid`, `GET /v1/grid/live?hours=48`): zones ranked cleanest first, the map coloured by carbon intensity or price with observed flow arrows, a zone panel (carbon intensity, low-carbon and renewable rings, price, load, production and import/export bars), a 48-hour scrubber with play, a 48-hour mix and intensity chart, and the method, factors and attributions. Everything is labelled *live*.
+
 ## Tests
 
 | Check | Result |
 |---|---|
-| `pytest -q` (unit + ordered end-to-end demo flow against Postgres, live-data parsers on recorded payload shapes) | 33 passed |
+| `pytest -q` (unit + ordered end-to-end demo flow against Postgres, live-data parsers on recorded payload shapes, grid carbon method) | 35 passed |
 | `apps/sim`: `pytest -q` (Energy-Charts parsing, fleet calibration, news rules, end-to-end PyPSA solve with price calibration) | 4 passed |
 | `ruff check app tests` | clean |
 | `alembic check` | no drift |
