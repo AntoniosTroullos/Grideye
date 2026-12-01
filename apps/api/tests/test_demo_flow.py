@@ -183,3 +183,8 @@ def test_ack_alert_and_audit(client, as_user, db):
 def test_unauthenticated_and_cron(client):
     assert client.get("/v1/events").status_code == 401
     assert client.post("/v1/internal/ingest").status_code == 401
+
+
+def test_bootstrap_is_idempotent(client):
+    r = client.get("/v1/internal/bootstrap")
+    assert r.status_code == 200 and r.json()["seeded"] is False

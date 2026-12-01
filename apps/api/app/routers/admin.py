@@ -147,3 +147,29 @@ def cron_ingest(authorization: str | None = Header(default=None), db: Session = 
             r = run_source(db, s)
             out.append({"source": s.key, "status": r.status, "new": r.new_documents})
     return {"runs": out}
+
+
+@router.get("/internal/bootstrap")
+def bootstrap():
+    """First-run setup for a fresh database: apply migrations, then seed the synthetic demo tenant.
+
+    Safe to call repeatedly: migrations are idempotent and seeding only happens when no organization
+    exists yet, so it can never overwrite data. Resetting an existing tenant stays behind `demo:reset`.
+    """
+    import os
+
+    from alembic import command
+    from alembic.config import Config
+
+    from ..core.db import get_sessionmaker
+    from ..seed.seed import seed
+
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    cfg = Config(os.path.join(root, "alembic.ini"))
+    cfg.set_main_option("script_location", os.path.join(root, "migrations"))
+    command.upgrade(cfg, "head")
+    with get_sessionmaker()() as db:
+        if db.scalar(select(Organization.id).limit(1)) is not None:
+            return {"migrated": True, "seeded": False, "detail": "Tenant already exists; nothing seeded."}
+        seed(db, replay=True)
+    return {"migrated": True, "seeded": True}

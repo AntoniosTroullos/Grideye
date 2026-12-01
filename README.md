@@ -101,7 +101,7 @@ cd apps/web && npm run lint && npm run typecheck && npm run build
 
 GRIDEYE is independent of the `energy-investment-platform` repository and its Vercel projects; nothing here touches them.
 
-* **Database:** any managed Postgres with `pgvector` (Neon recommended). Run `alembic upgrade head` and `python -m app.seed.seed --reset` once against it.
+* **Database:** any managed Postgres with `pgvector` (Neon recommended). Either run `alembic upgrade head` and `python -m app.seed.seed --reset` against it, or, after deploying the API, open `GET /v1/internal/bootstrap` once: it applies migrations and seeds the demo tenant only when the database is empty (a no-op otherwise).
 * **API:** a separate Vercel project with root directory `apps/api` (`index.py` entrypoint, `vercel.json` adds a daily cron for live RSS ingestion), or any container host using `apps/api/Dockerfile`. Set `DATABASE_URL`, `GRIDEYE_DEMO_PASSWORD`, `CRON_SECRET`, `API_CORS_ORIGINS`, optionally `ANTHROPIC_API_KEY`.
 * **Web:** a Vercel project with root directory `apps/web`. Set `GRIDEYE_API_URL` to the API's URL.
 
