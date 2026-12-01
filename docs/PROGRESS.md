@@ -13,11 +13,20 @@ _Last updated: 2026-12-01_
 - **Web**: Next.js 16 BFF proxy (HttpOnly cookie, SSE pass-through), shell with search, filters, notifications, role selector and assistant drawer; six role dashboards (every KPI has unit + definition); event viewer; map; company profiles; research; knowledge; meetings; alerts; scenarios; infrastructure; regulatory; projects; innovation; team; reports; settings with demo replay.
 - **Deployment files**: `apps/api/api/index.py` + `vercel.json` (daily cron to `/v1/internal/ingest`, secret-protected), `apps/api/Dockerfile`, `.env.example`.
 
+## Milestone 2: real public data (2026-12-01)
+
+- Live Belgian and German market data (Energy-Charts, from ENTSO-E): load, generation by fuel, net imports and day-ahead price. It is stored hourly and shown in a market panel on the Infrastructure page and on the Grid Engineering, Executive and Strategy home dashboards, each KPI with its definition. The source's licence text is shown as published, and stale data is flagged.
+- Real power-plant layer on the map: 1,031 plants of 50 MW or more from the WRI Global Power Plant Database (CC BY 4.0, data to 2021). Colour shows fuel and size shows capacity. Owners link to company profiles, and six large generators (ENGIE, RWE, EDF, Vattenfall, Ørsted, EnBW) were added as public-reference companies.
+- GDELT as a live news source, covering grid, interconnector and TSO topics. Each outlet counts as its own publisher, so corroboration and syndication rules apply unchanged.
+- Map: events cluster when zoomed out (red cluster = contains a P0, click to zoom), and event size reflects severity.
+- A live ticker of the newest events sits under the top bar. It pauses on hover and stays still for reduced-motion users.
+- Still to do: Elia Open Data (opendata.elia.be). The portal was overloaded when checked, and its API was not reachable from the build environment, so dataset IDs and licence terms are unverified. GEM trackers need a licence check before import.
+
 ## Tests
 
 | Check | Result |
 |---|---|
-| `pytest -q` (unit + ordered end-to-end demo flow against Postgres) | 19 passed |
+| `pytest -q` (unit + ordered end-to-end demo flow against Postgres, live-data parsers on recorded payload shapes) | 27 passed |
 | `ruff check app tests` | clean |
 | `alembic check` | no drift |
 | `npm run lint` / `typecheck` / `build` | clean / clean / passes |

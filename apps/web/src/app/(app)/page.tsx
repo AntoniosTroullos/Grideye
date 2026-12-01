@@ -8,6 +8,7 @@ import type { EventSummary, Kpi as KpiT } from "@/lib/types";
 import { useShell } from "@/components/shell-context";
 import { Card, ErrorState, Kpi, Loading, OriginBadge, Badge } from "@/components/ui";
 import { Panel } from "@/components/dashboard-panels";
+import { MarketPanel } from "@/components/market-panel";
 import { EventRow } from "@/components/events";
 import { HBar, TimelineChart, C } from "@/components/charts";
 import { DailyBrief } from "@/components/brief";
@@ -38,6 +39,7 @@ export default function Home() {
           <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2.5">
             {d.kpis.map((k) => <Kpi key={k.key} label={k.label} value={typeof k.value === "number" ? k.value.toLocaleString("en-GB", { maximumFractionDigits: 2 }) : k.value} unit={k.unit} definition={k.definition} href={k.link} tone={k.tone} />)}
           </div>
+          {["grid_engineering", "executive", "strategy_finance"].includes(me.active_role) && <div className="mt-4"><MarketPanel /></div>}
           <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
             <div className="space-y-4">
               <Card title="Relevant intelligence" subtitle="Ranked by priority and relevance to your role" actions={<Link href="/market" className="text-[11.5px] text-blue hover:underline">Open feed</Link>} bodyClass="p-0">

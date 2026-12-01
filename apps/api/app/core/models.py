@@ -726,3 +726,44 @@ class AuditLog(Base):
     target_id: Mapped[int | None] = mapped_column(Integer)
     detail: Mapped[dict] = mapped_column(JSONB, default=dict)
     created_at: Mapped[datetime] = mapped_column(TS, server_default=_now(), index=True)
+
+
+# --- Public market data (not tenant data: shared reference series, no org_id) ---
+
+
+class MarketSeries(Base):
+    """One stored upstream series, e.g. Belgian solar generation or the German day-ahead price."""
+
+    __tablename__ = "market_series"
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)  # e.g. "be.solar", "de.price.day_ahead"
+    country: Mapped[str] = mapped_column(String(2), index=True)
+    upstream_name: Mapped[str] = mapped_column(String(120))
+    label: Mapped[str] = mapped_column(String(120))
+    category: Mapped[str] = mapped_column(String(20))  # generation, storage, load, cross_border, price
+    group: Mapped[str] = mapped_column(String(30))  # fuel group for charts: nuclear, gas, coal, wind_onshore, ...
+    unit: Mapped[str] = mapped_column(String(20))
+    source: Mapped[str] = mapped_column(String(60))
+    attribution: Mapped[str] = mapped_column(Text)
+    license_note: Mapped[str | None] = mapped_column(Text)  # verbatim licence text from the payload, when the source sends one
+    last_observed_at: Mapped[datetime | None] = mapped_column(TS)
+    updated_at: Mapped[datetime] = mapped_column(TS, server_default=_now(), onupdate=_now())
+
+
+class MarketObservation(Base):
+    __tablename__ = "market_observations"
+    series_key: Mapped[str] = mapped_column(ForeignKey("market_series.key", ondelete="CASCADE"), primary_key=True)
+    observed_at: Mapped[datetime] = mapped_column(TS, primary_key=True)
+    value: Mapped[float] = mapped_column(Float)
+    duration_minutes: Mapped[int] = mapped_column(Integer, default=60)
+
+
+class MarketIngestRun(Base):
+    __tablename__ = "market_ingest_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(60))
+    started_at: Mapped[datetime] = mapped_column(TS, server_default=_now())
+    finished_at: Mapped[datetime | None] = mapped_column(TS)
+    status: Mapped[str] = mapped_column(String(20), default="running")  # running, success, partial, failed
+    points: Mapped[int] = mapped_column(Integer, default=0)
+    detail: Mapped[list] = mapped_column(JSONB, default=list)
+    error: Mapped[str | None] = mapped_column(Text)

@@ -1,0 +1,53 @@
+"""Public market series (Energy-Charts) and the power-plant reference layer."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..auth.access import Principal
+from ..auth.service import audit, get_principal
+from ..core.db import get_db
+from ..core.models import Company, MarketIngestRun
+from ..market import energy_charts, service
+from ..reference import plants as plant_ref
+from .common import iso
+
+router = APIRouter(tags=["market"])
+
+
+@router.get("/market/overview")
+def market_overview(country: str = "BE", days: int = 7, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    p.require("events:read")
+    if country.upper() not in energy_charts.MARKETS:
+        raise HTTPException(400, f"Supported markets: {', '.join(energy_charts.MARKETS)}")
+    return service.overview(db, country, max(1, min(days, 31)))
+
+
+def _run_dict(r: MarketIngestRun) -> dict:
+    return {"id": r.id, "source": r.source, "started_at": iso(r.started_at), "finished_at": iso(r.finished_at), "status": r.status, "points": r.points, "detail": r.detail, "error": r.error}
+
+
+@router.get("/market/runs")
+def market_runs(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    p.require("events:read")
+    return [_run_dict(r) for r in db.scalars(select(MarketIngestRun).order_by(MarketIngestRun.id.desc()).limit(20))]
+
+
+@router.post("/market/ingest")
+def market_ingest(days: int | None = None, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    p.require("ingestion:run")
+    run = service.ingest(db, days=None if days is None else max(1, min(days, 31)))
+    audit(db, p, "market.ingest", "market_ingest_run", run.id, status=run.status, points=run.points)
+    db.commit()
+    return _run_dict(run)
+
+
+@router.get("/reference/power-plants")
+def power_plants(country: str | None = None, fuel: str | None = None, min_mw: float = 0, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    p.require("map:read")
+    companies = list(db.scalars(select(Company).where(Company.org_id == p.org_id)))
+    countries = {c.strip().upper() for c in country.split(",")} if country else None
+    fuels = {f.strip().lower() for f in fuel.split(",")} if fuel else None
+    return plant_ref.plants(companies, countries, fuels, min_mw)

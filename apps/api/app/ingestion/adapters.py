@@ -144,3 +144,56 @@ class ReplayAdapter:
             )
         log.append({"replay": self.path.name, "items": len(items)})
         return items
+
+
+GDELT_DOC_API = "https://api.gdeltproject.org/api/v2/doc/doc"
+
+
+def parse_gdelt(payload: dict) -> list[RawItem]:
+    """GDELT DOC 2.0 ``artlist`` JSON -> RawItems. GDELT gives headlines, not article bodies,
+    so classification works on the title; each article keeps its own domain as publisher so
+    independent outlets count separately and syndicated copies are still caught by MinHash."""
+    items = []
+    for a in payload.get("articles") or []:
+        url, title = a.get("url"), strip_html(a.get("title") or "").strip()
+        if not url or not title:
+            continue
+        lang = (a.get("language") or "English").lower()
+        if lang not in ("english", "en"):
+            continue
+        published = None
+        seen = a.get("seendate")
+        if seen:
+            try:
+                published = datetime.strptime(seen, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+            except ValueError:
+                published = None
+        items.append(RawItem(url=url, title=title, summary=title, content=title, published_at=published, publisher=a.get("domain") or None,
+                             extra={"gdelt_country": a.get("sourcecountry"), "via": "GDELT"}))
+    return items
+
+
+class GdeltAdapter:
+    """Queries the GDELT DOC 2.0 API (free, attribution to the GDELT Project). ``url`` holds the query string."""
+
+    def __init__(self, query: str, timespan: str = "1d", max_records: int = 75):
+        self.query, self.timespan, self.max_records = query, timespan, max_records
+
+    def fetch(self, log: list) -> list[RawItem]:
+        s = get_settings()
+        params = {"query": self.query, "mode": "artlist", "format": "json", "maxrecords": str(self.max_records), "timespan": self.timespan, "sort": "datedesc"}
+        try:
+            with httpx.Client(timeout=s.ingestion_timeout_seconds, headers={"User-Agent": s.ingestion_user_agent}) as client:
+                r = client.get(GDELT_DOC_API, params=params)
+        except httpx.HTTPError as e:
+            raise FetchError(f"{type(e).__name__}: {e}") from e
+        if r.status_code >= 400:
+            raise FetchError(f"HTTP {r.status_code}")
+        try:
+            payload = r.json()
+        except ValueError as e:
+            # GDELT answers malformed queries with a plain-text message.
+            raise FetchError(f"Not JSON: {r.text[:200]}") from e
+        items = parse_gdelt(payload)
+        log.append({"ok": True, "items": len(items)})
+        return items

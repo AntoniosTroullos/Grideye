@@ -28,7 +28,7 @@ Role switching (`POST /v1/auth/role`) is limited to the employee's `allowed_role
 
 For each source run an `IngestionRun` row records fetched/new/duplicate/syndicated counts, events created/updated, alerts and errors. Each item is processed in a savepoint so one bad item cannot fail the run.
 
-1. **Fetch** — `RssAdapter` (feedparser, 3 attempts with back-off, no retry on 4xx, polite User-Agent) or `ReplayAdapter` (fixture, stage-limited, timestamps relative to now).
+1. **Fetch** — `RssAdapter` (feedparser, 3 attempts with back-off, no retry on 4xx, polite User-Agent), `GdeltAdapter` (GDELT DOC 2.0 article list; one publisher per outlet domain) or `ReplayAdapter` (fixture, stage-limited, timestamps relative to now).
 2. **Normalize** — strip HTML, canonical URL (drops tracking parameters and fragments), SHA-256 content hash. Exact duplicates (same canonical URL or hash) are counted and skipped.
 3. **Syndication** — 64-permutation MinHash over 4-word shingles; similarity ≥ 0.55 to an earlier document marks the newcomer as a non-independent copy of the origin. If the newcomer is a better source (lower trust tier, or earlier), the roles flip.
 4. **Classify** — rule-based event type (12 types), technologies, legal stage, deadlines, amounts (EUR m), capacities (MW).
@@ -60,6 +60,10 @@ Each notification gets delivery rows per channel from the recipient's preference
   - `AnthropicProvider` — used when `ANTHROPIC_API_KEY` is set. Manual tool loop (≤ 8 turns) over the same tools, adaptive thinking, streaming. Tool results are wrapped in `<untrusted_data>` and the system prompt forbids following instructions inside them. On API errors it falls back to the extractive provider.
 - **Knowledge gaps** (`gaps.py`). For supplier/partner companies after material events (e.g. acquisition), standard questions (change-of-control clause, delivery commitments under the new owner, …) are checked against accessible knowledge; unanswered ones become gaps, each with a proposed expert (`get_employee_expertise`) and a draft request the user must confirm.
 - **Streaming.** `POST /v1/research/conversations/{id}/messages` returns SSE events `status`, `tool`, `delta`, `suggestions`, `done` (with citations and tool calls) or `error`. The final answer, citations, tool calls and suggestions are persisted.
+
+## Public market data (`app/market/`)
+
+`energy_charts.py` fetches `public_power` and `price` for BE and DE-LU, retrying only on HTTP 429. Parsing is separate from fetching and tested on recorded payload shapes. `service.ingest` upserts observations per endpoint inside a savepoint, so one failing endpoint does not lose the others. It backfills 7 days the first time and 2 days after that. `service.overview` aggregates hourly means in SQL and returns KPIs with definitions. Pages read the database, never the upstream API.
 
 ## Deterministic engines
 

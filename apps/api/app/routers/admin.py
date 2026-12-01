@@ -143,10 +143,13 @@ def cron_ingest(authorization: str | None = Header(default=None), db: Session = 
         raise HTTPException(401, "Unauthorized")
     out = []
     for org in db.scalars(select(Organization)):
-        for s in db.scalars(select(Source).where(Source.org_id == org.id, Source.adapter == "rss", Source.is_active.is_(True))):
+        for s in db.scalars(select(Source).where(Source.org_id == org.id, Source.adapter.in_(("rss", "gdelt")), Source.is_active.is_(True))):
             r = run_source(db, s)
             out.append({"source": s.key, "status": r.status, "new": r.new_documents})
-    return {"runs": out}
+    from ..market.service import ingest as market_ingest
+
+    m = market_ingest(db)
+    return {"runs": out, "market": {"status": m.status, "points": m.points, "error": m.error}}
 
 
 @router.get("/internal/bootstrap")
@@ -173,3 +176,27 @@ def bootstrap():
             return {"migrated": True, "seeded": False, "detail": "Tenant already exists; nothing seeded."}
         seed(db, replay=True)
     return {"migrated": True, "seeded": True}
+
+
+@router.get("/internal/refresh")
+def public_refresh(db: Session = Depends(get_db)):
+    """Refresh public data (market series, live news sources) at most once per hour, without credentials.
+
+    Takes no parameters and only fetches the configured public sources, so the worst an anonymous
+    caller can do is bring the hourly refresh forward. The authenticated cron does the same daily.
+    """
+    from datetime import timedelta
+
+    from ..core.models import MarketIngestRun
+    from ..market.service import ingest as market_ingest
+
+    last = db.scalars(select(MarketIngestRun).order_by(desc(MarketIngestRun.id)).limit(1)).first()
+    if last and last.started_at and utcnow() - last.started_at < timedelta(minutes=55):
+        return {"refreshed": False, "detail": "Refreshed less than an hour ago.", "last_run": {"status": last.status, "points": last.points, "started_at": iso(last.started_at)}}
+    m = market_ingest(db)
+    out = []
+    for org in db.scalars(select(Organization)):
+        for s in db.scalars(select(Source).where(Source.org_id == org.id, Source.adapter.in_(("rss", "gdelt")), Source.is_active.is_(True))):
+            r = run_source(db, s)
+            out.append({"source": s.key, "status": r.status, "fetched": r.fetched, "new": r.new_documents, "events_created": r.events_created, "error": r.error})
+    return {"refreshed": True, "market": {"status": m.status, "points": m.points, "detail": m.detail}, "sources": out}

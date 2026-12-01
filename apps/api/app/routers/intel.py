@@ -54,7 +54,7 @@ def _event_or_404(db: Session, p: Principal, event_id: int) -> Event:
 @router.get("/events")
 def list_events(
     q: str | None = None, event_type: str | None = None, status: str | None = None, priority: str | None = None, country: str | None = None,
-    company_id: int | None = None, days: int = 30, origin: str | None = None, limit: int = Query(50, le=200), offset: int = 0,
+    company_id: int | None = None, days: int = 30, origin: str | None = None, limit: int = Query(50, le=200), offset: int = 0, sort: str = "priority",
     p: Principal = Depends(get_principal), db: Session = Depends(get_db),
 ):
     p.require("events:read")
@@ -75,7 +75,8 @@ def list_events(
         tsq = func.websearch_to_tsquery("english", q)
         stmt = stmt.where(or_(Event.search.op("@@")(tsq), Event.title.ilike(f"%{q}%")))
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
-    rows = db.scalars(stmt.order_by(Event.priority, desc(Event.first_published_at)).limit(limit).offset(offset)).unique().all()
+    order = (desc(Event.last_updated_at), desc(Event.id)) if sort == "recent" else (Event.priority, desc(Event.first_published_at))
+    rows = db.scalars(stmt.order_by(*order).limit(limit).offset(offset)).unique().all()
     saved = _saved_event_ids(db, p)
     return {"total": total, "items": [event_summary(e) | {"saved": e.id in saved} for e in rows], "event_types": {k: v["label"] for k, v in EVENT_TYPES.items()}}
 
@@ -184,7 +185,7 @@ def map_layers(layers: str = "events,companies,assets,projects", days: int = 30,
         feats = []
         for e in db.scalars(stmt).unique():
             feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [e.lon, e.lat]}, "properties": {
-                "id": e.id, "title": e.title, "priority": e.priority, "status": e.status, "event_type": e.event_type, "geo_precision": e.geo_precision,
+                "id": e.id, "title": e.title, "priority": e.priority, "status": e.status, "event_type": e.event_type, "geo_precision": e.geo_precision, "severity": e.severity,
                 "relevance": e.relevance, "data_origin": e.data_origin, "regulatory": e.event_type == "regulatory", "company_ids": [ec.company_id for ec in e.companies]}})
         out["events"] = {"type": "FeatureCollection", "features": feats}
     if "companies" in want:

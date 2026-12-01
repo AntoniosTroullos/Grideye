@@ -15,7 +15,24 @@ One PostgreSQL schema (`apps/api/app/core/models.py`, migration `0001_unified_in
 | Alerts | `alerts`, `notifications`, `notification_deliveries`, `user_preferences` | `alerts` unique on (event, priority). Deliveries per channel with `status` (delivered, simulated, failed) and `mode` (live, sandbox). |
 | Personal workspace | `watchlists`, `watchlist_items`, `reports`, `briefings`, `research_conversations`, `research_messages` | Messages persist citations, tool calls and suggestions. |
 
+| Public market data | `market_series`, `market_observations`, `market_ingest_runs` | Shared reference data with no `org_id`, kept on demo reset. One row per upstream series (e.g. `be.solar`, `de.price.day_ahead`) with source, attribution and the licence text the source sends, stored verbatim. Observations are keyed by (series, timestamp) and upserted, so re-fetching is idempotent. |
+
+The power-plant layer is a bundled file, not a table: `app/reference/power_plants.json` holds 1,031 plants of 50 MW or more in BE, DE and 10 neighbouring countries, from the WRI Global Power Plant Database v1.3.0 (CC BY 4.0, data to 2021). It is rebuilt with `scripts/build_power_plants.py`. Owners are matched to the tenant's companies by whole-word name or alias when the layer is read.
+
 `vector(1024)` columns exist on `source_documents` and `knowledge_entries` for semantic retrieval once an embedding provider is configured; current search uses Postgres full text (`websearch_to_tsquery`) plus `ILIKE`.
+
+## Live and reference sources
+
+| Source | Adapter | What it provides | Terms |
+|---|---|---|---|
+| Energy-Charts (Fraunhofer ISE) | `market/energy_charts.py` | BE and DE (DE-LU bidding zone): generation by fuel, load, net cross-border trade, day-ahead price. Republished ENTSO-E Transparency data. | Each payload's licence text is stored and shown with the chart. |
+| GDELT DOC 2.0 | `GdeltAdapter` (`adapter = "gdelt"`) | English headlines about grid, interconnector and TSO topics, with each outlet's domain as its publisher. Trust tier 3. | Free and open; cite the GDELT Project. The article belongs to its outlet, so only headline and link are stored. |
+| RSS feeds | `RssAdapter` | Trade press (pv magazine, offshoreWIND.biz, Energy Storage News, Clean Energy Wire) | Headlines and summaries, linked back to the source |
+| WRI Global Power Plant Database | bundled file | Plant name, fuel, capacity, owner, location | CC BY 4.0 |
+
+Live data is refreshed by the daily cron (`/v1/internal/ingest`, secret-protected), by admins (Settings → Sources, the market panel's refresh button), or by `GET /v1/internal/refresh`. That endpoint takes no input and runs at most once an hour.
+
+**Market KPIs** (each shown with its definition): the 24 h mean day-ahead price, price range and mean load cover the latest 24 h of stored data. Renewable share = wind + solar + hydro + biomass + geothermal over total generation, with storage excluded. Net imports = mean net cross-border position, with imports positive. Derived upstream series (residual load, renewable shares) are not stored, and null values are gaps, never zero.
 
 ## Data origin labels
 

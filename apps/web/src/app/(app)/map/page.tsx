@@ -12,28 +12,32 @@ import { Badge, ErrorState, OriginBadge, PriorityBadge, Select, StatusBadge } fr
 const IntelMap = dynamic(() => import("@/components/intel-map").then((m) => m.IntelMap), { ssr: false, loading: () => <div className="flex h-full items-center justify-center text-[12px] text-faint">Loading map…</div> });
 
 const LAYERS: { key: keyof Toggle; label: string; swatch: string; note: string }[] = [
-  { key: "events", label: "Events", swatch: "bg-crit", note: "Colour = priority. Large faint circles = country/region-level location only." },
+  { key: "events", label: "Events", swatch: "bg-crit", note: "Colour = priority, size = severity. Large faint circles = country/region-level location only. Nearby events cluster when zoomed out; click a cluster to zoom in." },
   { key: "companies", label: "Companies", swatch: "bg-blue", note: "Headquarters. Colour = relationship to us." },
   { key: "relationships", label: "Company relationships", swatch: "bg-accent", note: "Dashed lines between related companies' HQs." },
   { key: "projects", label: "Our projects", swatch: "bg-warn", note: "Ring colour = risk level (synthetic)." },
   { key: "assets", label: "Grid assets", swatch: "bg-cyan", note: "Synthetic substations, storage and generation." },
   { key: "lines", label: "Transmission lines", swatch: "bg-cyan", note: "Synthetic 380 kV model lines, not real routes." },
+  { key: "plants", label: "Power plants (real)", swatch: "bg-warn", note: "Plants ≥ 50 MW in BE, DE and neighbours. WRI Global Power Plant Database, CC BY 4.0, data to 2021. Colour = fuel, size = capacity." },
 ];
 
 export default function MapPage() {
   const { filters } = useShell();
-  const [show, setShow] = useState<Toggle>({ events: true, companies: true, relationships: false, assets: true, lines: true, projects: true });
+  const [show, setShow] = useState<Toggle>({ events: true, companies: true, relationships: false, assets: true, lines: true, projects: true, plants: false });
   const [priority, setPriority] = useState("");
   const [status, setStatus] = useState("");
   const [sel, setSel] = useState<{ kind: string; p: Record<string, unknown> } | null>(null);
   const params = new URLSearchParams({ layers: "events,companies,relationships,assets,lines,projects", days: String(filters.days) });
   if (priority) params.set("priority", priority);
   if (status) params.set("status", status);
-  const q = useApi<Layers>(`map/layers?${params}`);
+  const layers = useApi<Layers>(`map/layers?${params}`);
+  const plants = useApi<GeoJSON.FeatureCollection & { attribution: string }>(show.plants ? "reference/power-plants" : null, { staleTime: Infinity });
+  const data: Layers | undefined = layers.data ? { ...layers.data, plants: plants.data ?? { type: "FeatureCollection", features: [] } } : undefined;
+  const q = { ...layers, data };
   const nEvents = q.data?.events?.features.length ?? 0;
 
   return (
-    <div className="flex h-[calc(100vh-48px)]">
+    <div className="flex h-[calc(100vh-76px)]">
       <div className="w-[300px] shrink-0 overflow-y-auto border-r border-line bg-panel p-3.5">
         <h1 className="text-[15px] font-semibold">Global Intelligence Map</h1>
         <p className="mt-0.5 text-[11.5px] text-muted">{nEvents} events in the last {filters.days} days. Locations are only as precise as the source; nothing is placed more exactly than reported.</p>
@@ -79,6 +83,12 @@ function Selected({ sel, onClose }: { sel: { kind: string; p: Record<string, unk
       </>)}
       {sel.kind === "companies" && (<><Link href={`/companies/${p.id}`} className="font-medium hover:text-blue">{String(p.name)}</Link><p className="text-[11.5px] text-muted">{String(p.company_type)} · relationship: {String(p.relationship)}</p><OriginBadge o={String(p.data_origin)} /></>)}
       {sel.kind === "projects" && (<><Link href={`/projects?focus=${p.id}`} className="font-medium hover:text-blue">{String(p.name)}</Link><p className="text-[11.5px] text-muted">{String(p.status)} · {String(p.risk_level)} risk · CAPEX {eurM(Number(p.capex_m_eur))}</p><OriginBadge o={String(p.data_origin)} /></>)}
+      {sel.kind === "plants" && (<>
+        <div className="font-medium">{String(p.name)}</div>
+        <p className="text-[11.5px] text-muted">{String(p.fuel)} · {num(Number(p.capacity_mw))} MW · {String(p.country)}{p.commissioning_year ? ` · since ${p.commissioning_year}` : ""}</p>
+        <p className="text-[11.5px] text-muted">Owner: {p.company_id ? <Link href={`/companies/${p.company_id}`} className="text-blue hover:underline">{String(p.company)}</Link> : String(p.owner ?? "not reported")}</p>
+        <OriginBadge o="public_reference" /><p className="mt-1 text-[10.5px] text-faint">WRI Global Power Plant Database (2021), CC BY 4.0</p>
+      </>)}
       {(sel.kind === "assets" || sel.kind === "lines") && (<><div className="font-medium">{String(p.name)}</div><p className="text-[11.5px] text-muted">{String(p.asset_type)}{p.voltage_kv ? ` · ${num(Number(p.voltage_kv))} kV` : ""}{p.capacity_mw ? ` · ${num(Number(p.capacity_mw))} MW` : ""} · {String(p.status)}</p><OriginBadge o={String(p.data_origin)} /></>)}
       {sel.kind === "relationships" && <p>{String(p.from)} → {String(p.to)} <span className="text-faint">({String(p.relation)})</span></p>}
     </div>

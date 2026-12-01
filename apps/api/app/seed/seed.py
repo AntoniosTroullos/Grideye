@@ -69,6 +69,10 @@ EMPLOYEES = [
     ("demo.presenter@grideye.demo", "Demo Presenter", "Hackathon demonstration account (all roles)", "executive", "restricted", ["demonstration"], True, ALL_ROLE_KEYS),
 ]
 
+# GDELT DOC 2.0 query: grid, interconnector and power-market news naming home-market players.
+GDELT_GRID_QUERY = ('("transmission system operator" OR interconnector OR HVDC OR "offshore grid" OR "power grid" OR "grid connection" '
+                    'OR Elia OR 50Hertz OR TenneT OR Amprion OR TransnetBW OR ENTSO-E) sourcelang:english')
+
 PUBLIC_COMPANIES = [
     # name, aliases, type, city, country, lat, lon, relationship, description
     ("Elia Group", ["Elia", "Elia Transmission Belgium"], "tso", "Brussels", "BE", 50.86, 4.36, "self", "Belgian transmission system operator group (public reference data only)."),
@@ -81,6 +85,13 @@ PUBLIC_COMPANIES = [
     ("European Commission", ["the Commission", "DG ENER"], "eu_body", "Brussels", "BE", 50.84, 4.38, "none", "EU executive (public reference data only)."),
     ("CREG", ["Commission for Electricity and Gas Regulation"], "regulator", "Brussels", "BE", 50.85, 4.36, "none", "Belgian federal energy regulator (public reference data only)."),
     ("BNetzA", ["Bundesnetzagentur"], "regulator", "Bonn", "DE", 50.72, 7.12, "none", "German federal network agency (public reference data only)."),
+    # Large generators in the home and neighbouring markets: linked to the public power-plant layer and to live news.
+    ("ENGIE", ["Electrabel", "GDF SUEZ", "GDF-SUEZ"], "utility", "Paris", "FR", 48.89, 2.24, "watch", "French utility; owns the Belgian nuclear fleet through Electrabel (public reference data only)."),
+    ("RWE", ["RWE Power", "RWE Npower", "RWE AG"], "utility", "Essen", "DE", 51.45, 7.01, "watch", "German utility and offshore wind developer (public reference data only)."),
+    ("EDF", ["Électricité de France", "Electricite de France", "British Energy"], "utility", "Paris", "FR", 48.87, 2.30, "watch", "French state-owned utility (public reference data only)."),
+    ("Vattenfall", ["Vattenfall Europe"], "utility", "Stockholm", "SE", 59.33, 18.06, "watch", "Swedish state-owned utility with large German and Dutch operations (public reference data only)."),
+    ("Ørsted", ["Orsted", "DONG Energy", "Dong Energy"], "developer", "Fredericia", "DK", 55.57, 9.75, "watch", "Danish offshore wind developer (public reference data only)."),
+    ("EnBW", ["EnBW Energie Baden-Württemberg"], "utility", "Karlsruhe", "DE", 49.01, 8.40, "watch", "German utility; parent of TransnetBW (public reference data only)."),
 ]
 
 SYNTHETIC_COMPANIES = [
@@ -119,7 +130,8 @@ SYNTHETIC_COMPANIES = [
 
 
 def reset(db: Session) -> None:
-    tables = [t.name for t in reversed(Base.metadata.sorted_tables)]
+    # Public market series are shared reference data, not demo data: a demo reset keeps them.
+    tables = [t.name for t in reversed(Base.metadata.sorted_tables) if not t.name.startswith("market_")]
     db.execute(text("TRUNCATE " + ", ".join(tables) + " RESTART IDENTITY CASCADE"))
     db.commit()
 
@@ -366,6 +378,9 @@ def seed(db: Session, replay: bool = True) -> None:
     for key, name, pub, cat, url, tier in live:
         db.add(Source(org_id=org.id, key=key, name=name, publisher=pub, category=cat, adapter="rss", url=url, trust_tier=tier, is_active=True,
                       terms_note="Public RSS feed; headlines/summaries only, link back to the original. Feed URL to be verified in the deployment environment.", data_origin="live"))
+    db.add(Source(org_id=org.id, key="gdelt-grid-news", name="GDELT: European grid and power news", publisher="GDELT Project (aggregated outlets)", category="news",
+                  adapter="gdelt", url=GDELT_GRID_QUERY, trust_tier=3, is_active=True, fetch_interval_minutes=60,
+                  terms_note="GDELT DOC 2.0 API: free and open; cite the GDELT Project. Headlines and links only; each outlet's own terms apply to the article.", data_origin="live"))
     for key, name, pub, cat, tier in [
         ("replay-voltaris-newsroom", "Voltaris Cables newsroom (synthetic replay)", "Voltaris Cables (newsroom)", "official_company", 1),
         ("replay-gridwire", "Grid Industry Wire (synthetic replay)", "Grid Industry Wire", "news", 2),

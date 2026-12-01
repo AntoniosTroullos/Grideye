@@ -48,3 +48,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
 .maplibregl-popup-close-button { color: var(--color-muted); }
 .maplibregl-ctrl-group { background: var(--color-panel) !important; border: 1px solid var(--color-line); }
 .maplibregl-ctrl-group button span { filter: invert(1); }
+
+/* Live ticker in the top bar */
+@keyframes gx-ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.ticker-track { animation: gx-ticker 90s linear infinite; }
+.ticker-mask { mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
+@media (prefers-reduced-motion: reduce) { .ticker-track { animation: none; } }

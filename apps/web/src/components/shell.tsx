@@ -13,6 +13,7 @@ import { ago } from "@/lib/format";
 import type { Me, Notification } from "@/lib/types";
 import { ShellCtx, useShell, type AssistantCtx, type Filters } from "./shell-context";
 import { Badge, Loading, PriorityBadge, Select } from "./ui";
+import { LiveTicker } from "./live-ticker";
 import { ResearchChat } from "./research-chat";
 import { SearchPalette } from "./search-palette";
 
@@ -110,6 +111,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar onSearch={() => setSearchOpen(true)} onAssistant={() => ctx.openAssistant()} />
+          <LiveTicker />
           <main className="min-w-0 flex-1">{children}</main>
         </div>
 

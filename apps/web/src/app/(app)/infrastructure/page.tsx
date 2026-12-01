@@ -4,6 +4,7 @@ import { useApi } from "@/lib/api";
 import { num } from "@/lib/format";
 import { EventFeed } from "@/components/events";
 import { EngineeringScenario } from "@/components/engineering";
+import { MarketPanel } from "@/components/market-panel";
 import { C, hourFmt, SeriesChart } from "@/components/charts";
 import { Card, Kpi, Meter, OriginBadge, Page, Q } from "@/components/ui";
 
@@ -14,7 +15,8 @@ export default function InfrastructurePage() {
   const base = useApi<Base>("engineering/baseline");
   const layers = useApi<{ assets: { features: Asset[] } }>("map/layers?layers=assets");
   return (
-    <Page title="Infrastructure & Grid" subtitle="Synthetic network model for scenario analysis. These are model outputs, not Elia or 50Hertz measurements.">
+    <Page title="Infrastructure & Grid" subtitle="Live public market data for Belgium and Germany, plus a synthetic network model for scenario analysis (model outputs, not Elia or 50Hertz measurements).">
+      <div className="mb-4"><MarketPanel /></div>
       <Q q={base} rows={4}>
         {(b) => (
           <div className="space-y-4">

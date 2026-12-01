@@ -18,7 +18,7 @@ function Research() {
   const [active, setActive] = useState<number | null>(null);
   const [key, setKey] = useState(0);
   return (
-    <div className="flex h-[calc(100vh-48px)]">
+    <div className="flex h-[calc(100vh-76px)]">
       <div className="flex w-[260px] shrink-0 flex-col border-r border-line bg-panel">
         <div className="flex items-center justify-between border-b border-line p-3">
           <h1 className="text-[14px] font-semibold">AI Research</h1>
