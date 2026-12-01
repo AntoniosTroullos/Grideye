@@ -32,7 +32,7 @@ See [docs/PROGRESS.md](docs/PROGRESS.md) for the detailed log, open items and bl
 
 ```
 apps/
-  api/            FastAPI + SQLAlchemy + Alembic (Python 3.11+)
+  api/            FastAPI + SQLAlchemy + Alembic (Python 3.12+)
     app/
       core/       settings, db, models (~36 tables)
       auth/       sessions, Principal, permissions, record filters
@@ -53,7 +53,7 @@ docs/             product spec, architecture, data model, plan, demo script, pro
 
 ## Run locally
 
-Requirements: Python 3.11+, Node 20+, PostgreSQL 15+ with the `pgvector` extension.
+Requirements: Python 3.12+, Node 20+, PostgreSQL 15+ with the `pgvector` extension.
 
 ```bash
 # 1. Database
