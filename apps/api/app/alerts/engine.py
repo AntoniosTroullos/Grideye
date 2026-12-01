@@ -184,11 +184,12 @@ def _update_existing(db: Session, event: Event, alerts: list[Alert]) -> None:
     """When evidence status changes (e.g. unverified -> confirmed) refresh the alert and tell recipients."""
     for alert in alerts:
         old = (alert.explanation or {}).get("evidence", {}).get("status")
-        if old == event.status:
-            continue
+        # Always keep the explanation current (confidence, sources); only a status change notifies people.
         alert.explanation = explain(db, event)
         label = "UNVERIFIED · " if event.status in ("unverified", "disputed") else ""
         alert.title = f"{alert.priority} · {label}{event.title}"[:400]
+        if old == event.status:
+            continue
         recipients = {n.employee_id for n in db.scalars(select(Notification).where(Notification.alert_id == alert.id))}
         for emp_id in recipients:
             notify(db, org_id=event.org_id, employee_id=emp_id, kind="alert_update", priority=alert.priority,

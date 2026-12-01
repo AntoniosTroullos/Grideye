@@ -12,6 +12,7 @@ from ..ai.tools import CitationRegistry, ToolContext, cite_event
 from ..auth.access import Principal
 from ..core.clock import utcnow
 from ..core.models import (
+    Alert,
     Company,
     Event,
     FollowUpTask,
@@ -54,6 +55,8 @@ def build_brief(db: Session, p: Principal, cites: CitationRegistry | None = None
                       "relevance": e.relevance, "type": e.event_type, "data_origin": e.data_origin, "implications_for_role": impl,
                       "why_for_you": [w for w in [("in your department focus" if e.event_type in focus else None), ("involves a company you follow" if followed & {ec.company_id for ec in e.companies} else None)] if w]})
     alerts = db.scalars(select(Notification).where(Notification.employee_id == p.employee_id, Notification.kind == "alert", Notification.acknowledged_at.is_(None)).order_by(Notification.priority, desc(Notification.created_at)).limit(5)).all()
+    # Show the alert's current title (evidence status may have changed since the notification was sent).
+    alert_titles = {a.id: a.title for a in db.scalars(select(Alert).where(Alert.id.in_([n.alert_id for n in alerts if n.alert_id])))}
     company_updates = []
     for cid in followed:
         c = db.get(Company, cid)
@@ -90,7 +93,7 @@ def build_brief(db: Session, p: Principal, cites: CitationRegistry | None = None
         "role_label": ROLE_LABELS.get(p.active_role, p.active_role),
         "generated_at": now.isoformat(),
         "major_developments": major,
-        "critical_alerts": [{"id": n.id, "title": n.title, "priority": n.priority, "link": n.link, "created_at": n.created_at.isoformat()} for n in alerts],
+        "critical_alerts": [{"id": n.id, "title": (alert_titles.get(n.alert_id) or n.title), "priority": n.priority, "link": n.link, "created_at": n.created_at.isoformat()} for n in alerts],
         "company_updates": company_updates,
         "new_internal_knowledge": fresh_knowledge,
         "opportunities": [{"id": o.id, "title": o.title, "score": o.score, "type": o.opportunity_type, "company_id": o.company_id} for o in opps],
