@@ -25,7 +25,6 @@ _Last updated: 2026-12-01_
 
 ## Incomplete / known limitations
 
-- Not deployed yet (see blockers).
 - Live RSS feeds are configured but unverified: per-feed terms need review and the API host needs egress.
 - Semantic retrieval: `vector(1024)` columns exist, search uses Postgres full text.
 - Knowledge-request answers and note extraction are rule-based (`rules-v1`); LLM extraction would be an enhancer only.
@@ -33,10 +32,18 @@ _Last updated: 2026-12-01_
 - No SSO; demo accounts with a shared password.
 - The spec's PDF and UI mockups were never received; the UI follows the written spec.
 
-## Blockers
+## Deployment
 
-- **GitHub push**: the session cannot push to the `grideye` repository yet. The owner needs to connect GitHub as `troullosantonios` and grant the Claude GitHub App access to the repo. Meanwhile the full history is in `grideye.bundle` in project files.
-- **Deployment**: creating a Neon project and Vercel projects needs the owner's approval (possible cost). Existing projects `energy-investment-web` / `energy-investment-api` are not touched.
+| Part | Where |
+|---|---|
+| Web | https://grideye-web.vercel.app (Vercel project `grideye-web`, root `apps/web`) |
+| API | https://grideye-api.vercel.app (Vercel project `grideye-api`, root `apps/api`, region fra1, daily cron 06:00 UTC) |
+| Database | Neon project `grideye` (Frankfurt, free plan), migrated and seeded via `GET /v1/internal/bootstrap` |
+| Code | github.com/AntoniosTroullos/Grideye, pushes to `main` deploy both projects |
+
+Verified on the live stack: health through the web proxy, login page, 401 for unauthenticated API calls, database seeded (7 employees, 20 companies, 8 events). The Playwright demo flow has not yet been run against the live URLs (this build environment cannot reach `*.vercel.app`).
+
+Existing projects `energy-investment-web` / `energy-investment-api` are untouched.
 
 ## Credentials needed
 

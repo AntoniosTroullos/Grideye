@@ -51,6 +51,10 @@ apps/
 docs/             product spec, architecture, data model, plan, demo script, progress
 ```
 
+## Live demo
+
+https://grideye-web.vercel.app (synthetic tenant; demo accounts below).
+
 ## Run locally
 
 Requirements: Python 3.12+, Node 20+, PostgreSQL 15+ with the `pgvector` extension.
