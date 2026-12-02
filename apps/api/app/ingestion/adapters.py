@@ -43,6 +43,7 @@ class FetchError(Exception):
     pass
 
 
+MAX_FEED_ITEMS = 50
 _DRUPAL_DATE = re.compile(r"(\d{2})/(\d{2})/(\d{4}) - (\d{2}):(\d{2})")
 
 
@@ -74,7 +75,8 @@ def parse_feed(payload: bytes | str) -> list[RawItem]:
             content = strip_html(" ".join(c.get("value", "") for c in e.content))
         summary = strip_html(e.get("summary", ""))
         items.append(RawItem(url=link, title=title, summary=summary[:2000], content=content[:20000] or summary, published_at=_parse_time(e), author=e.get("author")))
-    return items
+    # Some feeds return hundreds of entries; only the newest matter for an hourly refresh.
+    return items[:MAX_FEED_ITEMS]
 
 
 class RssAdapter:
@@ -90,7 +92,11 @@ class RssAdapter:
             try:
                 with httpx.Client(timeout=s.ingestion_timeout_seconds, follow_redirects=True, headers={"User-Agent": s.ingestion_user_agent, "Accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.5"}) as client:
                     r = client.get(self.url)
-                if r.status_code in (429, 500, 502, 503, 504):
+                if r.status_code == 429:
+                    # Rate-limited: retrying straight away is impolite and wastes the refresh budget.
+                    log.append({"attempt": attempt, "error": "HTTP 429 (not retried)"})
+                    raise FetchError("HTTP 429 (not retried)")
+                if r.status_code in (500, 502, 503, 504):
                     raise FetchError(f"HTTP {r.status_code}")
                 if r.status_code >= 400:
                     # Client errors (403/404) will not fix themselves; do not retry.

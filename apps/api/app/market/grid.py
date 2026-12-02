@@ -25,14 +25,14 @@ from sqlalchemy.orm import Session
 
 from ..core.clock import utcnow
 from ..core.models import MarketObservation, MarketSeries
-from . import elexon
+from . import elexon, elia
 from . import energy_charts as ec
 
 VERSION = "grid-carbon-v1"
 STALE_AFTER = timedelta(hours=6)
 
 ZONES = {
-    "BE": {"label": "Belgium", "lat": 50.64, "lon": 4.67, "sources": ["ENTSO-E via Energy-Charts"]},
+    "BE": {"label": "Belgium", "lat": 50.64, "lon": 4.67, "sources": ["ENTSO-E via Energy-Charts", "Elia Open Data"]},
     "NL": {"label": "Netherlands", "lat": 52.25, "lon": 5.6, "sources": ["ENTSO-E via Energy-Charts"]},
     "DE": {"label": "Germany", "lat": 51.1, "lon": 10.2, "sources": ["ENTSO-E via Energy-Charts"]},
     "FR": {"label": "France", "lat": 46.6, "lon": 2.4, "sources": ["ENTSO-E via Energy-Charts"]},
@@ -73,7 +73,20 @@ def _zone_hour(slot: dict) -> dict:
         "load_mw": _round(slot.get("load")),
         "price": _round(slot.get("price"), 1),
         "flows": {n: _round(v) for n, v in sorted(slot["flows"].items(), key=lambda kv: -abs(kv[1]))},
+        **({"tso": {k: _round(v, 1) for k, v in slot["tso"].items()}} if slot.get("tso") else {}),
     }
+
+
+def _tso_check(frames: list[dict]) -> dict | None:
+    """Compare this method's Belgian intensity with Elia's own published consumption-based intensity."""
+    pairs = [(f["zones"]["BE"]["ci"], f["zones"]["BE"]["tso"]["co2.consumption"]) for f in frames
+             if f["zones"].get("BE", {}).get("ci") is not None and not f["zones"]["BE"]["partial"] and (f["zones"]["BE"].get("tso") or {}).get("co2.consumption") is not None]
+    if not pairs:
+        return None
+    n = len(pairs)
+    return {"zone": "BE", "hours": n, "ours_avg": _round(sum(a for a, _ in pairs) / n), "elia_avg": _round(sum(b for _, b in pairs) / n),
+            "mae": _round(sum(abs(a - b) for a, b in pairs) / n),
+            "definition": "Mean absolute difference between this page's consumption intensity for Belgium and Elia's published consumption-based CO2 intensity (Elia Open Data ods192), over complete hours where both exist."}
 
 
 def live(db: Session, hours: int = 48) -> dict:
@@ -85,12 +98,12 @@ def live(db: Session, hours: int = 48) -> dict:
         "links": [{"key": k, "from": a, "to": b, "capacity_mw": c, "label": lbl, "kind": "observed"} for k, a, b, c, lbl in LINKS],
         "factors": {g: {"g_per_kwh": f, "source": src} for g, (f, src) in FACTORS.items()},
         "method": __doc__.split("Method (``grid-carbon-v1``):")[1].strip(),
-        "attribution": [ec.ATTRIBUTION, elexon.ATTRIBUTION],
+        "attribution": [ec.ATTRIBUTION, elexon.ATTRIBUTION, elia.SERIES_ATTRIBUTION],
         "license_notes": sorted({s.license_note for s in series.values() if s.license_note}),
         "notes": {"GB": elexon.NOTE},
     }
     if not gen_last:
-        return base | {"available": False, "hours": [], "frames": [], "default_index": None, "stale": True, "last_observed_at": None}
+        return base | {"available": False, "hours": [], "frames": [], "default_index": None, "stale": True, "last_observed_at": None, "tso_check": None}
     anchor = max(gen_last).replace(minute=0, second=0, microsecond=0)
     since = anchor - timedelta(hours=hours - 1)
     hour = func.date_trunc("hour", MarketObservation.observed_at)
@@ -111,6 +124,8 @@ def live(db: Session, hours: int = 48) -> dict:
             slot["price"] = v
         elif s.category == "flow":
             slot["flows"][s.group] += v
+        elif s.category == "tso":
+            slot.setdefault("tso", {})[s.group] = v
     times = sorted(slots)
     frames = []
     for t in times:
@@ -156,5 +171,5 @@ def live(db: Session, hours: int = 48) -> dict:
     best = max((complete(f) for f in frames), default=0)
     default_index = max((i for i, f in enumerate(frames) if complete(f) == best), default=None) if best else None
     last = max(gen_last)
-    return base | {"available": True, "hours": [f["t"] for f in frames], "frames": frames, "default_index": default_index,
+    return base | {"available": True, "hours": [f["t"] for f in frames], "frames": frames, "default_index": default_index, "tso_check": _tso_check(frames),
                    "last_observed_at": last.isoformat(), "stale": utcnow() - last > STALE_AFTER}

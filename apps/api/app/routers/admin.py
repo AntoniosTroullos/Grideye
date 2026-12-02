@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, HttpUrl
 from sqlalchemy import desc, func, select, text
@@ -185,6 +187,9 @@ def bootstrap():
     return {"migrated": True, "seeded": True}
 
 
+REFRESH_BUDGET_SECONDS = 38
+
+
 def _elia_catalog(db: Session) -> dict:
     """Record the Elia Open Data catalog (ids, fields, licence, samples) at most once a day."""
     from datetime import timedelta
@@ -219,6 +224,7 @@ def public_refresh(db: Session = Depends(get_db)):
     from ..core.models import MarketIngestRun
     from ..market.service import ingest as market_ingest
 
+    started = time.monotonic()
     last = db.scalars(select(MarketIngestRun).where(MarketIngestRun.source == "energy-charts").order_by(desc(MarketIngestRun.id)).limit(1)).first()
     if last and last.started_at and utcnow() - last.started_at < timedelta(minutes=55):
         return {"refreshed": False, "detail": "Refreshed less than an hour ago.", "last_run": {"status": last.status, "points": last.points, "started_at": iso(last.started_at)}}
@@ -227,7 +233,14 @@ def public_refresh(db: Session = Depends(get_db)):
     out: list[dict] = []
     noise_stats: dict = {}
     for org in db.scalars(select(Organization)):
-        for s in db.scalars(select(Source).where(Source.org_id == org.id, Source.adapter.in_(("rss", "gdelt")), Source.is_active.is_(True))):
+        # Least recently fetched first, within a time budget: the serverless function stops at 60 s,
+        # so sources that do not fit run on the next refresh instead of being cut off mid-run.
+        pending = db.scalars(select(Source).where(Source.org_id == org.id, Source.adapter.in_(("rss", "gdelt")), Source.is_active.is_(True))
+                             .order_by(Source.last_fetched_at.asc().nulls_first(), Source.id)).all()
+        for s in pending:
+            if time.monotonic() - started > REFRESH_BUDGET_SECONDS:
+                out.append({"source": s.key, "status": "deferred", "detail": "Did not fit this refresh; runs first next time."})
+                continue
             r = run_source(db, s)
             out.append({"source": s.key, "status": r.status, "fetched": r.fetched, "new": r.new_documents, "events_created": r.events_created, "error": r.error})
         noise_stats = _retrain_noise(db, org.id)

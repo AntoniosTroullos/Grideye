@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 
 import httpx
 
@@ -62,3 +63,74 @@ def fetch_catalog(max_samples: int = 16) -> list[dict]:
     with ThreadPoolExecutor(max_workers=6) as pool:
         list(pool.map(sample, wanted))
     return out
+
+
+# --- Series ingestion (dataset ids and field names as recorded from the live catalog on 2026-12-02) ---
+
+SERIES_SOURCE = "elia-open-data"
+SERIES_ATTRIBUTION = "Elia Open Data (opendata.elia.be)"
+LICENSE_NOTE = "Elia Open Data Licence (https://opendata.elia.be/pages/licence), as stated in each dataset's metadata"
+
+#: (dataset id, topic, dimension to collapse or None, {upstream field: (series suffix, label, unit)})
+DATASETS = [
+    ("ods002", "load", None, {"measured": ("load.measured", "Total load, measured (Elia)", "MW"),
+                              "mostrecentforecast": ("load.forecast", "Total load, most recent forecast (Elia)", "MW"),
+                              "dayaheadforecast": ("load.dayahead", "Total load, day-ahead forecast (Elia)", "MW")}),
+    ("ods086", "wind", "region", {"realtime": ("wind.measured", "Wind output, measured (Elia)", "MW"),
+                                  "mostrecentforecast": ("wind.forecast", "Wind output, most recent forecast (Elia)", "MW"),
+                                  "dayaheadforecast": ("wind.dayahead", "Wind output, day-ahead forecast (Elia)", "MW"),
+                                  "monitoredcapacity": ("wind.capacity", "Monitored wind capacity (Elia)", "MW")}),
+    ("ods210", "solar", "region", {"measured": ("solar.measured", "Solar PV output, estimated (Elia)", "MW"),
+                                   "mostrecentforecast": ("solar.forecast", "Solar PV, most recent forecast (Elia)", "MW"),
+                                   "dayaheadforecast": ("solar.dayahead", "Solar PV, day-ahead forecast (Elia)", "MW"),
+                                   "monitoredcapacity": ("solar.capacity", "Monitored PV capacity (Elia)", "MW")}),
+    ("ods134", "imbalance", None, {"imbalanceprice": ("imbalance.price", "Imbalance price (Elia)", "EUR/MWh"),
+                                   "systemimbalance": ("imbalance.volume", "System imbalance (Elia)", "MW")}),
+    ("ods162", "imbalance", None, {"imbalanceprice": ("imbalance.price", "Imbalance price (Elia)", "EUR/MWh"),
+                                   "systemimbalance": ("imbalance.volume", "System imbalance (Elia)", "MW")}),
+    ("ods192", "co2", None, {"production": ("co2.production", "Production-based CO2 intensity (Elia)", "gCO2eq/kWh"),
+                             "consumption": ("co2.consumption", "Consumption-based CO2 intensity (Elia)", "gCO2eq/kWh")}),
+]
+
+
+def fetch_dataset(dataset: str, dim: str | None, fields: list[str], start, end=None) -> list[dict]:
+    """Quarter-hour (or hourly) totals per timestamp via the export endpoint, aggregated server-side."""
+    select = ", ".join(["datetime", *(f"sum({f}) as {f}" for f in fields), *([dim] if dim else [])])
+    params = {"select": select, "group_by": "datetime" + (f", {dim}" if dim else ""), "order_by": "datetime",
+              "where": f"datetime >= date'{start:%Y-%m-%d}'"}  # forecasts beyond ``end`` are kept on purpose
+    with _client() as c:
+        r = c.get(f"{BASE_URL}/catalog/datasets/{dataset}/exports/json", params=params)
+        r.raise_for_status()
+        return r.json()
+
+
+def parse_dataset(dataset: str, dim: str | None, mapping: dict, rows: list[dict]):
+    """Hourly means per field. A regional dataset uses its 'Belgium' total rows when present, else the sum of regions."""
+    from collections import defaultdict
+
+    from .energy_charts import Parsed, Point, SeriesDef
+
+    if dim:
+        totals = [r for r in rows if str(r.get(dim) or "").strip().lower() == "belgium"]
+        rows = totals or rows
+    per_ts: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    seen: dict[str, set] = defaultdict(set)
+    for r in rows:
+        ts = r.get("datetime")
+        if not ts:
+            continue
+        for f in mapping:
+            v = r.get(f)
+            if v is not None:
+                per_ts[ts][f] += float(v)
+                seen[ts].add(f)
+    defs = {f: SeriesDef(f"be.elia.{suffix}", "BE", f"{dataset}:{f}", label, "tso", suffix, unit, SERIES_SOURCE, SERIES_ATTRIBUTION)
+            for f, (suffix, label, unit) in mapping.items()}
+    hourly: dict[tuple[str, datetime], list[float]] = defaultdict(list)
+    for ts, vals in per_ts.items():
+        t = datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone(UTC)
+        for f, v in vals.items():
+            if f in seen[ts]:
+                hourly[(f, t.replace(minute=0, second=0, microsecond=0))].append(v)
+    points = [Point(defs[f], h, sum(vs) / len(vs), 60) for (f, h), vs in sorted(hourly.items(), key=lambda kv: (kv[0][0], kv[0][1]))]
+    return Parsed(points, list(defs.values()), [], license_note=LICENSE_NOTE)

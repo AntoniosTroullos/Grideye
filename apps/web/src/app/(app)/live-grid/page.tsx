@@ -15,12 +15,14 @@ const SimMap = dynamic(() => import("@/components/sim-map").then((m) => m.SimMap
 type ZoneHour = {
   production: Record<string, number>; generation_mw: number | null; ci: number | null; ci_production: number | null; renewable_pct: number | null; low_carbon_pct: number | null;
   load_mw: number | null; price: number | null; flows: Record<string, number>; imports_mw?: number; exports_mw?: number; imports_assumed_mw: number; partial: boolean;
+  tso?: Record<string, number>;
 };
 type Frame = { t: string; zones: Record<string, ZoneHour>; flows: Record<string, number> };
 type Live = {
   available: boolean; version: string; data_origin: string; zones: Record<string, { label: string; lat: number; lon: number; sources: string[] }>;
   links: LinkInfo[]; factors: Record<string, { g_per_kwh: number; source: string }>; method: string; attribution: string[]; license_notes: string[];
   notes: Record<string, string>; hours: string[]; frames: Frame[]; default_index: number | null; last_observed_at: string | null; stale: boolean;
+  tso_check: null | { zone: string; hours: number; ours_avg: number; elia_avg: number; mae: number; definition: string };
 };
 
 const FUEL: Record<string, { label: string; color: string }> = {
@@ -116,7 +118,7 @@ function Grid({ d }: { d: Live }) {
         <ZonePanel d={d} z={zone} frame={frame} />
       </div>
 
-      <Card title={`${d.zones[zone].label}: last ${n} hours`} subtitle="Stacked: own generation by source (GW). Line: carbon intensity of consumption (gCO2eq/kWh).">
+      <Card title={`${d.zones[zone].label}: last ${n} hours`} subtitle="Stacked: own generation by source (GW). White line: carbon intensity of consumption (gCO2eq/kWh); dashed green: Elia's published figure, where available.">
         <History d={d} z={zone} at={frame.t} />
       </Card>
 
@@ -206,15 +208,37 @@ function ZonePanel({ d, z, frame }: { d: Live; z: string; frame: Frame }) {
           );
         })}
       </ul>
+      {h.tso && <TsoFigures t={h.tso} check={z === d.tso_check?.zone ? d.tso_check : null} />}
       {h.imports_assumed_mw > 0 && <p className="mt-2 text-[10.5px] text-faint">{h.imports_assumed_mw.toLocaleString()} MW of imports come from zones outside the map and are counted at {d.zones[z].label}&apos;s own intensity.</p>}
       {d.notes[z] && <p className="mt-2 text-[10.5px] text-faint">{d.notes[z]}</p>}
     </Card>
   );
 }
 
+function TsoFigures({ t, check }: { t: Record<string, number>; check: Live["tso_check"] }) {
+  const row = (label: string, v: number | undefined, unit: string, sub?: string, def?: string) => v == null ? null : (
+    <li className="flex justify-between gap-2" title={def}><span className="text-muted">{label}{sub && <span className="text-faint"> · {sub}</span>}</span><b className="tabular-nums text-fg">{Math.round(v).toLocaleString()} {unit}</b></li>
+  );
+  const fc = (m?: number, f?: number) => (m != null && f != null ? `forecast ${Math.round(f).toLocaleString()}` : undefined);
+  return (
+    <div className="mt-3 rounded-md border border-line p-2.5">
+      <p className="mb-1.5 text-[11px] text-faint">Elia&apos;s own figures for this hour (Elia Open Data)</p>
+      <ul className="space-y-1 text-[11.5px]">
+        {row("CO2 intensity, consumption", t["co2.consumption"], "g/kWh", t["co2.production"] != null ? `production ${Math.round(t["co2.production"])}` : undefined, "Elia's published consumption-based CO2 intensity (dataset ods192).")}
+        {row("Wind output", t["wind.measured"], "MW", fc(t["wind.measured"], t["wind.dayahead"]), "Measured wind output, all Belgian regions; day-ahead forecast alongside (ods086).")}
+        {row("Solar output", t["solar.measured"], "MW", fc(t["solar.measured"], t["solar.dayahead"]), "Estimated PV output for Belgium; day-ahead forecast alongside (ods210).")}
+        {row("Total load", t["load.measured"], "MW", fc(t["load.measured"], t["load.dayahead"]), "Measured total load on the Belgian grid; day-ahead forecast alongside (ods002).")}
+        {row("Imbalance price", t["imbalance.price"], "EUR/MWh", undefined, "Hourly mean of Elia's quarter-hour imbalance prices (ods134 / ods162).")}
+      </ul>
+      {check && <p className="mt-2 text-[10.5px] text-faint" title={check.definition}>Over the last {check.hours} complete hours this page averaged {check.ours_avg} g/kWh for Belgium against Elia&apos;s {check.elia_avg} g/kWh (mean difference {check.mae} g/kWh). Elia uses its own factors and full flow tracing.</p>}
+    </div>
+  );
+}
+
 function History({ d, z, at }: { d: Live; z: string; at: string }) {
   const groups = ORDER.filter((g) => d.frames.some((f) => f.zones[z]?.production[g]));
-  const data = d.frames.map((f) => ({ t: f.t, ci: f.zones[z]?.ci ?? null, ...Object.fromEntries(groups.map((g) => [g, (f.zones[z]?.production[g] ?? 0) / 1000])) }));
+  const hasTso = d.frames.some((f) => f.zones[z]?.tso?.["co2.consumption"] != null);
+  const data = d.frames.map((f) => ({ t: f.t, ci: f.zones[z]?.ci ?? null, tso: f.zones[z]?.tso?.["co2.consumption"] ?? null, ...Object.fromEntries(groups.map((g) => [g, (f.zones[z]?.production[g] ?? 0) / 1000])) }));
   return (
     <ResponsiveContainer width="100%" height={280}>
       <ComposedChart data={data} margin={{ top: 6, right: 6, bottom: 0, left: -10 }}>
@@ -222,9 +246,10 @@ function History({ d, z, at }: { d: Live; z: string; at: string }) {
         <XAxis dataKey="t" {...ax} tickFormatter={hourLabel} minTickGap={60} />
         <YAxis yAxisId="gw" {...ax} unit=" GW" />
         <YAxis yAxisId="ci" orientation="right" {...ax} unit=" g" />
-        <Tooltip {...tip} labelFormatter={(t) => hourLabel(String(t))} formatter={(v, k) => [k === "ci" ? `${v} gCO2eq/kWh` : `${Number(v).toFixed(2)} GW`, k === "ci" ? "Carbon intensity" : FUEL[String(k)]?.label ?? String(k)]} />
+        <Tooltip {...tip} labelFormatter={(t) => hourLabel(String(t))} formatter={(v, k) => [k === "ci" || k === "tso" ? `${v} gCO2eq/kWh` : `${Number(v).toFixed(2)} GW`, k === "ci" ? "Carbon intensity (this page)" : k === "tso" ? "Carbon intensity (Elia, published)" : FUEL[String(k)]?.label ?? String(k)]} />
         {groups.map((g) => <Area key={g} yAxisId="gw" type="monotone" dataKey={g} stackId="g" stroke="none" fill={FUEL[g]?.color ?? "#64748b"} fillOpacity={0.85} isAnimationActive={false} />)}
         <Line yAxisId="ci" type="monotone" dataKey="ci" stroke="#e5eaf2" dot={false} strokeWidth={1.6} isAnimationActive={false} connectNulls />
+        {hasTso && <Line yAxisId="ci" type="monotone" dataKey="tso" stroke="#59b36b" strokeDasharray="4 3" dot={false} strokeWidth={1.4} isAnimationActive={false} connectNulls />}
         <ReferenceLine yAxisId="gw" x={at} stroke="#e5eaf2" strokeOpacity={0.5} />
       </ComposedChart>
     </ResponsiveContainer>

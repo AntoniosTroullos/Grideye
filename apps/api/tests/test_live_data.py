@@ -52,7 +52,21 @@ def fuelinst_payload():
     return {"data": rows}
 
 
-STUBS = {"fetch_flows": lambda c, s, e: cbpf_payload(c), "fetch_gb": lambda s, e: fuelinst_payload()}
+def elia_rows(ds, dim, fields, start, end=None):
+    t0 = datetime.fromtimestamp(H0, tz=UTC)
+    stamps = [(t0 + timedelta(minutes=15 * k)).isoformat() for k in range(4)]
+    if ds == "ods210":  # regional dataset with a Belgium total: only the total counts
+        return [{"datetime": ts, "region": r, "measured": v, "mostrecentforecast": v + 10, "dayaheadforecast": v + 20, "monitoredcapacity": 9000.0}
+                for ts in stamps for r, v in (("Belgium", 100.0), ("Flanders", 60.0), ("Wallonia", 40.0))]
+    if ds == "ods086":  # regional without a total: regions are summed
+        return [{"datetime": ts, "region": r, "realtime": v, "mostrecentforecast": None, "dayaheadforecast": v, "monitoredcapacity": 1000.0}
+                for ts in stamps for r, v in (("Federal", 1200.0), ("Flanders", 600.0))]
+    if ds == "ods192":
+        return [{"datetime": t0.isoformat(), "production": 150.0, "consumption": 160.0}]
+    return [{"datetime": ts, **{f: 50.0 for f in fields}} for ts in stamps]
+
+
+STUBS = {"fetch_flows": lambda c, s, e: cbpf_payload(c), "fetch_gb": lambda s, e: fuelinst_payload(), "fetch_elia": elia_rows}
 
 
 def test_parse_cbpf_and_fuelinst():
@@ -88,6 +102,11 @@ def test_grid_live_carbon_and_flows(db):
     # Link orientation: BE-FR a->b = FR's import from BE = -900 (i.e. 900 MW FR -> BE).
     assert f["flows"]["BE-FR"] == -900 and f["flows"]["BE-NL"] == 500 and f["flows"]["BE-GB"] == -900  # GB (Elexon) report wins over BE when both exist
     assert out["factors"]["oil"]["source"] == "assumption" and out["attribution"] and out["notes"]["GB"]
+    # Elia's own figures ride along for Belgium and are compared with this method.
+    tso = be["tso"]
+    assert tso["solar.measured"] == 100.0 and tso["wind.measured"] == 1800.0 and tso["co2.consumption"] == 160.0
+    assert db.get(MarketSeries, "be.elia.solar.measured").source == "elia-open-data"
+    assert out["tso_check"] is None or out["tso_check"]["elia_avg"] == 160
 
 
 def test_parse_skips_derived_and_null_and_classifies():

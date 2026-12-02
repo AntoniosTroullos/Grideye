@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from ..core.clock import utcnow
 from ..core.models import MarketIngestRun, MarketObservation, MarketSeries
-from . import elexon
+from . import elexon, elia
 from . import energy_charts as ec
 
 STALE_AFTER = timedelta(hours=36)
@@ -49,7 +49,7 @@ def store(db: Session, parsed: ec.Parsed) -> int:
 
 
 def ingest(db: Session, days: int | None = None, *, fetch_power=ec.fetch_public_power, fetch_price=ec.fetch_price,
-           fetch_flows=ec.fetch_cbpf, fetch_gb=elexon.fetch_fuelinst) -> MarketIngestRun:
+           fetch_flows=ec.fetch_cbpf, fetch_gb=elexon.fetch_fuelinst, fetch_elia=elia.fetch_dataset) -> MarketIngestRun:
     """Fetch the recent window for every market. Backfills 7 days the first time, else 2 days.
 
     Requests run in a small thread pool (the refresh must fit a 60 s serverless limit); parsing and
@@ -65,6 +65,9 @@ def ingest(db: Session, days: int | None = None, *, fetch_power=ec.fetch_public_
     jobs = [(country, kind, fetch, parse) for country in ec.MARKETS
             for kind, fetch, parse in (("public_power", fetch_power, ec.parse_public_power), ("price", fetch_price, ec.parse_price), ("cbpf", fetch_flows, ec.parse_cbpf))]
     jobs.append(("GB", "elexon_fuelinst", lambda _c, s, e: fetch_gb(s, e), lambda _c, payload: elexon.parse_fuelinst(payload)))
+    for ds, _topic, dim, mapping in elia.DATASETS:
+        jobs.append(("BE", f"elia_{ds}", lambda _c, s, e, ds=ds, dim=dim, mapping=mapping: fetch_elia(ds, dim, list(mapping), s, e),
+                     lambda _c, payload, ds=ds, dim=dim, mapping=mapping: elia.parse_dataset(ds, dim, mapping, payload)))
 
     def get(job):
         country, _kind, fetch, _parse = job
