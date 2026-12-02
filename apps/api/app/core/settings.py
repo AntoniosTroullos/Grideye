@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     # --- Ingestion ------------------------------------------------------------
     ingestion_user_agent: str = "GRIDEYE-intelligence-bot/0.1 (+hackathon research prototype)"
     ingestion_timeout_seconds: float = 20.0
+    # Free ENTSO-E Transparency Platform token (outages). Without it, outages are reported as not configured.
+    entsoe_api_token: str | None = None
     # Protects /internal/* cron endpoints (Vercel Cron or an external scheduler).
     cron_secret: str | None = None
 

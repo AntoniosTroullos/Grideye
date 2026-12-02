@@ -59,11 +59,18 @@ _Last updated: 2026-12-01_
 - Fixed: the hourly client refresh was blocked by the web proxy (it rejects every `internal/*` path), so live data only updated through the daily cron. The proxy now passes `GET internal/refresh` only.
 - Market panel now covers NL and FR as well as BE and DE. Demo script has a "Live data tour" section.
 
+## Real grid outages (ENTSO-E, 2026-12-02)
+
+- `market/entsoe.py` reads the ENTSO-E Transparency Platform REST API with a free token (`ENTSOE_API_TOKEN`, from the environment only; it is masked in any stored error). Generation and production unit unavailability (A80, A77) for BE, NL, FR and DE-LU, and transmission unavailability (A78) both ways on Belgium's borders with NL, FR, DE and GB. It handles ZIP and single-XML responses, acknowledgements ("no matching data", errors), paging, revisions and cancellations, and rejects XML with entity declarations.
+- Stored in `grid_outages` (migration 0004) every 3 hours by the public refresh (when the market step leaves room within the 60 s limit) and by the daily cron.
+- `GET /v1/grid/outages` (`outages-v1`): MW out of service now per zone, split forced and planned and by fuel, ongoing and next-7-day outages, and interconnector outages. Shown on Live Grid under "Outages: power plants and interconnectors", following the selected zone.
+- Without a token the page says outage data is not connected; nothing is invented. **Status: waiting for the token**, so it has only been tested on ENTSO-E-shaped sample documents.
+
 ## Tests
 
 | Check | Result |
 |---|---|
-| `pytest -q` (unit + ordered end-to-end demo flow against Postgres, live-data parsers on recorded payload shapes, grid carbon method, Elia parsing, official feeds, press pages) | 38 passed |
+| `pytest -q` (unit + ordered end-to-end demo flow against Postgres, live-data parsers on recorded payload shapes, grid carbon method, Elia parsing, official feeds, press pages, ENTSO-E outages) | 49 passed |
 | `apps/sim`: `pytest -q` (Energy-Charts parsing, fleet calibration, news rules, end-to-end PyPSA solve with price calibration) | 4 passed |
 | `ruff check app tests` | clean |
 | `alembic check` | no drift |
@@ -97,6 +104,7 @@ Existing projects `energy-investment-web` / `energy-investment-api` are untouche
 | For | Variable |
 |---|---|
 | LLM answers | `ANTHROPIC_API_KEY` |
+| Real outages (free) | `ENTSOE_API_TOKEN` |
 | Hosted database | `DATABASE_URL` (Neon) |
 | Cron | `CRON_SECRET` |
 | Real notifications (only with authorization) | `SMTP_URL`, `SMS_PROVIDER_URL`, `VAPID_*`, `NOTIFICATION_MODE=live` |

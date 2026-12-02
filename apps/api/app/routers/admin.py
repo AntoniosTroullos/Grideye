@@ -161,7 +161,11 @@ def cron_ingest(authorization: str | None = Header(default=None), db: Session = 
     from ..market.service import ingest as market_ingest
 
     m = market_ingest(db)
-    return {"runs": out, "market": {"status": m.status, "points": m.points, "error": m.error}}
+    from ..market import outages as outage_service
+
+    o = outage_service.ingest(db) if get_settings().entsoe_api_token else None
+    return {"runs": out, "market": {"status": m.status, "points": m.points, "error": m.error},
+            "outages": {"status": o.status, "outages": o.points, "error": o.error} if o else {"status": "not_configured"}}
 
 
 @router.get("/internal/bootstrap")
@@ -230,6 +234,11 @@ def public_refresh(db: Session = Depends(get_db)):
     market_due = not (last and last.started_at and now - last.started_at < timedelta(minutes=55))
     m = market_ingest(db) if market_due else None
     elia = _elia_catalog(db) if market_due else None
+    from ..market import outages as outage_service
+
+    # Outages every 3 hours, only with a token, and only if the market step left room in the 60 s limit.
+    outage_run = outage_service.ingest(db) if outage_service.due(db) and time.monotonic() - started < 25 else None
+    outage_out = {"status": outage_run.status, "outages": outage_run.points, "error": outage_run.error} if outage_run else None
     out: list[dict] = []
     noise_stats: dict = {}
     for org in db.scalars(select(Organization)):
@@ -246,7 +255,7 @@ def public_refresh(db: Session = Depends(get_db)):
             out.append({"source": s.key, "status": r.status, "fetched": r.fetched, "new": r.new_documents, "events_created": r.events_created, "error": r.error})
         if any(o["status"] not in ("deferred",) for o in out):
             noise_stats = _retrain_noise(db, org.id)
-    if not market_due and not out:
+    if not market_due and not out and not outage_run:
         return {"refreshed": False, "detail": "Refreshed less than an hour ago.", "last_run": {"status": last.status, "points": last.points, "started_at": iso(last.started_at)}}
-    return {"refreshed": True, "elia_catalog": elia, "noise_filter": noise_stats,
+    return {"refreshed": True, "elia_catalog": elia, "noise_filter": noise_stats, "outages": outage_out,
             "market": {"status": m.status, "points": m.points, "detail": m.detail} if m else {"status": "fresh"}, "sources": out}

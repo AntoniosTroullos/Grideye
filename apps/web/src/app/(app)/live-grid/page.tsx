@@ -122,6 +122,8 @@ function Grid({ d }: { d: Live }) {
         <History d={d} z={zone} at={frame.t} />
       </Card>
 
+      <Outages zone={zone} label={d.zones[zone].label} />
+
       <Card title="Method and sources">
         <div className="grid gap-4 text-[12px] text-muted lg:grid-cols-2">
           <div className="space-y-2">
@@ -142,6 +144,101 @@ function Grid({ d }: { d: Live }) {
           </div>
         </div>
       </Card>
+    </div>
+  );
+}
+
+type OutageRow = {
+  key: string; kind: string; type: "planned" | "forced" | "other"; zone: string | null; zone_to: string | null; asset: string; technology: string | null; fuel: string | null;
+  nominal_mw: number | null; min_available_mw: number | null; unavailable_now_mw: number | null; start: string; end: string; ongoing: boolean; reason: string | null;
+};
+type OutageZone = { unavailable_mw: number; forced_mw: number; planned_mw: number; units: number; units_without_nominal: number; by_fuel: Record<string, number> };
+type OutageData = {
+  version: string; configured: boolean; available: boolean; attribution: string; license_note: string; method: string[];
+  last_run: null | { status: string; at: string | null; outages: number; error: string | null };
+  zones: Record<string, OutageZone>; ongoing: OutageRow[]; upcoming: OutageRow[]; interconnectors: OutageRow[];
+  definitions?: Record<string, string>;
+};
+const ZONE_NAMES: Record<string, string> = { BE: "Belgium", NL: "Netherlands", DE: "Germany", FR: "France", GB: "Great Britain" };
+const when = (t: string) => { const d = new Date(t); return `${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+const TypeBadge = ({ t }: { t: string }) => t === "forced" ? <Badge tone="warn" title="Unplanned outage (ENTSO-E business type A54).">forced</Badge> : t === "planned" ? <Badge title="Planned maintenance (ENTSO-E business type A53).">planned</Badge> : <Badge>{t}</Badge>;
+
+function Outages({ zone, label }: { zone: string; label: string }) {
+  const q = useApi<OutageData>("grid/outages", { refetchInterval: 15 * 60_000 });
+  return (
+    <Card title="Outages: power plants and interconnectors" subtitle="Planned maintenance and forced (unplanned) outages reported to the ENTSO-E Transparency Platform, ongoing and in the next 7 days.">
+      <Q q={q} rows={4}>
+        {(o) => !o.configured ? (
+          <Empty>Outage data is not connected yet. It needs a free ENTSO-E Transparency Platform API token (set as ENTSOE_API_TOKEN on the API). No outages are shown until real ones are fetched.</Empty>
+        ) : !o.available ? (
+          <Empty>{o.last_run?.status === "failed" || o.last_run?.status === "not_configured" ? `The last outage fetch did not succeed: ${o.last_run.error ?? o.last_run.status}.` : "No active outages reported for the next 7 days, or the first fetch has not run yet (every 3 hours)."}</Empty>
+        ) : <OutageBody o={o} zone={zone} label={label} />}
+      </Q>
+    </Card>
+  );
+}
+
+function OutageBody({ o, zone, label }: { o: OutageData; zone: string; label: string }) {
+  const z = o.zones[zone];
+  const mine = (r: OutageRow) => r.zone === zone || r.zone_to === zone;
+  const ongoing = o.ongoing.filter(mine);
+  const upcoming = o.upcoming.filter(mine).slice(0, 12);
+  const links = o.interconnectors;
+  const table = (rows: OutageRow[], now: boolean) => (
+    <table className="w-full text-[11.5px]">
+      <thead><tr className="text-left text-faint"><th className="py-1 font-normal">Unit</th><th className="font-normal">Type</th><th className="text-right font-normal">{now ? "Out now (MW)" : "Nominal (MW)"}</th><th className="pl-3 font-normal">{now ? "Until" : "From – until"}</th></tr></thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.key} className="border-t border-line" title={r.reason ?? undefined}>
+            <td className="py-1"><span className="text-fg">{r.asset}</span>{r.technology && <span className="text-faint"> · {r.technology}</span>}</td>
+            <td><TypeBadge t={r.type} /></td>
+            <td className="text-right tabular-nums">{(now ? r.unavailable_now_mw : r.nominal_mw)?.toLocaleString() ?? "n/a"}</td>
+            <td className="pl-3 tabular-nums text-muted">{now ? when(r.end) : `${when(r.start)} – ${when(r.end)}`}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {Object.entries(o.zones).map(([k, v]) => (
+          <div key={k} className={`rounded-md border px-3 py-2 ${k === zone ? "border-accent" : "border-line"}`} title={o.definitions?.unavailable_mw}>
+            <p className="text-[11px] text-faint">{ZONE_NAMES[k] ?? k}: out of service now</p>
+            <p className="text-[18px] font-semibold tabular-nums">{v.unavailable_mw.toLocaleString()} <span className="text-[11px] font-normal text-faint">MW</span></p>
+            <p className="text-[10.5px] text-muted" title={`${o.definitions?.forced_mw ?? ""} ${o.definitions?.planned_mw ?? ""}`}>{v.forced_mw.toLocaleString()} forced · {v.planned_mw.toLocaleString()} planned · {v.units} units</p>
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div>
+          <p className="mb-1 text-[11.5px] text-muted">{label}: out of service now {z && Object.keys(z.by_fuel).length > 0 && <span className="text-faint">({Object.entries(z.by_fuel).map(([f, mw]) => `${FUEL[f]?.label ?? f} ${mw.toLocaleString()} MW`).join(", ")})</span>}</p>
+          {ongoing.length ? table(ongoing.slice(0, 15), true) : <p className="text-[11.5px] text-faint">No ongoing outages reported for {label}.</p>}
+        </div>
+        <div>
+          <p className="mb-1 text-[11.5px] text-muted">{label}: starting in the next 7 days</p>
+          {upcoming.length ? table(upcoming, false) : <p className="text-[11.5px] text-faint">None reported.</p>}
+        </div>
+      </div>
+      <div>
+        <p className="mb-1 text-[11.5px] text-muted">Belgian interconnectors</p>
+        {links.length ? (
+          <ul className="space-y-1 text-[11.5px]">
+            {links.map((r) => (
+              <li key={r.key} className="flex flex-wrap items-center gap-2" title={r.reason ?? undefined}>
+                <TypeBadge t={r.type} /><span className="text-fg">{r.asset}</span>
+                <span className="text-faint">{ZONE_NAMES[r.zone ?? ""] ?? r.zone} → {ZONE_NAMES[r.zone_to ?? ""] ?? r.zone_to}</span>
+                {r.min_available_mw != null && <span className="text-muted">{r.min_available_mw.toLocaleString()} MW still available</span>}
+                <span className="tabular-nums text-muted">{r.ongoing ? `until ${when(r.end)}` : `${when(r.start)} – ${when(r.end)}`}</span>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="text-[11.5px] text-faint">No interconnector outages reported on Belgium&apos;s borders.</p>}
+      </div>
+      <div className="space-y-1 text-[10.5px] text-faint">
+        {o.method.map((m) => <p key={m}>{m}</p>)}
+        <p>{o.attribution} · {o.license_note} · method {o.version}{o.last_run?.at ? ` · fetched ${ago(o.last_run.at)}` : ""}</p>
+      </div>
     </div>
   );
 }

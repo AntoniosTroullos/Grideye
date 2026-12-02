@@ -775,6 +775,35 @@ class MarketIngestRun(Base):
     error: Mapped[str | None] = mapped_column(Text)
 
 
+class GridOutage(Base):
+    """A planned or forced unavailability of a generation unit or an interconnector (ENTSO-E, latest revision only)."""
+
+    __tablename__ = "grid_outages"
+    key: Mapped[str] = mapped_column(String(160), primary_key=True)  # "<document mRID>:<time series mRID>"
+    revision: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(20))  # generation, transmission
+    document_type: Mapped[str] = mapped_column(String(4))  # A77, A78, A80
+    status: Mapped[str] = mapped_column(String(12))  # active, cancelled, withdrawn
+    outage_type: Mapped[str] = mapped_column(String(10))  # planned, forced, other
+    zone: Mapped[str | None] = mapped_column(String(2), index=True)
+    zone_to: Mapped[str | None] = mapped_column(String(2))
+    asset_name: Mapped[str] = mapped_column(String(200))
+    asset_eic: Mapped[str | None] = mapped_column(String(40))
+    psr_type: Mapped[str | None] = mapped_column(String(4))
+    fuel: Mapped[str | None] = mapped_column(String(30))
+    location: Mapped[str | None] = mapped_column(String(200))
+    nominal_mw: Mapped[float | None] = mapped_column(Float)
+    min_available_mw: Mapped[float | None] = mapped_column(Float)
+    start_at: Mapped[datetime] = mapped_column(TS, index=True)
+    end_at: Mapped[datetime] = mapped_column(TS, index=True)
+    periods: Mapped[list] = mapped_column(JSONB, default=list)
+    reason_code: Mapped[str | None] = mapped_column(String(8))
+    reason_text: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(40), default="entsoe-outages")
+    data_origin: Mapped[str] = mapped_column(String(20), default="live")
+    updated_at: Mapped[datetime] = mapped_column(TS, server_default=_now(), onupdate=_now())
+
+
 class EventFeedback(Base):
     """A user's judgement that an event is relevant or noise; the strongest training signal for the noise filter."""
 

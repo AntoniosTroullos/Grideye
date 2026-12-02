@@ -10,7 +10,7 @@ from ..auth.access import Principal
 from ..auth.service import audit, get_principal
 from ..core.db import get_db
 from ..core.models import Company, MarketIngestRun
-from ..market import energy_charts, grid, service
+from ..market import energy_charts, grid, outages, service
 from ..reference import plants as plant_ref
 from .common import iso
 
@@ -30,6 +30,13 @@ def grid_live(hours: int = 48, p: Principal = Depends(get_principal), db: Sessio
     """Observed hourly mix, carbon intensity, prices and physical flows for BE, NL, DE, FR and GB."""
     p.require("events:read")
     return grid.live(db, hours)
+
+
+@router.get("/grid/outages")
+def grid_outages(zone: str | None = None, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Planned and forced generation and interconnector outages (ENTSO-E), ongoing and in the next 7 days."""
+    p.require("events:read")
+    return outages.summary(db, zone=zone.upper() if zone else None)
 
 
 def _run_dict(r: MarketIngestRun) -> dict:
