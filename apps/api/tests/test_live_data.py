@@ -217,3 +217,18 @@ def test_official_feeds_are_synced_as_primary_sources(db):
     before = db.query(Source).count()
     sync_reference(db)
     assert db.query(Source).count() == before
+
+
+PRESS_HTML = """<html><body><nav><a href="/en/press">Press</a><a href="/en/about">About Elia Group and its subsidiaries in Europe</a></nav>
+<div class="item"><span>26 March 2025</span><a href="/nl/pers/2025/03/20250326_pressrelease_1">Elia Group publishes its annual report on grid investments</a></div>
+<div class="item"><span>02.07.2025</span><a href="https://www.eliagroup.eu/en/news/press-releases/2025/07/innovation-alliance">Elia Group launches the Grid Innovation Alliance with peer TSOs</a></div>
+<a href="https://twitter.com/eliagroup/status/12345">Follow Elia Group on social media for all the latest updates</a>
+<a href="/en/press/short">Too short</a></body></html>"""
+
+
+def test_press_page_headlines_are_same_site_and_dated():
+    from app.ingestion.adapters import parse_press_page
+
+    items = parse_press_page(PRESS_HTML, "https://www.eliagroup.eu/en/press")
+    assert [i.title for i in items] == ["Elia Group publishes its annual report on grid investments", "Elia Group launches the Grid Innovation Alliance with peer TSOs"]
+    assert items[0].published_at == datetime(2025, 3, 26, tzinfo=UTC) and items[1].published_at == datetime(2025, 7, 2, tzinfo=UTC)

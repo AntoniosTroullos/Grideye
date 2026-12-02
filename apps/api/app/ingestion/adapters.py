@@ -221,3 +221,109 @@ class GdeltAdapter:
         items = parse_gdelt(payload)
         log.append({"ok": True, "items": len(items)})
         return items
+
+
+# --- Official newsrooms without a feed: headline lists from the press page itself ---
+
+_DATE_PATTERNS = (
+    (re.compile(r"(20\d{2})(\d{2})(\d{2})[_-]"), lambda m: (int(m[1]), int(m[2]), int(m[3]))),  # 20250326_pressrelease
+    (re.compile(r"(\d{1,2})[./](\d{1,2})[./](20\d{2})"), lambda m: (int(m[3]), int(m[2]), int(m[1]))),  # 26.03.2025 / 26/03/2025
+    (re.compile(r"(20\d{2})-(\d{2})-(\d{2})"), lambda m: (int(m[1]), int(m[2]), int(m[3]))),
+)
+_MONTHS = {m: i for i, m in enumerate(["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"], 1)}
+_TEXT_DATE = re.compile(r"(\d{1,2})\s+(" + "|".join(_MONTHS) + r")\s+(20\d{2})", re.I)
+
+
+def _guess_date(*texts: str) -> datetime | None:
+    for t in texts:
+        for rx, parts in _DATE_PATTERNS:
+            m = rx.search(t)
+            if m:
+                try:
+                    return datetime(*parts(m), tzinfo=UTC)
+                except ValueError:
+                    continue
+        m = _TEXT_DATE.search(t)
+        if m:
+            try:
+                return datetime(int(m[3]), _MONTHS[m[2].lower()], int(m[1]), tzinfo=UTC)
+            except ValueError:
+                continue
+    return None
+
+
+def parse_press_page(html: str, page_url: str, max_items: int = 30) -> list[RawItem]:
+    """Headline links on a press-release listing page: same site, deeper than the listing, readable text."""
+    from html.parser import HTMLParser
+    from urllib.parse import urljoin, urlparse
+
+    class Links(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.stack: list[dict] = []
+            self.links: list[tuple[str, str, str]] = []  # href, text, surrounding text
+            self.recent = ""
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "a":
+                self.stack.append({"href": dict(attrs).get("href") or "", "text": ""})
+
+        def handle_endtag(self, tag):
+            if tag == "a" and self.stack:
+                a = self.stack.pop()
+                self.links.append((a["href"], " ".join(a["text"].split()), self.recent[-120:]))
+
+        def handle_data(self, data):
+            if self.stack:
+                self.stack[-1]["text"] += " " + data
+            self.recent = (self.recent + " " + data)[-300:]
+
+    p = Links()
+    p.feed(html)
+    base = urlparse(page_url)
+    listing = base.path.rstrip("/")
+    out: list[RawItem] = []
+    seen: set[str] = set()
+    for href, text, around in p.links:
+        url = urljoin(page_url, href)
+        u = urlparse(url)
+        if u.netloc.removeprefix("www.") != base.netloc.removeprefix("www.") or url in seen or not (25 <= len(text) <= 220):
+            continue
+        path = u.path.lower()
+        if u.path.rstrip("/") == listing or not any(k in path for k in ("press", "news", "pers", "presse", "media")) and not path.endswith(".pdf"):
+            continue
+        seen.add(url)
+        out.append(RawItem(url=url, title=strip_html(text), summary=strip_html(text), content=strip_html(text), published_at=_guess_date(url, around, text)))
+        if len(out) >= max_items:
+            break
+    return out
+
+
+class PressPageAdapter:
+    """Reads an official newsroom's listing page when it publishes no feed. Honours robots.txt."""
+
+    def __init__(self, url: str):
+        self.url = url
+
+    def fetch(self, log: list) -> list[RawItem]:
+        from urllib.parse import urlparse
+        from urllib.robotparser import RobotFileParser
+
+        s = get_settings()
+        u = urlparse(self.url)
+        with httpx.Client(timeout=s.ingestion_timeout_seconds, follow_redirects=True, headers={"User-Agent": s.ingestion_user_agent}) as client:
+            robots = client.get(f"{u.scheme}://{u.netloc}/robots.txt")
+            if robots.status_code == 200:
+                rp = RobotFileParser()
+                rp.parse(robots.text.splitlines())
+                if not rp.can_fetch(s.ingestion_user_agent, self.url):
+                    log.append({"error": "robots.txt disallows this page"})
+                    raise FetchError("robots.txt disallows this page (not retried)")
+            r = client.get(self.url)
+        if r.status_code >= 400:
+            raise FetchError(f"HTTP {r.status_code}")
+        items = parse_press_page(r.text, str(r.url))
+        log.append({"ok": True, "items": len(items)})
+        if not items:
+            raise FetchError("No headlines recognised on the page (layout may have changed)")
+        return items

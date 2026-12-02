@@ -154,7 +154,7 @@ def cron_ingest(authorization: str | None = Header(default=None), db: Session = 
         raise HTTPException(401, "Unauthorized")
     out = []
     for org in db.scalars(select(Organization)):
-        for s in db.scalars(select(Source).where(Source.org_id == org.id, Source.adapter.in_(("rss", "gdelt")), Source.is_active.is_(True))):
+        for s in db.scalars(select(Source).where(Source.org_id == org.id, Source.adapter.in_(("rss", "gdelt", "press_page")), Source.is_active.is_(True))):
             r = run_source(db, s)
             out.append({"source": s.key, "status": r.status, "new": r.new_documents})
         _retrain_noise(db, org.id)
@@ -235,7 +235,7 @@ def public_refresh(db: Session = Depends(get_db)):
     for org in db.scalars(select(Organization)):
         # Least recently fetched first, within a time budget: the serverless function stops at 60 s,
         # so sources that do not fit run on the next refresh instead of being cut off mid-run.
-        pending = db.scalars(select(Source).where(Source.org_id == org.id, Source.adapter.in_(("rss", "gdelt")), Source.is_active.is_(True))
+        pending = db.scalars(select(Source).where(Source.org_id == org.id, Source.adapter.in_(("rss", "gdelt", "press_page")), Source.is_active.is_(True))
                              .order_by(Source.last_fetched_at.asc().nulls_first(), Source.id)).all()
         for s in pending:
             if time.monotonic() - started > REFRESH_BUDGET_SECONDS:
