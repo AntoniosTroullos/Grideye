@@ -80,7 +80,10 @@ def parse_feed(payload: bytes | str) -> list[RawItem]:
 
 
 class RssAdapter:
-    def __init__(self, url: str, attempts: int = 3, backoff: float = 1.5):
+    #: Per-request timeout cap: one unreachable feed must not use up the whole refresh.
+    TIMEOUT = 12
+
+    def __init__(self, url: str, attempts: int = 2, backoff: float = 1.5):
         self.url = url
         self.attempts = attempts
         self.backoff = backoff
@@ -90,7 +93,7 @@ class RssAdapter:
         last: Exception | None = None
         for attempt in range(1, self.attempts + 1):
             try:
-                with httpx.Client(timeout=s.ingestion_timeout_seconds, follow_redirects=True, headers={"User-Agent": s.ingestion_user_agent, "Accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.5"}) as client:
+                with httpx.Client(timeout=min(s.ingestion_timeout_seconds, self.TIMEOUT), follow_redirects=True, headers={"User-Agent": s.ingestion_user_agent, "Accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.5"}) as client:
                     r = client.get(self.url)
                 if r.status_code == 429:
                     # Rate-limited: retrying straight away is impolite and wastes the refresh budget.
@@ -110,6 +113,11 @@ class RssAdapter:
                 if "not retried" in str(e):
                     break
                 log.append({"attempt": attempt, "error": str(e)})
+            except httpx.TimeoutException as e:
+                # A host that does not answer once will not answer a second later either.
+                last = e
+                log.append({"attempt": attempt, "error": f"{type(e).__name__}: {e}"})
+                break
             except httpx.HTTPError as e:
                 last = e
                 log.append({"attempt": attempt, "error": f"{type(e).__name__}: {e}"})
@@ -311,7 +319,7 @@ class PressPageAdapter:
 
         s = get_settings()
         u = urlparse(self.url)
-        with httpx.Client(timeout=s.ingestion_timeout_seconds, follow_redirects=True, headers={"User-Agent": s.ingestion_user_agent}) as client:
+        with httpx.Client(timeout=min(s.ingestion_timeout_seconds, 12), follow_redirects=True, headers={"User-Agent": s.ingestion_user_agent}) as client:
             robots = client.get(f"{u.scheme}://{u.netloc}/robots.txt")
             if robots.status_code == 200:
                 rp = RobotFileParser()

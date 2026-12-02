@@ -214,10 +214,10 @@ def _elia_catalog(db: Session) -> dict:
 
 @router.get("/internal/refresh")
 def public_refresh(db: Session = Depends(get_db)):
-    """Refresh public data (market series, live news sources) at most once per hour, without credentials.
+    """Refresh public data (market series, live news sources) without credentials, each at most hourly.
 
-    Takes no parameters and only fetches the configured public sources, so the worst an anonymous
-    caller can do is bring the hourly refresh forward. The authenticated cron does the same daily.
+    Takes no parameters and only fetches configured public sources that are due, so the worst an
+    anonymous caller can do is bring a due refresh forward. The authenticated cron does the same daily.
     """
     from datetime import timedelta
 
@@ -225,23 +225,28 @@ def public_refresh(db: Session = Depends(get_db)):
     from ..market.service import ingest as market_ingest
 
     started = time.monotonic()
+    now = utcnow()
     last = db.scalars(select(MarketIngestRun).where(MarketIngestRun.source == "energy-charts").order_by(desc(MarketIngestRun.id)).limit(1)).first()
-    if last and last.started_at and utcnow() - last.started_at < timedelta(minutes=55):
-        return {"refreshed": False, "detail": "Refreshed less than an hour ago.", "last_run": {"status": last.status, "points": last.points, "started_at": iso(last.started_at)}}
-    m = market_ingest(db)
-    elia = _elia_catalog(db)
+    market_due = not (last and last.started_at and now - last.started_at < timedelta(minutes=55))
+    m = market_ingest(db) if market_due else None
+    elia = _elia_catalog(db) if market_due else None
     out: list[dict] = []
     noise_stats: dict = {}
     for org in db.scalars(select(Organization)):
-        # Least recently fetched first, within a time budget: the serverless function stops at 60 s,
-        # so sources that do not fit run on the next refresh instead of being cut off mid-run.
-        pending = db.scalars(select(Source).where(Source.org_id == org.id, Source.adapter.in_(("rss", "gdelt", "press_page")), Source.is_active.is_(True))
-                             .order_by(Source.last_fetched_at.asc().nulls_first(), Source.id)).all()
+        # Only sources due by their own interval, least recently fetched first (repeatedly failing ones last), within a
+        # time budget: the function stops at 60 s, so sources that do not fit run first on the next call.
+        pending = [s for s in db.scalars(select(Source).where(Source.org_id == org.id, Source.adapter.in_(("rss", "gdelt", "press_page")), Source.is_active.is_(True))
+                                         .order_by(Source.consecutive_failures > 2, Source.last_fetched_at.asc().nulls_first(), Source.id))
+                   if not s.last_fetched_at or now - s.last_fetched_at >= timedelta(minutes=max(55, (s.fetch_interval_minutes or 60) - 5))]
         for s in pending:
             if time.monotonic() - started > REFRESH_BUDGET_SECONDS:
                 out.append({"source": s.key, "status": "deferred", "detail": "Did not fit this refresh; runs first next time."})
                 continue
             r = run_source(db, s)
             out.append({"source": s.key, "status": r.status, "fetched": r.fetched, "new": r.new_documents, "events_created": r.events_created, "error": r.error})
-        noise_stats = _retrain_noise(db, org.id)
-    return {"refreshed": True, "elia_catalog": elia, "noise_filter": noise_stats, "market": {"status": m.status, "points": m.points, "detail": m.detail}, "sources": out}
+        if any(o["status"] not in ("deferred",) for o in out):
+            noise_stats = _retrain_noise(db, org.id)
+    if not market_due and not out:
+        return {"refreshed": False, "detail": "Refreshed less than an hour ago.", "last_run": {"status": last.status, "points": last.points, "started_at": iso(last.started_at)}}
+    return {"refreshed": True, "elia_catalog": elia, "noise_filter": noise_stats,
+            "market": {"status": m.status, "points": m.points, "detail": m.detail} if m else {"status": "fresh"}, "sources": out}

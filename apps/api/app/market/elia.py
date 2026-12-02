@@ -104,24 +104,34 @@ def fetch_dataset(dataset: str, dim: str | None, fields: list[str], start, end=N
         return r.json()
 
 
-def parse_dataset(dataset: str, dim: str | None, mapping: dict, rows: list[dict]):
+TOP_REGIONS = {"flanders", "wallonia", "brussels", "federal"}
+OBSERVED_FIELDS = {"measured", "realtime", "imbalanceprice", "systemimbalance", "production", "consumption"}
+
+
+def parse_dataset(dataset: str, dim: str | None, mapping: dict, rows: list[dict], now: datetime | None = None):
     """Hourly means per field. A regional dataset uses its 'Belgium' total rows when present, else the sum of regions."""
     from collections import defaultdict
 
     from .energy_charts import Parsed, Point, SeriesDef
 
     if dim:
-        totals = [r for r in rows if str(r.get(dim) or "").strip().lower() == "belgium"]
-        rows = totals or rows
+        # Regional datasets mix levels (Belgium total, regions, provinces): summing all of them double counts.
+        name = lambda r: str(r.get(dim) or "").strip().lower()  # noqa: E731
+        totals = [r for r in rows if name(r) == "belgium"]
+        top = [r for r in rows if name(r) in TOP_REGIONS]
+        rows = totals or top or rows
+    cutoff = now or datetime.now(UTC)
     per_ts: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     seen: dict[str, set] = defaultdict(set)
     for r in rows:
         ts = r.get("datetime")
         if not ts:
             continue
+        future = datetime.fromisoformat(ts.replace("Z", "+00:00")) > cutoff
         for f in mapping:
             v = r.get(f)
-            if v is not None:
+            # The export sums an empty measurement to 0 for future timestamps: observed fields stop at "now".
+            if v is not None and not (future and f in OBSERVED_FIELDS):
                 per_ts[ts][f] += float(v)
                 seen[ts].add(f)
     defs = {f: SeriesDef(f"be.elia.{suffix}", "BE", f"{dataset}:{f}", label, "tso", suffix, unit, SERIES_SOURCE, SERIES_ATTRIBUTION)

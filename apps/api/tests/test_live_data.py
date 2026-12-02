@@ -191,6 +191,8 @@ def test_public_refresh_is_rate_limited(client, db, monkeypatch):
     from app.core.models import MarketIngestRun
 
     db.add(MarketIngestRun(source="energy-charts", status="success"))
+    for s in db.query(Source):
+        s.last_fetched_at = utcnow()  # every source fetched just now: nothing is due
     db.commit()
     r = client.get("/v1/internal/refresh")
     assert r.status_code == 200 and r.json()["refreshed"] is False
@@ -232,3 +234,19 @@ def test_press_page_headlines_are_same_site_and_dated():
     items = parse_press_page(PRESS_HTML, "https://www.eliagroup.eu/en/press")
     assert [i.title for i in items] == ["Elia Group publishes its annual report on grid investments", "Elia Group launches the Grid Innovation Alliance with peer TSOs"]
     assert items[0].published_at == datetime(2025, 3, 26, tzinfo=UTC) and items[1].published_at == datetime(2025, 7, 2, tzinfo=UTC)
+
+
+def test_elia_regional_levels_are_not_double_counted_and_future_measurements_dropped():
+    from app.market import elia
+
+    now = datetime(2026, 12, 1, 12, 30, tzinfo=UTC)
+    rows = [{"datetime": t, "region": r, "measured": v, "mostrecentforecast": v}
+            for t in ("2026-12-01T12:00:00+00:00", "2026-12-01T13:00:00+00:00")
+            for r, v in (("Flanders", 2000.0), ("Wallonia", 1500.0), ("Brussels", 50.0), ("Antwerp", 800.0), ("Hainaut", 600.0))]
+    for r in rows:
+        if r["datetime"].startswith("2026-12-01T13"):
+            r["measured"] = 0.0  # what the export returns for a not-yet-measured quarter
+    parsed = elia.parse_dataset("ods210", "region", {"measured": ("solar.measured", "PV", "MW"), "mostrecentforecast": ("solar.forecast", "PV f", "MW")}, rows, now=now)
+    by = {(p.series.key, p.observed_at.hour): p.value for p in parsed.points}
+    assert by[("be.elia.solar.measured", 12)] == 3550.0  # regions only, provinces ignored
+    assert ("be.elia.solar.measured", 13) not in by and by[("be.elia.solar.forecast", 13)] == 3550.0

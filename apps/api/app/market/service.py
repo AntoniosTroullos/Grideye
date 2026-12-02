@@ -92,6 +92,10 @@ def ingest(db: Session, days: int | None = None, *, fetch_power=ec.fetch_public_
             failures += 1
             detail.append({"country": country, "endpoint": kind, "error": f"{type(e).__name__}: {e}"[:300]})
     db.execute(delete(MarketObservation).where(MarketObservation.observed_at < end - RETENTION))
+    # Elia observed series cannot have values in the future (an earlier parser stored zeros there).
+    db.execute(delete(MarketObservation).where(MarketObservation.observed_at > end, MarketObservation.series_key.like("be.elia.%"),
+                                               MarketObservation.series_key.not_like("%.forecast"), MarketObservation.series_key.not_like("%.dayahead"),
+                                               MarketObservation.series_key.not_like("%.capacity")))
     run.detail = detail
     run.finished_at = utcnow()
     run.status = "success" if failures == 0 else ("failed" if failures == len(detail) else "partial")
