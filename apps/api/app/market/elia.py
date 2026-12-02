@@ -95,8 +95,9 @@ DATASETS = [
 
 def fetch_dataset(dataset: str, dim: str | None, fields: list[str], start, end=None) -> list[dict]:
     """Quarter-hour (or hourly) totals per timestamp via the export endpoint, aggregated server-side."""
-    select = ", ".join(["datetime", *(f"sum({f}) as {f}" for f in fields), *([dim] if dim else [])])
-    params = {"select": select, "group_by": "datetime" + (f", {dim}" if dim else ""), "order_by": "datetime",
+    dims = [dim, "gridconnectiontype"] if dim else []
+    select = ", ".join(["datetime", *(f"sum({f}) as {f}" for f in fields), *dims])
+    params = {"select": select, "group_by": ", ".join(["datetime", *dims]), "order_by": "datetime",
               "where": f"datetime >= date'{start:%Y-%m-%d}'"}  # forecasts beyond ``end`` are kept on purpose
     with _client() as c:
         r = c.get(f"{BASE_URL}/catalog/datasets/{dataset}/exports/json", params=params)
@@ -105,6 +106,7 @@ def fetch_dataset(dataset: str, dim: str | None, fields: list[str], start, end=N
 
 
 TOP_REGIONS = {"flanders", "wallonia", "brussels", "federal"}
+TOTAL_CONNECTIONS = {"all", "total", "elia + dso", "elia+dso"}
 OBSERVED_FIELDS = {"measured", "realtime", "imbalanceprice", "systemimbalance", "production", "consumption"}
 
 
@@ -114,12 +116,18 @@ def parse_dataset(dataset: str, dim: str | None, mapping: dict, rows: list[dict]
 
     from .energy_charts import Parsed, Point, SeriesDef
 
+    levels: list[str] = []
     if dim:
-        # Regional datasets mix levels (Belgium total, regions, provinces): summing all of them double counts.
+        # Regional datasets mix levels (Belgium total, regions, provinces; and a total next to Elia/DSO
+        # connection types): summing all of them double counts, so keep one level of each.
         name = lambda r: str(r.get(dim) or "").strip().lower()  # noqa: E731
+        conn = lambda r: str(r.get("gridconnectiontype") or "").strip().lower()  # noqa: E731
+        levels = sorted({f"{r.get(dim)}/{r.get('gridconnectiontype')}" for r in rows})
         totals = [r for r in rows if name(r) == "belgium"]
         top = [r for r in rows if name(r) in TOP_REGIONS]
         rows = totals or top or rows
+        all_conn = [r for r in rows if conn(r) in TOTAL_CONNECTIONS]
+        rows = all_conn or rows
     cutoff = now or datetime.now(UTC)
     per_ts: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     seen: dict[str, set] = defaultdict(set)
@@ -143,4 +151,5 @@ def parse_dataset(dataset: str, dim: str | None, mapping: dict, rows: list[dict]
             if f in seen[ts]:
                 hourly[(f, t.replace(minute=0, second=0, microsecond=0))].append(v)
     points = [Point(defs[f], h, sum(vs) / len(vs), 60) for (f, h), vs in sorted(hourly.items(), key=lambda kv: (kv[0][0], kv[0][1]))]
-    return Parsed(points, list(defs.values()), [], license_note=LICENSE_NOTE)
+    # The region/connection levels seen are reported on the ingest run so the choice above can be checked.
+    return Parsed(points, list(defs.values()), [f"levels: {', '.join(levels)[:600]}"] if levels else [], license_note=LICENSE_NOTE)
