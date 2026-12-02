@@ -21,7 +21,9 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
     return NextResponse.json({ detail: "Invalid path" }, { status: 400 });
   }
   const joined = path.join("/");
-  if (joined.startsWith("internal")) return NextResponse.json({ detail: "Not found" }, { status: 404 });
+  // Internal endpoints stay unreachable through the proxy, except the public, self-rate-limited refresh the app shell calls hourly.
+  const publicRefresh = joined === "internal/refresh" && req.method === "GET";
+  if (joined.startsWith("internal") && !publicRefresh) return NextResponse.json({ detail: "Not found" }, { status: 404 });
 
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;

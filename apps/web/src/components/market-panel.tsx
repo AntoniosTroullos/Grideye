@@ -29,8 +29,11 @@ const ax = { stroke: C.axis, fontSize: 11, tickLine: false, axisLine: false } as
 const tFmt = (t: string) => { const d = new Date(t); return `${d.toLocaleDateString(undefined, { day: "2-digit", month: "short" })} ${String(d.getHours()).padStart(2, "0")}h`; };
 
 /** Real BE/DE market data (Energy-Charts, from ENTSO-E). Labelled live, with source licence and staleness. */
-export function MarketPanel({ defaultCountry = "BE" }: { defaultCountry?: "BE" | "DE" }) {
-  const [country, setCountry] = useState<"BE" | "DE">(defaultCountry);
+type Market = "BE" | "DE" | "NL" | "FR";
+const NAMES: Record<Market, string> = { BE: "Belgium", DE: "Germany", NL: "Netherlands", FR: "France" };
+
+export function MarketPanel({ defaultCountry = "BE" }: { defaultCountry?: Market }) {
+  const [country, setCountry] = useState<Market>(defaultCountry);
   const q = useApi<Overview>(`market/overview?country=${country}&days=7`);
   const { me } = useShell();
   const toast = useToast();
@@ -39,11 +42,11 @@ export function MarketPanel({ defaultCountry = "BE" }: { defaultCountry?: "BE" |
 
   return (
     <Card
-      title={<span className="flex items-center gap-2">Power market · {country === "BE" ? "Belgium" : "Germany"} <OriginBadge o="live" /></span>}
+      title={<span className="flex items-center gap-2">Power market · {NAMES[country]} <OriginBadge o="live" /></span>}
       subtitle="Measured load, generation by fuel, net imports and day-ahead price. Public ENTSO-E data via Energy-Charts, stored hourly."
       actions={
         <div className="flex items-center gap-2">
-          <Tabs value={country} onChange={setCountry} tabs={[{ value: "BE", label: "BE" }, { value: "DE", label: "DE" }]} />
+          <Tabs value={country} onChange={setCountry} tabs={(Object.keys(NAMES) as Market[]).map((c) => ({ value: c, label: c }))} />
           {canRefresh && (
             <Button size="sm" variant="ghost" loading={refresh.isPending} title="Fetch the latest data now"
               onClick={() => refresh.mutate(undefined, { onSuccess: (r) => toast(`Market data ${r.status}: ${r.points} points${r.error ? ` (${r.error})` : ""}`), onError: (e) => toast(String(e), "error") })}>

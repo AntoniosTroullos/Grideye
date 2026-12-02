@@ -35,6 +35,19 @@ As the presenter, switch the **Active role** selector on Home:
 
 Each workspace shows different KPIs (each with unit and definition on hover) and different role implications for the same event.
 
+## Live data tour (about 4 minutes, live deployment)
+
+Everything in this part is real public data or a labelled model output. Nothing is synthetic.
+
+| # | Page | Do | Point out |
+|---|---|---|---|
+| L1 | Live Grid | Open it, then scrub the 48-hour slider or press play | Belgium and its neighbours ranked cleanest first, coloured by carbon intensity, with observed cross-border flows (ENTSO-E via Energy-Charts; Elexon for GB). The page opens on the latest hour every country has reported. |
+| L2 | Live Grid → Belgium | Look at the zone panel | Production and import/export bars, then **Elia's own figures**: measured vs forecast wind, solar and load, the imbalance price, and Elia's published CO2 intensity next to ours. |
+| L3 | Market Simulation | Pick "Belgian nuclear unavailable", then a news-driven scenario if one exists | PyPSA dispatch run daily on this week's data, calibrated against observed prices. Labelled *model output*. |
+| L4 | Market Intelligence | Toggle "hidden as noise · show" | The noise filter (`noise-v1`) hides off-topic headlines and explains each call. Thumbs up/down retrains it. |
+| L5 | Regulatory & Policy | Open a European Commission item | Official EU feeds count as primary evidence. Legal stages stay distinct (draft ≠ consultation ≠ adopted ≠ in force). |
+| L6 | Strategy Profile | Scroll the three pillars | The organization's own competitor, partner and M&A brief (labelled *org. input*), matched against current events. |
+
 ## Optional extras
 
 - **Scenarios:** run the finance scenario (`finance-v1`: NPV, IRR, payback, sensitivity) and the network scenario (`dcpf-synthetic-v1`, 15-min). Both are deterministic and labelled as model outputs.

@@ -53,6 +53,12 @@ _Last updated: 2026-12-01_
 - First live run of the EU feeds: DG Energy news and publications gave 60 items and 54 events (all *confirmed*, official tier 1), one tagged `draft_proposal`. ACER's feed timed out from the API host (works from elsewhere), so it is retried hourly and ordered last while failing.
 - **Refresh budget**: the public refresh now runs news sources least-recently-fetched first within a 38 s budget and defers the rest to the next run; RSS feeds are capped at their newest 50 items; HTTP 429 is not retried; GDELT calls are spaced 5.5 s apart.
 
+## Demo readiness (2026-12-02)
+
+- Full 14-step demo (`e2e/demo-flow.mjs`) passes on a fresh tenant with the latest code; every page renders without page errors.
+- Fixed: the hourly client refresh was blocked by the web proxy (it rejects every `internal/*` path), so live data only updated through the daily cron. The proxy now passes `GET internal/refresh` only.
+- Market panel now covers NL and FR as well as BE and DE. Demo script has a "Live data tour" section.
+
 ## Tests
 
 | Check | Result |
