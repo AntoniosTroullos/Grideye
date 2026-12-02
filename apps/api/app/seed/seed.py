@@ -152,11 +152,13 @@ OFFICIAL_FEEDS = [
 
 PRESS_TERMS = ("Official newsroom page without a feed: headlines and links only, read at most hourly and only where the site's "
                "robots.txt allows it. The full release stays on the publisher's site.")
-#: Official newsrooms with no RSS feed: (key, name, publisher, category, listing url).
+#: Official newsrooms with no RSS feed: (key, name, publisher, category, listing url, why inactive or None).
+#: Checked live on 2026-12-02: both Elia sites answer automated clients with HTTP 403 (respected, not worked
+#: around) and Amprion's list is rendered by script, so all three stay switched off until a feed or API exists.
 OFFICIAL_NEWSROOMS = [
-    ("elia-group-press", "Elia Group press releases", "Elia Group", "official_company", "https://www.eliagroup.eu/press"),
-    ("elia-press", "Elia (Belgium) press releases", "Elia Transmission Belgium", "tso", "https://www.elia.be/press"),
-    ("amprion-press", "Amprion press releases", "Amprion", "tso", "https://www.amprion.net/Press/Press-Releases/Press-Releases.html"),
+    ("elia-group-press", "Elia Group press releases", "Elia Group", "official_company", "https://www.eliagroup.eu/press", "Site refuses automated clients (HTTP 403)."),
+    ("elia-press", "Elia (Belgium) press releases", "Elia Transmission Belgium", "tso", "https://www.elia.be/press", "Site refuses automated clients (HTTP 403)."),
+    ("amprion-press", "Amprion press releases", "Amprion", "tso", "https://www.amprion.net/Press/Press-Releases/Press-Releases.html", "Headlines are rendered by script; none in the page HTML."),
 ]
 
 # Relationships stated in the organization's strategy brief (Dec 2026): (from, to, type, description).
@@ -211,12 +213,13 @@ def sync_reference(db: Session) -> dict:
                 db.add(Source(org_id=org.id, key=key, name=name, publisher=pub, category=cat, adapter="rss", url=url, trust_tier=1, is_active=True,
                               fetch_interval_minutes=60, terms_note=EU_REUSE, data_origin="live"))
                 stats["sources_added"] += 1
-        for key, name, pub, cat, url in OFFICIAL_NEWSROOMS:
+        for key, name, pub, cat, url, off in OFFICIAL_NEWSROOMS:
+            note = PRESS_TERMS + (f" Switched off: {off}" if off else "")
             if key in sources:
-                sources[key].url = url
+                sources[key].url, sources[key].is_active, sources[key].terms_note = url, off is None, note
             else:
-                db.add(Source(org_id=org.id, key=key, name=name, publisher=pub, category=cat, adapter="press_page", url=url, trust_tier=1, is_active=True,
-                              fetch_interval_minutes=60, terms_note=PRESS_TERMS, data_origin="live"))
+                db.add(Source(org_id=org.id, key=key, name=name, publisher=pub, category=cat, adapter="press_page", url=url, trust_tier=1, is_active=off is None,
+                              fetch_interval_minutes=60, terms_note=note, data_origin="live"))
                 stats["sources_added"] += 1
         existing = {(r.from_company_id, r.to_company_id, r.relation_type) for r in db.scalars(select(CompanyRelationship).where(CompanyRelationship.org_id == org.id))}
         for a, b, rel, desc in STRATEGY_RELATIONSHIPS:
