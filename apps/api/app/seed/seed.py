@@ -71,7 +71,7 @@ EMPLOYEES = [
 
 # GDELT DOC 2.0 query: grid, interconnector and power-market news naming home-market players.
 GDELT_GRID_QUERY = ('("transmission system operator" OR interconnector OR HVDC OR "offshore grid" OR "power grid" OR "grid connection" '
-                    'OR Elia OR 50Hertz OR TenneT OR Amprion OR TransnetBW OR ENTSO-E OR "National Grid" OR Terna OR Redeia) sourcelang:english')
+                    'OR Elia OR 50Hertz OR TenneT OR Amprion OR TransnetBW OR "ENTSO-E" OR "National Grid" OR Terna OR Redeia) sourcelang:english')
 
 PUBLIC_COMPANIES = [
     # name, aliases, type, city, country, lat, lon, relationship, description

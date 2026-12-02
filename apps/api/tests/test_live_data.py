@@ -250,3 +250,13 @@ def test_elia_regional_levels_are_not_double_counted_and_future_measurements_dro
     by = {(p.series.key, p.observed_at.hour): p.value for p in parsed.points}
     assert by[("be.elia.solar.measured", 12)] == 3550.0  # regions only, provinces ignored
     assert ("be.elia.solar.measured", 13) not in by and by[("be.elia.solar.forecast", 13)] == 3550.0
+
+
+def test_gdelt_queries_quote_dashed_terms():
+    import re
+
+    from app.seed.seed import GDELT_SOURCES
+
+    for _key, _name, query in GDELT_SOURCES:
+        unquoted = re.sub(r'"[^"]*"', "", query)
+        assert not re.search(r"\w-\w", unquoted), f"GDELT rejects unquoted dashes: {query}"
