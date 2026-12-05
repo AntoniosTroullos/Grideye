@@ -76,6 +76,8 @@ class Product:
     lead_time_months: float  # normal lead time LT_0
     notes: str
     confidence: str  # "medium" or "low"
+    current_lead_time_months: float | None = None  # today's quoted lead time (public_reference), default for LT_t
+    lead_time_source: str | None = None
 
 
 def _cable(area: float, metal: str, *, phases: int, screen_cu: float, xlpe: float, sheath: tuple[str, float], jacket: float, armour: float = 0.0) -> dict[str, float]:
@@ -103,8 +105,10 @@ PRODUCTS: dict[str, Product] = {p.key: p for p in [
     Product(
         "cable_525kv_hvdc_cu2500_sub", "Submarine HVDC cable 525 kV XLPE, Cu 2,500 mm2 (one pole)", "cable-km",
         _cable(2500, "copper", phases=1, screen_cu=0.0, xlpe=10.0, sheath=("lead", 15.0), jacket=3.0, armour=20.0),
-        {"copper": 0.02, "lead": 0.03, "xlpe": 0.08, "pe": 0.05, "steel": 0.03}, 600_000, 160, 0.15, 0.6, 30,
-        "Lead sheath and steel-wire armour; 3-4 qualified makers, capacity dominates the price.", "low"),
+        {"copper": 0.02, "lead": 0.03, "xlpe": 0.08, "pe": 0.05, "steel": 0.03}, 254_000, 160, 0.15, 0.6, 24,
+        "Lead sheath and steel-wire armour; 3-4 qualified makers, capacity dominates the price. Conversion calibrated so that "
+        "2023 prices and a 36-month lead time give 70 % (supply share, assumption) of Prysmian's Lot2 award (~1.1 MEUR per cable-km).", "low",
+        42, "Trade analysis May 2026: 36-48 months for new 525 kV orders (market research PDF, 2026-12)"),
     Product(
         "ohl_conductor_acsr_zebra", "Overhead conductor ACSR Zebra 490/64 (one conductor)", "conductor-km",
         {"aluminium": round(conductor_mass_t_per_km(428.9, "aluminium"), 3), "steel": round(conductor_mass_t_per_km(55.6, "steel"), 3), "zinc": 0.01},
@@ -117,13 +121,17 @@ PRODUCTS: dict[str, Product] = {p.key: p for p in [
     Product(
         "power_transformer_400mva", "Power transformer 400 MVA 380/150 kV", "unit",
         {"goes": 115.0, "copper": 38.0, "steel": 55.0, "oil": 85.0, "paper": 9.0},
-        {"goes": 0.08, "copper": 0.05, "steel": 0.05}, 2_200_000, 300, 0.12, 0.25, 18,
-        "Core GOES, CTC copper windings, tank steel, oil. Lead times have doubled since 2021: the scarcity term carries most of the recent rise.", "low"),
+        {"goes": 0.08, "copper": 0.05, "steel": 0.05}, 3_260_000, 300, 0.12, 0.215, 12,
+        "Core GOES, CTC copper windings, tank steel, oil. Conversion and kappa calibrated on two facts: ACER UIC 2026 average "
+        "6.43 MEUR for a 400/220 kV transformer at today's prices and lead time, and +77 % price since 2019 (Wood Mackenzie) "
+        "with 2019 prices, a 12-month lead time and conversion 25 % lower in 2019.", "medium",
+        30, "Wood Mackenzie Q2 2025 survey: 128 weeks (market research PDF, 2026-12)"),
     Product(
         "gis_bay_380kv", "GIS bay 380 kV (one bay)", "bay",
         {"aluminium": 6.0, "copper": 1.5, "steel": 12.0, "sf6": 0.4},
         {"aluminium": 0.05}, 1_400_000, 40, 0.15, 0.25, 18,
-        "Engineering and assembly dominate; metals explain little of the price.", "low"),
+        "Engineering and assembly dominate; metals explain little of the price.", "low",
+        27, "About 2-2.5 years for HV GIS/breakers (market research PDF, 2026-12)"),
 ]}
 
 EXCLUDED = {
@@ -136,10 +144,11 @@ def _eur_per_t(m: Material, price: float, fx_usd_per_eur: float) -> float:
 
 
 def should_cost(product_key: str, prices: dict[str, dict] | None = None, fx_usd_per_eur: float | None = None,
-                power_eur_mwh: float | None = None, lead_time_months: float | None = None) -> dict:
+                power_eur_mwh: float | None = None, lead_time_months: float | None = None, conversion_scale: float = 1.0) -> dict:
     """Bottom-up cost and expected price for one unit of ``product_key``.
 
     ``prices`` maps material key -> {"price", "currency"?, "data_origin", "source", "as_of"} and overrides the snapshot.
+    ``conversion_scale`` rescales factory conversion cost (e.g. 0.8 for 2019 labour levels when back-testing).
     """
     if product_key not in PRODUCTS:
         raise KeyError(product_key)
@@ -147,7 +156,7 @@ def should_cost(product_key: str, prices: dict[str, dict] | None = None, fx_usd_
     prices = prices or {}
     fx = fx_usd_per_eur or DEFAULT_FX_USD_PER_EUR
     power = power_eur_mwh if power_eur_mwh is not None else DEFAULT_POWER_EUR_MWH
-    lt = lead_time_months if lead_time_months is not None else p.lead_time_months
+    lt = lead_time_months if lead_time_months is not None else (p.current_lead_time_months or p.lead_time_months)
 
     lines = []
     for key, qty in p.bom_t.items():
@@ -164,7 +173,7 @@ def should_cost(product_key: str, prices: dict[str, dict] | None = None, fx_usd_
     lines.append({"component": "energy", "label": "Factory electricity", "mwh": p.energy_mwh, "price_eur_per_mwh": power,
                   "cost_eur": p.energy_mwh * power, "data_origin": "assumption" if power_eur_mwh is None else "live",
                   "source": "Energy-Charts day-ahead average" if power_eur_mwh is not None else "Default level", "as_of": None})
-    lines.append({"component": "conversion", "label": "Labour, overheads, testing, depreciation", "cost_eur": p.conversion_eur,
+    lines.append({"component": "conversion", "label": "Labour, overheads, testing, depreciation", "cost_eur": p.conversion_eur * conversion_scale,
                   "data_origin": "assumption", "source": "Engineering estimate, calibrate on awards", "as_of": None})
 
     cost = sum(line["cost_eur"] for line in lines)
@@ -184,7 +193,8 @@ def should_cost(product_key: str, prices: dict[str, dict] | None = None, fx_usd_
         "fx_usd_per_eur": fx,
         "lines": lines,
         "cost_eur": round(cost),
-        "margin": {"value": round(margin, 4), "reason": f"base {p.margin:.0%} + {p.kappa:.2f} x lead-time stretch {stretch:.0%} ({lt:g} vs {p.lead_time_months:g} months)"},
+        "margin": {"value": round(margin, 4), "reason": f"base {p.margin:.0%} + {p.kappa:.3g} x lead-time stretch {stretch:.0%} ({lt:g} vs normal {p.lead_time_months:g} months)",
+                   "lead_time_source": p.lead_time_source if lead_time_months is None and p.current_lead_time_months else "caller"},
         "price_eur": round(price),
         "materials_share": {"value": round(sum(elasticities.values()), 4), "reason": "share of factory cost that moves with raw-material prices"},
         "elasticity": {k: {"value": v, "reason": f"+10 % {k} -> {10 * v:+.1f} % on the price (share of cost)"} for k, v in elasticities.items()},
@@ -192,6 +202,37 @@ def should_cost(product_key: str, prices: dict[str, dict] | None = None, fx_usd_
         "data_origin": "synthetic" if all(ln["data_origin"] != "live" for ln in materials) else "live",
         "excludes": ["transport and insurance (logistics model)", "installation, civil works, joints and terminations", "taxes and duties"],
     }
+
+
+# --- Benchmarks: installed-cost references used to check the model (public_reference) ---------------------------
+
+ACER = "ACER Unit Investment Cost indicators, 24 April 2026 (via market research PDF, 2026-12)"
+BENCHMARKS: dict[str, dict] = {
+    "cable_220kv_cu2500_land": {"label": "Underground 220 kV, 1 circuit", "unit": "EUR/km", "avg": 1.91e6, "p25": 1.03e6, "p75": 2.40e6, "n": 20,
+                                "source": ACER, "supply_share": (0.25, 0.5), "components": {"cable_220kv_cu2500_land": 1}},
+    "cable_150kv_al1600_land": {"label": "Underground 110-150 kV, 1 circuit", "unit": "EUR/km", "avg": 1.15e6, "p25": 0.56e6, "p75": 1.59e6, "n": 20,
+                                "source": ACER, "supply_share": (0.25, 0.5), "components": {"cable_150kv_al1600_land": 1}},
+    "ohl_380kv_double_circuit": {"label": "OHL 400 kV, 2 circuits (18 conductor-km + 3 towers per route-km)", "unit": "EUR/km", "avg": 1.46e6, "p25": 0.58e6, "p75": 2.01e6, "n": 59,
+                                 "source": ACER, "supply_share": (0.2, 0.45), "components": {"ohl_conductor_acsr_zebra": 18, "ohl_tower_380kv_lattice": 3}},
+    "power_transformer_400mva": {"label": "Transformer 400/220 kV", "unit": "EUR/asset", "avg": 6.43e6, "p25": 4.86e6, "p75": 8.11e6, "n": 6,
+                                 "source": ACER, "supply_share": (0.8, 1.0), "components": {"power_transformer_400mva": 1}},
+    "cable_525kv_hvdc_cu2500_sub": {"label": "Prysmian Lot2 award, ~1,000 km 525 kV (2023, supply + install)", "unit": "EUR/cable-km", "avg": 1.1e6, "p25": None, "p75": None, "n": 1,
+                                    "source": "50Hertz/Prysmian Lot2 (via market research PDF, 2026-12)", "supply_share": (0.6, 0.8), "components": {"cable_525kv_hvdc_cu2500_sub": 1}},
+}
+BENCHMARK_NOTE = ("Benchmarks are installed costs of commissioned projects or award headlines; the model prices factory supply only. "
+                  "ACER: installation and civil works are half to three quarters of total cost. Supply-share ranges are assumptions.")
+
+
+def benchmark_check(key: str, **kw) -> dict:
+    """Model supply price vs an installed-cost benchmark: implied supply share and whether it sits in the expected range."""
+    b = BENCHMARKS[key]
+    supply = sum(n * should_cost(pk, **kw)["price_eur"] for pk, n in b["components"].items())
+    share = supply / b["avg"]
+    lo, hi = b["supply_share"]
+    verdict = "consistent" if lo <= share <= hi else ("model high" if share > hi else "model low")
+    return {"model_version": MODEL_VERSION, "key": key, "benchmark": {k: b[k] for k in ("label", "unit", "avg", "p25", "p75", "n", "source")},
+            "model_supply_eur": round(supply), "implied_supply_share": {"value": round(share, 3), "reason": f"model supply / benchmark average; expected {lo:.0%}-{hi:.0%}"},
+            "verdict": verdict, "note": BENCHMARK_NOTE}
 
 
 def sensitivity(product_key: str, shocks_pct: dict[str, float], **kw) -> dict:

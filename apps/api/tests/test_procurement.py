@@ -34,10 +34,27 @@ def test_ten_percent_copper_matches_elasticity():
 
 def test_lead_time_stretch_raises_margin_only():
     p = cm.PRODUCTS["power_transformer_400mva"]
-    normal = cm.should_cost(p.key)
+    normal = cm.should_cost(p.key, lead_time_months=p.lead_time_months)
     tight = cm.should_cost(p.key, lead_time_months=2 * p.lead_time_months)
     assert tight["cost_eur"] == normal["cost_eur"]
     assert tight["margin"]["value"] == pytest.approx(p.margin + p.kappa)
+
+
+def test_transformer_calibration_reproduces_acer_and_2019_rise():
+    t26 = cm.should_cost("power_transformer_400mva")  # today's prices, 30-month lead time
+    assert t26["price_eur"] == pytest.approx(6.43e6, rel=0.01)  # ACER UIC 2026 average, 400/220 kV
+    p19 = {"copper": {"price": 6010}, "goes": {"price": 1750}, "steel": {"price": 550}, "oil": {"price": 1300}}
+    t19 = cm.should_cost("power_transformer_400mva", prices=p19, fx_usd_per_eur=1.12, lead_time_months=12, conversion_scale=1 / 1.25)
+    assert t26["price_eur"] / t19["price_eur"] == pytest.approx(1.77, abs=0.03)  # Wood Mackenzie +77 % since 2019
+
+
+def test_benchmarks_flag_where_model_and_references_disagree():
+    assert cm.benchmark_check("cable_150kv_al1600_land")["verdict"] == "consistent"
+    assert cm.benchmark_check("ohl_380kv_double_circuit")["verdict"] == "consistent"
+    p23 = {"copper": {"price": 8490}, "lead": {"price": 2140}, "steel": {"price": 800}}
+    hv = cm.benchmark_check("cable_525kv_hvdc_cu2500_sub", prices=p23, fx_usd_per_eur=1.08, lead_time_months=36)
+    assert hv["implied_supply_share"]["value"] == pytest.approx(0.7, abs=0.01)  # calibration anchor
+    assert cm.benchmark_check("cable_525kv_hvdc_cu2500_sub")["verdict"] == "model high"  # today above the 2023 award
 
 
 def test_live_prices_override_snapshot_and_fx():

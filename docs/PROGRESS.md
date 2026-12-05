@@ -162,5 +162,6 @@ Existing projects `energy-investment-web` / `energy-investment-api` are untouche
 
 - **`cost-v1`** (`app/procurement/cost_model.py`): should-cost and expected price for seven products (220 kV Cu and 150 kV Al land cable, 525 kV HVDC submarine cable, ACSR Zebra conductor, 380 kV lattice tower, 400 MVA transformer, 380 kV GIS bay) from raw materials, factory conversion and a lead-time scarcity margin; exact sensitivities (`+10 % copper`), metal and index price clauses, and an error-correction estimator of pass-through for when PPI series are loaded. HVDC converters are excluded (priced by capacity, not materials).
 - Live prices: FRED CSV (IMF monthly LME averages for Cu, Al, Pb, Zn) and ECB EUR/USD, no keys, cached 6 h; fallback snapshot labelled with its source and month.
+- Calibrated on the user's market research PDF (ACER UIC 2026, Wood Mackenzie lead times, Elia/50Hertz awards): transformer and HVDC-cable conversion costs and scarcity term; `GET /v1/procurement/benchmarks` shows where model and references disagree (220 kV Cu 2,500 mm2 design sits above the ACER average circuit; today's HVDC cable above the 2023 award).
 - API under `/v1/procurement/*`; tests in `tests/test_procurement.py`. Not yet in the web app or the assistant.
 - Research doc (sources, equations, parameters): https://claude.ai/artifact/5fdKZ6fPHubLbjrJbhLnpP

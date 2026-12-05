@@ -53,6 +53,14 @@ def should_cost(product_key: str, live: bool = True, lead_time_months: float | N
     return r
 
 
+@router.get("/procurement/benchmarks")
+def benchmarks(live: bool = True, p: Principal = Depends(get_principal)):
+    p.require("events:read")
+    inp = _inputs(live)
+    return {"model_version": cm.MODEL_VERSION, "note": cm.BENCHMARK_NOTE,
+            "checks": [cm.benchmark_check(k, prices=inp["prices"], fx_usd_per_eur=inp["fx_usd_per_eur"]) for k in cm.BENCHMARKS]}
+
+
 class SensitivityBody(BaseModel):
     shocks_pct: dict[str, float] = Field(..., description="material key -> % change, e.g. {'copper': 10}")
     lead_time_months: float | None = None
