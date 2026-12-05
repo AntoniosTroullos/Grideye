@@ -8,6 +8,9 @@ from pydantic import BaseModel, Field
 from ..auth.access import Principal
 from ..auth.service import get_principal
 from ..procurement import cost_model as cm
+from ..procurement import decision as dec
+from ..procurement import forecast as fc
+from ..procurement import scenarios as sc
 
 router = APIRouter(tags=["procurement"])
 
@@ -94,3 +97,87 @@ def metal_clause(body: MetalClauseBody, p: Principal = Depends(get_principal)):
     if missing:
         raise HTTPException(400, f"Base and current prices needed for: {', '.join(sorted(missing))}")
     return cm.metal_clause(body.base_price_eur, body.metal_t, body.base_eur_t, body.current_eur_t, body.loss)
+
+
+# --- Forecasts, scenarios and stock decisions (forecast-v1, scenario-v1, procure-rules-v1) ----------------------
+
+def _history(live: bool) -> dict:
+    return fc.load_history() if live else {"series": fc.load_history_csv(), "origin": {}, "errors": {}}
+
+
+def _now() -> str:
+    from datetime import UTC, datetime
+
+    return datetime.now(UTC).strftime("%Y-%m")
+
+
+def _no_history(h: dict) -> dict | None:
+    if not h["series"]:
+        return {"model_version": fc.MODEL_VERSION, "status": "no_history",
+                "detail": "No monthly price history reachable (FRED/ECB) and no snapshot CSV; nothing is forecast.", "errors": h["errors"]}
+    return None
+
+
+@router.get("/procurement/forecast/materials")
+def forecast_materials(horizon: int = 36, live: bool = True, backtest: bool = False, p: Principal = Depends(get_principal)):
+    p.require("events:read")
+    h = _history(live)
+    if (empty := _no_history(h)) is not None:
+        return empty
+    out = fc.material_forecast(h, horizon=max(1, min(horizon, 60)))
+    if backtest:
+        out["backtest"] = fc.backtest(h)
+    return out
+
+
+@router.get("/procurement/forecast/products/{product_key}")
+def forecast_product(product_key: str, horizon: int = 36, live: bool = True, lead_time_months: float | None = None,
+                     p: Principal = Depends(get_principal)):
+    p.require("events:read")
+    if product_key not in cm.PRODUCTS:
+        raise HTTPException(404, f"Unknown product. Known: {', '.join(cm.PRODUCTS)}")
+    h = _history(live)
+    if (empty := _no_history(h)) is not None:
+        return empty
+    return fc.product_forecast(product_key, h, horizon=max(1, min(horizon, 60)), lead_time_months=lead_time_months)
+
+
+@router.get("/procurement/forecast/supply-chain")
+def forecast_supply_chain(years: int = 5, p: Principal = Depends(get_principal)):
+    p.require("events:read")
+    return fc.supply_chain_forecast(years=max(1, min(years, 10)))
+
+
+@router.get("/procurement/scenarios")
+def list_scenarios(p: Principal = Depends(get_principal)):
+    p.require("events:read")
+    return {"model_version": sc.MODEL_VERSION,
+            "scenarios": [{"key": s.key, "label": s.label, "shocks_pct": s.shocks_pct, "lead_time_factor": s.lead_time_factor,
+                           "tender_markup": s.tender_markup, "extra_tender_months": s.extra_tender_months,
+                           "project_delay_months": s.project_delay_months, "reason": s.reason, "data_origin": s.data_origin}
+                          for s in sc.SCENARIOS.values()],
+            "projects": [{"key": x.key, "name": x.name, "tso": x.tso, "need_month": x.need_month, "hub": x.hub, "notes": x.notes,
+                          "items": [{"product": i.product_key, "quantity": i.quantity} for i in x.items], "data_origin": x.data_origin}
+                         for x in sc.PROJECTS.values()],
+            "hubs": sc.HUBS}
+
+
+class PlanBody(BaseModel):
+    projects: list[str] | None = None
+    scenarios: list[str] | None = None
+    weights: dict[str, float] | None = Field(None, description="team-set scenario weights; omitted = equal, not probabilities")
+    carry_rate: float | None = Field(None, ge=0, le=0.5, description="annual cost of capital tied up in stock")
+    delay_cost_eur_per_month: dict[str, float] | None = None
+    live: bool = True
+
+
+@router.post("/procurement/plan")
+def procurement_plan(body: PlanBody, p: Principal = Depends(get_principal)):
+    p.require("events:read")
+    unknown = set(body.projects or []) - set(sc.PROJECTS) | set(body.scenarios or []) - set(sc.SCENARIOS)
+    if unknown:
+        raise HTTPException(400, f"Unknown projects or scenarios: {', '.join(sorted(unknown))}")
+    h = _history(body.live)
+    return dec.plan(h, _now(), projects=body.projects, scenarios=body.scenarios, weights=body.weights,
+                    carry_rate=body.carry_rate if body.carry_rate is not None else dec.DEFAULT_CARRY_RATE,
+                    delay_cost=body.delay_cost_eur_per_month)
