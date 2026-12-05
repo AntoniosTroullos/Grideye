@@ -65,3 +65,31 @@ def test_validation_reaches_api_and_dashboard(client, as_user, db):
     if "load" in sig:
         assert sig["load"]["check"]["status"] == "verified"
     _clear(db)
+
+
+def test_implausible_values_are_left_out_and_low_levels_use_a_floor(db):
+    _clear(db)
+    _put(db, "be.load", 12, lambda h: 9000)
+    _put(db, "be.elia.load.measured", 12, lambda h: 0 if h == 3 else 9050)  # a gap stored as 0
+    _put(db, "be.wind_onshore", 12, lambda h: 30)
+    _put(db, "be.wind_offshore", 12, lambda h: 30)
+    _put(db, "be.elia.wind.measured", 12, lambda h: 70)  # 10 MW apart in calm weather
+    db.commit()
+    res = {c["key"]: c for c in validation.cross_source(db)}
+    assert res["load"]["status"] == "verified" and res["load"]["excluded_implausible_hours"] == 1 and res["load"]["hours"] == 11
+    assert res["wind"]["status"] == "verified"  # 10 MW against the 300 MW floor is 3 %, not 17 %
+    _clear(db)
+
+
+def test_outage_overlaps_are_counted_once():
+    from datetime import UTC, datetime
+    from types import SimpleNamespace as O
+
+    from app.market.outages import dedupe
+
+    t0, t1 = datetime(2026, 12, 5, tzinfo=UTC), datetime(2026, 12, 6, tzinfo=UTC)
+    rows = [O(kind="generation", asset_eic="X", asset_name="U", key="a", start_at=t0, end_at=t1, document_type="A77", revision=3),
+            O(kind="generation", asset_eic="X", asset_name="U", key="b", start_at=t0, end_at=t1, document_type="A80", revision=1),
+            O(kind="generation", asset_eic="Y", asset_name="V", key="c", start_at=t0, end_at=t1, document_type="A80", revision=1)]
+    kept = dedupe(rows)
+    assert sorted(o.key for o in kept) == ["b", "c"]

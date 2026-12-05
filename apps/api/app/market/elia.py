@@ -145,7 +145,8 @@ def parse_dataset(dataset: str, dim: str | None, mapping: dict, rows: list[dict]
         for f in mapping:
             v = r.get(f)
             # The export sums an empty measurement to 0 for future timestamps: observed fields stop at "now".
-            if v is not None and not (future and f in OBSERVED_FIELDS):
+            # A measured total load of exactly 0 is a gap the export filled with 0, not a measurement (seen live 2026-12-03).
+            if v is not None and not (future and f in OBSERVED_FIELDS) and not (f == "measured" and dataset == "ods002" and float(v) == 0):
                 per_ts[ts][f] += float(v)
                 seen[ts].add(f)
     defs = {f: SeriesDef(f"be.elia.{suffix}", "BE", f"{dataset}:{f}", label, "tso", suffix, unit, SERIES_SOURCE, SERIES_ATTRIBUTION)

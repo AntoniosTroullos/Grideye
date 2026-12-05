@@ -4,10 +4,10 @@ import { CheckCircle2, AlertTriangle, XCircle, HelpCircle } from "lucide-react";
 import { useApi } from "@/lib/api";
 import { Badge, Card, Q } from "./ui";
 
-type Cross = { key: string; label: string; unit: string; status: string; sources: string[]; hours: number; relative_diff_pct?: number; mean_abs_diff?: number; bias?: number; reason?: string; note: string };
+type Cross = { key: string; label: string; unit: string; status: string; sources: string[]; hours: number; relative_diff_pct?: number; mean_abs_diff?: number; bias?: number; reason?: string; note: string; excluded_implausible_hours?: number };
 type Validation = {
   version: string; as_of: string; definition: string;
-  summary: { verified: number; minor_difference: number; conflict: number; stale: number; out_of_range: number; duplicates: number };
+  summary: { verified: number; minor_difference: number; conflict: number; stale: number; out_of_range: number; duplicates: number; duplicates_resolved?: number };
   cross_source: Cross[];
   freshness: { key: string; label: string; status: string; age_hours?: number; max_age_hours: number }[];
   ranges: { pattern: string; unit: string; status: string; out_of_range: number; points: number; allowed: number[] }[];
@@ -15,7 +15,7 @@ type Validation = {
 };
 
 export const CHECK_TONE: Record<string, "ok" | "warn" | "crit" | "neutral"> = {
-  verified: "ok", fresh: "ok", ok: "ok", minor_difference: "warn", stale: "warn", insufficient: "neutral", missing: "warn", conflict: "crit", out_of_range: "crit", duplicates: "warn",
+  verified: "ok", fresh: "ok", ok: "ok", minor_difference: "warn", stale: "warn", insufficient: "neutral", missing: "warn", conflict: "crit", out_of_range: "crit", duplicates: "warn", resolved: "ok",
 };
 const ICON = { ok: CheckCircle2, warn: AlertTriangle, crit: XCircle, neutral: HelpCircle };
 
@@ -41,12 +41,14 @@ export function DataValidation() {
             <Badge tone={v.summary.stale ? "warn" : "ok"}>{v.summary.stale} stale feeds</Badge>
             <Badge tone={v.summary.out_of_range ? "crit" : "ok"}>{v.summary.out_of_range} range issues</Badge>
             <Badge tone={v.summary.duplicates ? "warn" : "ok"}>{v.summary.duplicates} duplicates</Badge>
+            {!!v.summary.duplicates_resolved && <Badge tone="ok" title="Overlapping records counted once in every total.">{v.summary.duplicates_resolved} duplicates resolved</Badge>}
           </div>
           <div className="grid gap-2.5 md:grid-cols-3">
             {v.cross_source.map((c) => (
               <div key={c.key} className="rounded-md border border-line p-2.5" title={c.note}>
                 <div className="flex items-center justify-between gap-2"><span className="text-[12.5px] font-medium">{c.label}</span><CheckBadge check={{ status: c.status, label: c.status.replace("_", " "), reason: c.reason }} /></div>
                 <p className="mt-1 text-[11.5px] text-muted">{c.sources.join(" vs ")} · {c.hours} hours compared</p>
+                {!!c.excluded_implausible_hours && <p className="text-[11.5px] text-warn">{c.excluded_implausible_hours} hours left out: implausible value in one source</p>}
                 {c.relative_diff_pct != null && <p className="text-[11.5px] text-muted">Mean difference <b className="tabular-nums">{c.relative_diff_pct}%</b> ({c.mean_abs_diff} {c.unit}); bias {c.bias! > 0 ? "+" : ""}{c.bias} {c.unit}</p>}
               </div>
             ))}
@@ -63,7 +65,7 @@ export function DataValidation() {
               <tbody>
                 {v.ranges.filter((r) => r.status !== "ok").map((r) => <tr key={r.pattern} className="border-t border-line/60"><td className="py-1">{r.pattern}: {r.out_of_range} of {r.points} values outside {r.allowed.join(" to ")} {r.unit}</td><td><Badge tone="crit">out of range</Badge></td></tr>)}
                 {v.ranges.every((r) => r.status === "ok") && <tr className="border-t border-line/60"><td className="py-1">{v.ranges.length} series groups within physical ranges</td><td><Badge tone="ok">ok</Badge></td></tr>}
-                {v.duplicates.map((d) => <tr key={d.check} className="border-t border-line/60" title={d.note}><td className="py-1">{d.check}</td><td><Badge tone={CHECK_TONE[d.status] ?? "neutral"}>{d.duplicates ?? 0} duplicates</Badge></td></tr>)}
+                {v.duplicates.map((d) => <tr key={d.check} className="border-t border-line/60" title={d.note}><td className="py-1">{d.check}</td><td><Badge tone={CHECK_TONE[d.status] ?? "neutral"}>{d.duplicates ?? 0} {d.status === "resolved" ? "overlaps, counted once" : "duplicates"}</Badge></td></tr>)}
               </tbody>
             </table>
           </div>

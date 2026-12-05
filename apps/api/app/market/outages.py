@@ -76,6 +76,18 @@ def _row(o: GridOutage, at: datetime) -> dict:
     }
 
 
+def dedupe(rows: list) -> list:
+    """One row per unit and period: the same outage can arrive in an A77 (production unit) and an A80 (generation unit)
+    document; counting both would double the MW. Prefers A80, then the newest revision (validation-v1 counts these)."""
+    best: dict = {}
+    for o in rows:
+        k = (o.kind, o.asset_eic or o.key, o.asset_name, o.start_at, o.end_at)
+        cur = best.get(k)
+        if cur is None or (o.document_type == "A80", o.revision) > (cur.document_type == "A80", cur.revision):
+            best[k] = o
+    return list(best.values())
+
+
 def summary(db: Session, at: datetime | None = None, zone: str | None = None, limit: int = 60) -> dict:
     at = at or utcnow()
     configured = bool(get_settings().entsoe_api_token)
@@ -86,7 +98,7 @@ def summary(db: Session, at: datetime | None = None, zone: str | None = None, li
     q = select(GridOutage).where(GridOutage.status == "active", GridOutage.end_at > at, GridOutage.start_at < at + UPCOMING)
     if zone:
         q = q.where((GridOutage.zone == zone) | (GridOutage.zone_to == zone))
-    rows = list(db.scalars(q))
+    rows = dedupe(list(db.scalars(q)))
     if not rows:
         return base | {"available": False, "zones": {}, "ongoing": [], "upcoming": [], "interconnectors": []}
     zones: dict[str, dict] = defaultdict(lambda: {"unavailable_mw": 0.0, "forced_mw": 0.0, "planned_mw": 0.0, "units": 0, "units_without_nominal": 0, "by_fuel": defaultdict(float)})

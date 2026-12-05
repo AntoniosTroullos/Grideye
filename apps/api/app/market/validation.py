@@ -22,6 +22,8 @@ WINDOW = timedelta(hours=48)
 VERIFIED_BELOW, CONFLICT_ABOVE = 0.05, 0.15
 MIN_HOURS = 6
 
+#: Minimum level for the relative difference, so a few MW apart at night or in calm weather is not a "conflict".
+LEVEL_FLOOR = {"load": 0.0, "wind": 300.0, "solar": 300.0}
 #: The same quantity published by two independent sources: key, label, unit, side A (summed), side B, note.
 CROSS_SOURCE = [
     ("load", "Belgian total load", "MW", ["be.load"], ["be.elia.load.measured"],
@@ -73,19 +75,23 @@ def cross_source(db: Session, now=None) -> list[dict]:
     for key, label, unit, a_keys, b_keys, note in CROSS_SOURCE:
         hours = _hourly(db, a_keys + b_keys, start, end)
         pairs = []
+        excluded = 0
         for h, vals in sorted(hours.items()):
             if all(k in vals for k in a_keys + b_keys):
+                if not all(plausible(k, vals[k]) for k in a_keys + b_keys):
+                    excluded += 1  # an implausible value (e.g. a gap stored as 0) is flagged by the range check, not compared
+                    continue
                 a, b = sum(vals[k] for k in a_keys), sum(vals[k] for k in b_keys)
                 if key == "solar" and (a < 50 or b < 50):
                     continue
                 pairs.append((h, a, b))
-        res = {"key": key, "label": label, "unit": unit, "note": note, "hours": len(pairs),
+        res = {"key": key, "label": label, "unit": unit, "note": note, "hours": len(pairs), "excluded_implausible_hours": excluded,
                "sources": [", ".join(sorted({SOURCE_LABELS.get(k, k) for k in a_keys})), ", ".join(sorted({SOURCE_LABELS.get(k, k) for k in b_keys}))]}
         if len(pairs) < MIN_HOURS:
             out.append(res | {"status": "insufficient", "reason": f"only {len(pairs)} overlapping hours in the last 48 h (needs {MIN_HOURS})"})
             continue
         diffs = [a - b for _, a, b in pairs]
-        level = sum(abs(b) for _, _, b in pairs) / len(pairs)
+        level = max(sum(abs(b) for _, _, b in pairs) / len(pairs), LEVEL_FLOOR.get(key, 0.0))
         rel = (sum(abs(d) for d in diffs) / len(diffs)) / level if level else 0.0
         worst = max(pairs, key=lambda p: abs(p[1] - p[2]))
         status = "verified" if rel < VERIFIED_BELOW else "conflict" if rel > CONFLICT_ABOVE else "minor_difference"
@@ -94,6 +100,15 @@ def cross_source(db: Session, now=None) -> list[dict]:
                           "reason": f"{label}: the two sources differ by {round(100 * rel, 1)}% on average over {len(pairs)} hours "
                                     f"({'within' if status == 'verified' else 'above'} the {int(100 * (VERIFIED_BELOW if status == 'verified' else CONFLICT_ABOVE if status == 'conflict' else VERIFIED_BELOW))}% threshold)."})
     return out
+
+
+def plausible(key: str, value: float) -> bool:
+    import fnmatch
+
+    for pattern, lo, hi, _ in RANGES:
+        if fnmatch.fnmatchcase(key, pattern.replace("%", "*")):
+            return lo <= value <= hi
+    return True
 
 
 def ranges(db: Session, now=None) -> list[dict]:
@@ -128,10 +143,10 @@ def freshness(db: Session, now=None) -> list[dict]:
 def duplicates(db: Session) -> list[dict]:
     """Records that should be unique but appear more than once."""
     out = []
-    n = db.execute(text("SELECT count(*) FROM (SELECT asset_eic, kind, start_at, end_at FROM grid_outages WHERE status = 'active' AND asset_eic IS NOT NULL "
-                        "GROUP BY 1, 2, 3, 4 HAVING count(*) > 1) d")).scalar() or 0
-    out.append({"check": "ENTSO-E outages: the same unit and period reported in more than one document", "duplicates": n, "status": "ok" if not n else "duplicates",
-                "note": "Only the latest revision of each document is kept; this counts overlaps between documents (e.g. A77 and A80)."})
+    n = db.execute(text("SELECT count(*) FROM (SELECT asset_eic, asset_name, kind, start_at, end_at FROM grid_outages WHERE status = 'active' AND asset_eic IS NOT NULL "
+                        "GROUP BY 1, 2, 3, 4, 5 HAVING count(*) > 1) d")).scalar() or 0
+    out.append({"check": "ENTSO-E outages: the same unit and period reported in more than one document", "duplicates": n, "status": "ok" if not n else "resolved",
+                "note": "Overlaps between documents (e.g. an A77 and an A80 for the same unit). They are counted once in every total (outages.dedupe)."})
     n = db.execute(text("SELECT count(*) FROM (SELECT org_id, url FROM source_documents GROUP BY org_id, url HAVING count(*) > 1) d")).scalar() or 0
     out.append({"check": "News and tender documents: one row per URL", "duplicates": n, "status": "ok" if not n else "duplicates"})
     return out
@@ -150,7 +165,8 @@ def run(db: Session) -> MarketIngestRun:
             dup = [{"check": "duplicates", "status": "error", "error": f"{type(e).__name__}: {e}"[:200]}]
         summary = {"verified": sum(c["status"] == "verified" for c in cs), "minor_difference": sum(c["status"] == "minor_difference" for c in cs),
                    "conflict": sum(c["status"] == "conflict" for c in cs), "stale": sum(f["status"] in ("stale", "missing") for f in fr),
-                   "out_of_range": sum(x["status"] == "out_of_range" for x in rg), "duplicates": sum(d.get("duplicates", 0) for d in dup)}
+                   "out_of_range": sum(x["status"] == "out_of_range" for x in rg), "duplicates": sum(d.get("duplicates", 0) for d in dup if d["status"] == "duplicates"),
+                   "duplicates_resolved": sum(d.get("duplicates", 0) for d in dup if d["status"] == "resolved")}
         r.detail = [{"version": VERSION, "as_of": now.isoformat(), "summary": summary, "cross_source": cs, "ranges": rg, "freshness": fr, "duplicates": dup}]
         r.points = len(cs) + len(rg) + len(fr) + len(dup)
         r.status = "success"
@@ -171,4 +187,5 @@ def latest(db: Session) -> dict | None:
 DEFINITION = (f"{VERSION}: figures published by two independent sources are compared hour by hour over the last 48 hours. "
               f"Verified: mean difference under {int(VERIFIED_BELOW * 100)}% of the level; conflict: over {int(CONFLICT_ABOVE * 100)}%. "
               "Freshness compares the newest value with how often the source publishes; ranges flag physically implausible values; "
-              "duplicates count records that should be unique. Data is labelled, never silently corrected.")
+              "duplicates count records that should be unique (resolved ones are counted once in totals). Values outside the physical range are left out of "
+              "the cross-source comparison and flagged. Data is labelled, never silently corrected.")

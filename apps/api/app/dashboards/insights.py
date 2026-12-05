@@ -198,7 +198,9 @@ def signals(db: Session, p: Principal, role: str) -> list[dict]:
     if ev:
         out["ev"] = {"label": "Private EV chargers (Flanders)", "value": round(ev[1]), "unit": "chargers", "detail": f"registered with Fluvius up to {ev[0]:%Y}",
                      "source": "Fluvius open data", "link": "/live-grid", "definition": "Running total of private EV charging points registered with Fluvius, by year of commissioning."}
-    outs = db.scalars(select(GridOutage).where(GridOutage.status == "active", GridOutage.zone == "BE", GridOutage.start_at <= now, GridOutage.end_at > now)).all()
+    from ..market.outages import dedupe
+
+    outs = dedupe(list(db.scalars(select(GridOutage).where(GridOutage.status == "active", GridOutage.zone == "BE", GridOutage.start_at <= now, GridOutage.end_at > now))))
     if outs:
         from ..market.entsoe import unavailable_at
 
