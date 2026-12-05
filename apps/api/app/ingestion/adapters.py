@@ -219,6 +219,8 @@ class GdeltAdapter:
                 r = client.get(GDELT_DOC_API, params=params)
         except httpx.HTTPError as e:
             raise FetchError(f"{type(e).__name__}: {e}") from e
+        if r.status_code == 429:
+            raise FetchError("HTTP 429 (GDELT rate limit; this query waits for its next slot)")
         if r.status_code >= 400:
             raise FetchError(f"HTTP {r.status_code}")
         try:
@@ -315,6 +317,11 @@ def parse_press_page(html: str, page_url: str, max_items: int = 30) -> list[RawI
 class PressPageAdapter:
     """Reads an official newsroom's listing page when it publishes no feed. Honours robots.txt."""
 
+    #: Default per-request timeout; slow newsrooms get a longer one per source (``SLOW_PAGES``).
+    TIMEOUT = 12
+    #: Newsrooms that answer slowly (seen timing out at 12 s on 2026-12-05).
+    SLOW_PAGES = {"www.vreg.be": 25}
+
     def __init__(self, url: str):
         self.url = url
 
@@ -324,7 +331,8 @@ class PressPageAdapter:
 
         s = get_settings()
         u = urlparse(self.url)
-        with httpx.Client(timeout=min(s.ingestion_timeout_seconds, 12), follow_redirects=True, headers={"User-Agent": s.ingestion_user_agent}) as client:
+        timeout = self.SLOW_PAGES.get(u.netloc) or min(s.ingestion_timeout_seconds, self.TIMEOUT)
+        with httpx.Client(timeout=timeout, follow_redirects=True, headers={"User-Agent": s.ingestion_user_agent}) as client:
             robots = client.get(f"{u.scheme}://{u.netloc}/robots.txt")
             if robots.status_code == 200:
                 rp = RobotFileParser()

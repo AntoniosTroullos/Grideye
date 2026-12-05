@@ -126,3 +126,24 @@ def test_fluvius_der_series_are_running_totals():
     assert by["be.fluvius.local_production.total"] == [10000.0]  # MVA
     assert by["be.fluvius.ev.count"] == [1000.0, 3000.0]
     assert "FLUVIUS" in p.license_note and not p.skipped
+
+
+def test_newsroom_that_keeps_timing_out_is_switched_off(db, monkeypatch):
+    import httpx
+
+    from app.core.models import Source
+    from app.ingestion import adapters, pipeline
+
+    src = db.query(Source).filter(Source.key == "vreg-news").one()
+    src.is_active, src.consecutive_failures = True, 0
+
+    def slow(self, log):
+        raise httpx.ReadTimeout("timed out")
+
+    monkeypatch.setattr(adapters.PressPageAdapter, "fetch", slow)
+    for _ in range(pipeline.AUTO_OFF_AFTER - 1):
+        pipeline.run_source(db, src)
+    assert src.is_active
+    pipeline.run_source(db, src)
+    assert not src.is_active and "Switched off automatically" in src.terms_note
+    assert adapters.PressPageAdapter.SLOW_PAGES["www.vreg.be"] > adapters.PressPageAdapter.TIMEOUT

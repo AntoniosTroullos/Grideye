@@ -136,6 +136,8 @@ def _public_company_fields(name: str, aliases: list[str], ctype: str, city: str,
 GDELT_STRATEGY_QUERY = ('("Grid Innovation Alliance" OR HansaLink OR Tarchon OR "offshore transmission" OR "multi-purpose interconnector" '
                         'OR DERMS OR "infrastructure fund" OR "subsea cable" OR "demand response" OR WindGrid) sourcelang:english')
 GDELT_TERMS = "GDELT DOC 2.0 API: free and open; cite the GDELT Project. Headlines and links only; each outlet's own terms apply to the article."
+#: GDELT rate-limits shared cloud IPs (HTTP 429 seen on 2026-12-05): each query runs every 3 h, one query per refresh.
+GDELT_INTERVAL = 180
 GDELT_SOURCES = [
     ("gdelt-grid-news", "GDELT: European grid and power news", GDELT_GRID_QUERY),
     ("gdelt-strategy", "GDELT: partner and M&A target segments", GDELT_STRATEGY_QUERY),
@@ -178,7 +180,7 @@ CATALOGUE_SOURCES = [
     ("50hertz-news", "50Hertz news", "50Hertz Transmission", "tso", "press_page", "https://www.50hertz.com/en/News", 1, 120, PRESS_TERMS),
     ("neso-news", "NESO news (GB system operator)", "National Energy System Operator", "tso", "press_page", "https://www.neso.energy/news", 1, 120, PRESS_TERMS),
     ("gdelt-belgium", "GDELT: Belgian grid and energy news (all languages)", "GDELT Project (aggregated outlets)", "news", "gdelt",
-     '(Elia OR Fluvius OR CREG OR Ventilus OR "Boucle du Hainaut" OR "Princess Elisabeth" OR Nautilus OR TritonLink OR Doel OR Tihange) sourcecountry:belgium', 3, 60, GDELT_TERMS),
+     '(Elia OR Fluvius OR CREG OR Ventilus OR "Boucle du Hainaut" OR "Princess Elisabeth" OR Nautilus OR TritonLink OR Doel OR Tihange) sourcecountry:belgium', 3, GDELT_INTERVAL, GDELT_TERMS),
 ]
 
 # Relationships stated in the organization's strategy brief (Dec 2026): (from, to, type, description).
@@ -221,10 +223,10 @@ def sync_reference(db: Session) -> dict:
         sources = {s.key: s for s in db.scalars(select(Source).where(Source.org_id == org.id))}
         for key, name, query in GDELT_SOURCES:
             if key in sources:
-                sources[key].url = query
+                sources[key].url, sources[key].fetch_interval_minutes = query, GDELT_INTERVAL
             else:
                 db.add(Source(org_id=org.id, key=key, name=name, publisher="GDELT Project (aggregated outlets)", category="news", adapter="gdelt", url=query,
-                              trust_tier=3, is_active=True, fetch_interval_minutes=60, terms_note=GDELT_TERMS, data_origin="live"))
+                              trust_tier=3, is_active=True, fetch_interval_minutes=GDELT_INTERVAL, terms_note=GDELT_TERMS, data_origin="live"))
                 stats["sources_added"] += 1
         for key, name, pub, cat, url in OFFICIAL_FEEDS:
             if key in sources:
@@ -244,6 +246,8 @@ def sync_reference(db: Session) -> dict:
         for key, name, pub, cat, adapter, url, tier, minutes, terms in CATALOGUE_SOURCES:
             if key in sources:
                 sources[key].url, sources[key].name, sources[key].adapter = url, name, adapter
+                if adapter == "gdelt":
+                    sources[key].fetch_interval_minutes = GDELT_INTERVAL
             else:
                 db.add(Source(org_id=org.id, key=key, name=name, publisher=pub, category=cat, adapter=adapter, url=url, trust_tier=tier, is_active=True,
                               fetch_interval_minutes=minutes, terms_note=terms, data_origin="live"))

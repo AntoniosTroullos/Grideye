@@ -42,6 +42,10 @@ EVENT_WINDOW_DAYS = 10
 GENERIC_COMPANY_TYPES = {"regulator", "eu_body"}
 
 
+#: Consecutive timeouts after which a press-page source is switched off.
+AUTO_OFF_AFTER = 4
+
+
 def adapter_for(source: Source, max_stage: int | None = None):
     if source.adapter == "rss":
         return RssAdapter(source.url or "")
@@ -71,6 +75,10 @@ def run_source(db: Session, source: Source, *, max_stage: int | None = None, ite
         run.log = log
         source.last_error = run.error
         source.consecutive_failures += 1
+        # A newsroom page that keeps timing out is switched off (and says why) rather than retried every hour.
+        if source.adapter == "press_page" and source.consecutive_failures >= AUTO_OFF_AFTER and any(w in run.error.lower() for w in ("timeout", "timed out")):
+            source.is_active = False
+            source.terms_note = (source.terms_note or "") + f" Switched off automatically after {source.consecutive_failures} timeouts in a row; re-enable to retry."
         db.commit()
         return run
     run.fetched = len(fetched)

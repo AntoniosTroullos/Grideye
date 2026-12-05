@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, HttpUrl
@@ -16,6 +17,7 @@ from ..core.db import get_db
 from ..core.models import AuditLog, Employee, Event, IngestionRun, Organization, Source
 from ..core.settings import get_settings
 from ..demo.replay import MAX_STAGE, run_replay_stage
+from ..ingestion.adapters import PressPageAdapter
 from ..ingestion.pipeline import run_source
 from .common import iso
 
@@ -256,8 +258,16 @@ def public_refresh(db: Session = Depends(get_db)):
         pending = [s for s in db.scalars(select(Source).where(Source.org_id == org.id, Source.adapter.in_(("rss", "gdelt", "press_page", "ted")), Source.is_active.is_(True))
                                          .order_by(Source.consecutive_failures > 2, Source.last_fetched_at.asc().nulls_first(), Source.id))
                    if not s.last_fetched_at or now - s.last_fetched_at >= timedelta(minutes=max(55, (s.fetch_interval_minutes or 60) - 5))]
+        # GDELT rate-limits shared cloud IPs: at most one GDELT query per refresh, so the queries rotate across calls.
+        gdelt = [s for s in pending if s.adapter == "gdelt"]
+        pending = [s for s in pending if s.adapter != "gdelt"] + gdelt[:1]
+        # Slow newsrooms (longer timeout) go first, while the 60 s function limit still leaves room for them.
+        def is_slow(s: Source) -> bool:
+            return s.adapter == "press_page" and urlparse(s.url or "").netloc in PressPageAdapter.SLOW_PAGES
+
+        pending.sort(key=lambda s: not is_slow(s))
         for s in pending:
-            if time.monotonic() - started > REFRESH_BUDGET_SECONDS:
+            if time.monotonic() - started > (15 if is_slow(s) else REFRESH_BUDGET_SECONDS):
                 out.append({"source": s.key, "status": "deferred", "detail": "Did not fit this refresh; runs first next time."})
                 continue
             r = run_source(db, s)
