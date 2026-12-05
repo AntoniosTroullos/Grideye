@@ -150,7 +150,12 @@ Every KPI tile shows its unit and this definition on hover. Window = the global 
 | `grid-projects-v1` | `reference/grid_projects.py` | public reference list of planned Belgian grid projects; events counted when title or summary names the project (90 days) |
 | `validation-v1` | `market/validation.py` | cross-source agreement (Elia vs ENTSO-E load, wind, solar; verified < 5 %, conflict > 15 % mean difference over 48 h), freshness per feed, physical ranges, duplicate outages/documents; stored as `market_ingest_runs` source `validation`, shown on Live Grid, dashboard tiles and via the assistant tool `get_data_validation` |
 | `strategy-profile-v1` | `strategy/profile.py` | competitors, partnership pillars, M&A segments and their keyword/company matching |
+| `cost-v1` | `procurement/cost_model.py` | raw material to equipment price: bill of materials per product, should-cost, scarcity margin, metal and index price clauses, ECM pass-through estimator |
 
+
+## Procurement cost model (`cost-v1`)
+
+Stateless; no tables. `C = sum_i q_i (1+loss_i) p_i / FX + E p_el + conversion`; `P_Elia = C (1 + m0 + kappa max(0, LT/LT0 - 1))`, transport excluded (logistics model). Conductor metal from physics: `n A rho k_lay / 1000` t/km (Cu 8.96, Al 2.70, Pb 11.34, steel 7.85 g/cm3, k_lay 1.02). Elasticity of price to a material = its share of cost. Bills of materials, conversion costs, m0 and kappa are engineering assumptions (`data_origin = assumption`) to be calibrated on awards. Metal prices: IMF monthly averages of LME prices via FRED CSV (`live`), else a dated Pink Sheet snapshot (`public_reference`); EUR/USD from the ECB. GOES, XLPE, oil, paper, SF6 have no free price and stay `assumption`. A result is `live` only if at least one material price was fetched on this run, otherwise `synthetic`. API: `GET /v1/procurement/materials|products|should-cost/{key}`, `POST /v1/procurement/should-cost/{key}/sensitivity`, `POST /v1/procurement/metal-clause`.
 
 ## Live grid series
 
