@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
+import httpx
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -63,7 +64,7 @@ def run_source(db: Session, source: Source, *, max_stage: int | None = None, ite
     log: list = []
     try:
         fetched = items if items is not None else adapter_for(source, max_stage).fetch(log)
-    except (FetchError, OSError, ValueError) as e:
+    except (FetchError, OSError, ValueError, httpx.HTTPError) as e:  # a source failing must never fail the whole refresh
         run.status = "failed"
         run.error = str(e)[:2000]
         run.finished_at = utcnow()

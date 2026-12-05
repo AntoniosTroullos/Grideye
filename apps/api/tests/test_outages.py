@@ -166,3 +166,20 @@ def test_not_configured_run_and_api(client, as_user, db, monkeypatch):
     assert r.status_code == 200
     body = r.json()
     assert body["configured"] is False and body["available"] is False and body["version"] == "outages-v1"
+
+
+def test_oversized_queries_are_split_by_period():
+    from app.market import entsoe
+
+    calls = []
+
+    def fake(q, token):
+        calls.append((q.label, q.params["periodStart"], q.params["periodEnd"]))
+        if q.label == "A80:DE" and len([c for c in calls if c[0] == "A80:DE"]) == 1:
+            return [], {"query": q.label, "documents": 0, "note": "The number of instances (270) exceeds the allowed maximum (200) for data item X."}
+        return [], {"query": q.label, "documents": 3}
+
+    _, log = entsoe.fetch_all(token="t", fetch=fake)
+    de = next(e for e in log if e["query"] == "A80:DE")
+    assert de["split"] == 2 and de["documents"] == 6 and "note" not in de
+    assert len([c for c in calls if c[0] == "A80:DE"]) == 3

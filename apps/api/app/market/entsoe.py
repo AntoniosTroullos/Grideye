@@ -284,13 +284,25 @@ def fetch_all(days_back: int = 1, days_ahead: int = 30, token: str | None = None
     now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
     qs = queries(now - timedelta(days=days_back), now + timedelta(days=days_ahead))
 
-    def run(q: Query):
+    def run(q: Query, depth: int = 0):
         try:
-            return fetch(q, token)
+            got, entry = fetch(q, token)
         except PermissionError:
             raise
         except Exception as e:  # one failing query must not lose the others
             return [], {"query": q.label, "error": f"{type(e).__name__}: {e}"[:200].replace(token, "***")}
+        if "exceeds the allowed maximum" in str(entry.get("note", "")) and depth < 3:
+            # Too many outage documents for one request (busy zones such as DE-LU): split the period in two.
+            a = datetime.strptime(q.params["periodStart"], "%Y%m%d%H%M")
+            b = datetime.strptime(q.params["periodEnd"], "%Y%m%d%H%M")
+            mid = a + (b - a) / 2
+            halves = [run(Query(q.label, {**q.params, "periodStart": f"{x:%Y%m%d%H%M}", "periodEnd": f"{y:%Y%m%d%H%M}"}), depth + 1) for x, y in ((a, mid), (mid, b))]
+            merged = {"query": q.label, "documents": sum(e.get("documents", 0) for _, e in halves), "split": 2 ** (depth + 1)}
+            notes = [e.get("note") or e.get("error") for _, e in halves if e.get("note") or e.get("error")]
+            if notes:
+                merged["note"] = str(notes[0])[:200]
+            return [o for got_, _ in halves for o in got_], merged
+        return got, entry
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         results = list(pool.map(run, qs))

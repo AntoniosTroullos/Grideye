@@ -139,7 +139,7 @@ Existing projects `energy-investment-web` / `energy-investment-api` are untouche
 
 ## 2026-12-05: research-doc data steps
 
-- **Elia Open Data feed** (`elia-opendata`, hourly): Belgian total load, wind and solar estimates and the imbalance price, via the Opendatasoft Explore API v2.1. Dataset ids are found from the catalogue by title at run time; robots.txt is checked first. Shown as department signals ("Belgian grid load", "Belgian imbalance price"). Not yet verified live.
+- **Elia Open Data signals:** department dashboards now show Belgian grid load and imbalance price from the existing Elia Open Data ingestion (`market/elia.py`).
 - **Tracked Belgian grid projects** (`grid-projects-v1`, `GET /v1/grid/projects`, Projects page): Princess Elisabeth Island, Ventilus, Boucle du Hainaut, Nautilus, TritonLink, as public reference (stage and description only, no figures), with the market events that name them. GDELT Belgium now also searches Nautilus and TritonLink.
 - **National Grid press releases** added as a newsroom source. Elia, Elia Group and Amprion newsrooms stay off (HTTP 403 and script-rendered, see `OFFICIAL_NEWSROOMS`).
 - **Skipped:** Fluvius open data (its robots.txt disallows automated access) and court rulings for permit appeals (no stable public page); GDELT Belgium covers Ventilus and Boucle du Hainaut news.

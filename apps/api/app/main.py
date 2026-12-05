@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -8,6 +10,10 @@ from starlette.concurrency import run_in_threadpool
 from .core.migrate import ensure_schema_once
 from .core.settings import get_settings
 from .routers import admin, alerts, auth, intel, knowledge, market, ml, sim, strategy, workspace
+
+# httpx logs every request URL at INFO; some upstream APIs (ENTSO-E) take the key as a query parameter.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 app = FastAPI(title="GRIDEYE API", version="0.1.0", description="AI-native market and organizational intelligence platform (hackathon build).")
 app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origins, allow_credentials=True, allow_methods=["*"], allow_headers=["*"], expose_headers=["x-session-token"])
