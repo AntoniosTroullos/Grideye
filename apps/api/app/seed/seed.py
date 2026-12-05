@@ -159,6 +159,9 @@ OFFICIAL_NEWSROOMS = [
     ("elia-group-press", "Elia Group press releases", "Elia Group", "official_company", "https://www.eliagroup.eu/press", "Site refuses automated clients (HTTP 403)."),
     ("elia-press", "Elia (Belgium) press releases", "Elia Transmission Belgium", "tso", "https://www.elia.be/press", "Site refuses automated clients (HTTP 403)."),
     ("amprion-press", "Amprion press releases", "Amprion", "tso", "https://www.amprion.net/Press/Press-Releases/Press-Releases.html", "Headlines are rendered by script; none in the page HTML."),
+    # Checked live on 2026-12-05: both answer automated clients with HTTP 403 (respected). GDELT queries cover them.
+    ("tennet-news", "TenneT news", "TenneT", "tso", "https://www.tennet.eu/news", "Site refuses automated clients (HTTP 403)."),
+    ("nationalgrid-press", "National Grid press releases", "National Grid", "tso", "https://www.nationalgrid.com/media-centre/press-releases", "Site refuses automated clients (HTTP 403)."),
 ]
 
 TED_TERMS = ("TED (Tenders Electronic Daily), EU Publications Office: public procurement notices, free reuse with acknowledgement "
@@ -170,11 +173,9 @@ CATALOGUE_SOURCES = [
     ("ted-grid-equipment", "EU tenders and awards: grid equipment (TED)", "EU Publications Office (TED)", "procurement", "ted", TED_GRID_QUERY, 1, 360, TED_TERMS),
     ("creg-publications", "CREG publications (federal regulator)", "CREG", "regulator", "press_page", "https://www.creg.be/en/publications", 1, 180, PRESS_TERMS),
     ("vreg-news", "VREG news (Flemish regulator)", "VREG", "regulator", "press_page", "https://www.vreg.be/nl/nieuws", 1, 180, PRESS_TERMS),
-    ("cwape-news", "CWaPE news (Walloon regulator)", "CWaPE", "regulator", "press_page", "https://www.cwape.be/actualites", 1, 180, PRESS_TERMS),
+    ("cwape-news", "CWaPE news (Walloon regulator)", "CWaPE", "regulator", "rss", "https://www.cwape.be/documents-recents.xml", 1, 180, PRESS_TERMS),
     ("brugel-news", "Brugel news (Brussels regulator)", "Brugel", "regulator", "press_page", "https://www.brugel.brussels/actualites", 1, 180, PRESS_TERMS),
-    ("tennet-news", "TenneT news", "TenneT", "tso", "press_page", "https://www.tennet.eu/news", 1, 120, PRESS_TERMS),
     ("50hertz-news", "50Hertz news", "50Hertz Transmission", "tso", "press_page", "https://www.50hertz.com/en/News", 1, 120, PRESS_TERMS),
-    ("nationalgrid-press", "National Grid press releases", "National Grid", "tso", "press_page", "https://www.nationalgrid.com/media-centre/press-releases", 1, 180, PRESS_TERMS),
     ("neso-news", "NESO news (GB system operator)", "National Energy System Operator", "tso", "press_page", "https://www.neso.energy/news", 1, 120, PRESS_TERMS),
     ("gdelt-belgium", "GDELT: Belgian grid and energy news (all languages)", "GDELT Project (aggregated outlets)", "news", "gdelt",
      '(Elia OR Fluvius OR CREG OR Ventilus OR "Boucle du Hainaut" OR "Princess Elisabeth" OR Nautilus OR TritonLink OR Doel OR Tihange) sourcecountry:belgium', 3, 60, GDELT_TERMS),
@@ -242,7 +243,7 @@ def sync_reference(db: Session) -> dict:
                 stats["sources_added"] += 1
         for key, name, pub, cat, adapter, url, tier, minutes, terms in CATALOGUE_SOURCES:
             if key in sources:
-                sources[key].url, sources[key].name = url, name
+                sources[key].url, sources[key].name, sources[key].adapter = url, name, adapter
             else:
                 db.add(Source(org_id=org.id, key=key, name=name, publisher=pub, category=cat, adapter=adapter, url=url, trust_tier=tier, is_active=True,
                               fetch_interval_minutes=minutes, terms_note=terms, data_origin="live"))

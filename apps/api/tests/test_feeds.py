@@ -99,3 +99,12 @@ def test_tracked_grid_projects_link_news(client, as_user):
     names = {x["name"] for x in d["projects"]}
     assert {"Ventilus", "Boucle du Hainaut", "Princess Elisabeth Island", "Nautilus", "TritonLink"} <= names
     assert all(x["data_origin"] == "public_reference" and x["refs"] for x in d["projects"])
+
+
+def test_press_page_reads_items_below_the_listing_path():
+    from app.ingestion.adapters import parse_press_page
+
+    html = ('<div><span>30-11-2026</span><a href="/en/publications/note-z3300">Note on the price formation on the Belgian day-ahead market</a></div>'
+            '<a href="/en/publications/page/2">Next page of all the publications listed</a><a href="/en/about">About the federal regulator CREG and its board</a>')
+    items = parse_press_page(html, "https://www.creg.be/en/publications")
+    assert [i.url for i in items] == ["https://www.creg.be/en/publications/note-z3300"]

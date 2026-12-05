@@ -260,6 +260,10 @@ def _guess_date(*texts: str) -> datetime | None:
     return None
 
 
+#: Path words that mark an item page on a newsroom (EN, NL, FR, DE). Items below the listing path always count.
+PRESS_PATH_WORDS = ("press", "news", "pers", "presse", "media", "nieuws", "actualite", "publication", "publicatie")
+
+
 def parse_press_page(html: str, page_url: str, max_items: int = 30) -> list[RawItem]:
     """Headline links on a press-release listing page: same site, deeper than the listing, readable text."""
     from html.parser import HTMLParser
@@ -298,7 +302,8 @@ def parse_press_page(html: str, page_url: str, max_items: int = 30) -> list[RawI
         if u.netloc.removeprefix("www.") != base.netloc.removeprefix("www.") or url in seen or not (25 <= len(text) <= 220):
             continue
         path = u.path.lower()
-        if u.path.rstrip("/") == listing or not any(k in path for k in ("press", "news", "pers", "presse", "media")) and not path.endswith(".pdf"):
+        under_listing = bool(listing) and path.startswith(listing.lower() + "/") and "/page/" not in path
+        if u.path.rstrip("/") == listing or "/page/" in path or not (under_listing or any(k in path for k in PRESS_PATH_WORDS) or path.endswith(".pdf")):
             continue
         seen.add(url)
         out.append(RawItem(url=url, title=strip_html(text), summary=strip_html(text), content=strip_html(text), published_at=_guess_date(url, around, text)))
