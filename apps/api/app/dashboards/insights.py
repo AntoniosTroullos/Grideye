@@ -114,11 +114,11 @@ def build(db: Session, p: Principal, role: str, days: int) -> dict:
 
 #: Which live signals each department sees first (keys of ``_SIGNALS``).
 ROLE_SIGNALS = {
-    "grid_engineering": ["wind", "congestion", "outages", "tenders", "temperature"],
-    "executive": ["outages", "congestion", "price", "wind", "gas"],
-    "strategy_finance": ["price", "gas", "tenders", "wind"],
-    "market_intel": ["tenders", "price", "congestion", "gas"],
-    "regulatory": ["congestion", "price", "tenders"],
+    "grid_engineering": ["load", "wind", "congestion", "outages", "imbalance", "temperature"],
+    "executive": ["load", "outages", "congestion", "price", "wind", "gas"],
+    "strategy_finance": ["price", "imbalance", "gas", "tenders", "wind"],
+    "market_intel": ["tenders", "price", "imbalance", "congestion", "gas"],
+    "regulatory": ["congestion", "imbalance", "price", "tenders"],
     "innovation": ["wind", "solar", "congestion", "tenders"],
 }
 
@@ -171,6 +171,16 @@ def signals(db: Session, p: Principal, role: str) -> list[dict]:
         out["price"] = {"label": "Belgian day-ahead price", "value": round(sum(v for _, v in price) / len(price), 1), "unit": "EUR/MWh",
                         "detail": f"range {round(min(v for _, v in price))} to {round(max(v for _, v in price))}", "source": "ENTSO-E via Energy-Charts", "link": "/market",
                         "definition": "Mean hourly day-ahead price over the stored hours around now (24 h back, 24 h ahead)."}
+    load = _series_window(db, "be.elia.total_load", now - timedelta(hours=24), now + timedelta(hours=1))
+    if load:
+        t, v = load[-1]
+        out["load"] = {"label": "Belgian grid load", "value": round(v), "unit": "MW", "detail": f"at {t:%H:%M} UTC, 24 h peak {round(max(x for _, x in load))} MW",
+                       "source": "Elia Open Data", "link": "/live-grid", "definition": "Latest total load on the Belgian grid published by Elia (near real-time)."}
+    imb = _series_window(db, "be.elia.imbalance_price", now - timedelta(hours=24), now + timedelta(hours=1))
+    if imb:
+        t, v = imb[-1]
+        out["imbalance"] = {"label": "Belgian imbalance price", "value": round(v, 1), "unit": "EUR/MWh", "detail": f"at {t:%H:%M} UTC, 24 h range {round(min(x for _, x in imb))} to {round(max(x for _, x in imb))}",
+                            "source": "Elia Open Data", "link": "/live-grid", "definition": "Latest quarter-hour imbalance price published by Elia (near real-time)."}
     outs = db.scalars(select(GridOutage).where(GridOutage.status == "active", GridOutage.zone == "BE", GridOutage.start_at <= now, GridOutage.end_at > now)).all()
     if outs:
         from ..market.entsoe import unavailable_at

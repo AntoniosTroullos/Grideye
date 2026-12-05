@@ -11,6 +11,7 @@ from ..auth.service import audit, get_principal
 from ..core.db import get_db
 from ..core.models import Company, MarketIngestRun
 from ..market import energy_charts, grid, outages, service
+from ..reference import grid_projects
 from ..reference import plants as plant_ref
 from .common import iso
 
@@ -37,6 +38,13 @@ def grid_context(zone: str = "BE", p: Principal = Depends(get_principal), db: Se
     """Weather forecast for the zone, Core flow-based congestion and Belgian gas flows from the extra public feeds."""
     p.require("events:read")
     return grid.context(db, zone)
+
+
+@router.get("/grid/projects")
+def tracked_grid_projects(days: int = 90, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Planned Belgian grid projects (public reference) with the market events that mention them."""
+    p.require("events:read")
+    return grid_projects.tracked(db, p.org_id, max(7, min(days, 365)))
 
 
 @router.get("/grid/outages")

@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useApi } from "@/lib/api";
 import { eurM, num } from "@/lib/format";
 import { ProjectsTable, type Project } from "@/components/projects-table";
+import { TrackedGridProjects } from "@/components/tracked-grid-projects";
 import { Card, Kpi, Page, Q } from "@/components/ui";
 
 type P = Project & { description: string; suppliers: { company_id: number; company: string; relation: string; scope: string; contract_value_m_eur: number | null; on_time_delivery_pct: number | null; lead_time_weeks: number | null }[] };
@@ -39,6 +40,7 @@ function Projects() {
                   ))}
                 </div>
               </Card>
+              <TrackedGridProjects />
             </div>
           );
         }}

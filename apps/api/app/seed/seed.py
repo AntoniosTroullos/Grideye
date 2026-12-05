@@ -174,9 +174,10 @@ CATALOGUE_SOURCES = [
     ("brugel-news", "Brugel news (Brussels regulator)", "Brugel", "regulator", "press_page", "https://www.brugel.brussels/actualites", 1, 180, PRESS_TERMS),
     ("tennet-news", "TenneT news", "TenneT", "tso", "press_page", "https://www.tennet.eu/news", 1, 120, PRESS_TERMS),
     ("50hertz-news", "50Hertz news", "50Hertz Transmission", "tso", "press_page", "https://www.50hertz.com/en/News", 1, 120, PRESS_TERMS),
+    ("nationalgrid-press", "National Grid press releases", "National Grid", "tso", "press_page", "https://www.nationalgrid.com/media-centre/press-releases", 1, 180, PRESS_TERMS),
     ("neso-news", "NESO news (GB system operator)", "National Energy System Operator", "tso", "press_page", "https://www.neso.energy/news", 1, 120, PRESS_TERMS),
     ("gdelt-belgium", "GDELT: Belgian grid and energy news (all languages)", "GDELT Project (aggregated outlets)", "news", "gdelt",
-     '(Elia OR Fluvius OR CREG OR Ventilus OR "Boucle du Hainaut" OR "Princess Elisabeth" OR Doel OR Tihange) sourcecountry:belgium', 3, 60, GDELT_TERMS),
+     '(Elia OR Fluvius OR CREG OR Ventilus OR "Boucle du Hainaut" OR "Princess Elisabeth" OR Nautilus OR TritonLink OR Doel OR Tihange) sourcecountry:belgium', 3, 60, GDELT_TERMS),
 ]
 
 # Relationships stated in the organization's strategy brief (Dec 2026): (from, to, type, description).

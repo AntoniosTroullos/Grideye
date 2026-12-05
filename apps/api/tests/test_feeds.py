@@ -90,3 +90,35 @@ def test_department_signals_from_feeds(db):
 
     db.query(MarketSeries).filter(MarketSeries.key.like("wx.%") | MarketSeries.key.like("be.jao.%") | MarketSeries.key.like("be.gas.%")).delete(synchronize_session=False)
     db.commit()
+
+
+def test_elia_picks_datasets_by_title_and_keeps_national_totals():
+    catalog = [{"id": "ods001", "title": "Measured and forecasted total load on the Belgian grid (Historical data)"},
+               {"id": "ods003", "title": "Measured and forecasted total load on the Belgian grid (Near-real-time)"},
+               {"id": "ods086", "title": "Wind power production estimation and forecast on Belgian grid (Near real-time)"}]
+    assert feeds._elia_pick(catalog, ("total load", "near")) == "ods003"
+    assert feeds._elia_pick(catalog, ("photovoltaic", "near")) is None
+    payload = {
+        "be.elia.total_load": {"dataset": "ods003", "records": [{"datetime": "2026-12-05T10:15:00+00:00", "totalload": 9800.5}, {"datetime": "2026-12-05T10:00:00+00:00", "totalload": 9700.0}]},
+        "be.elia.wind": {"dataset": "ods086", "records": [{"datetime": "2026-12-05T10:00:00+00:00", "region": "Federal", "measured": 2100.0},
+                                                          {"datetime": "2026-12-05T10:00:00+00:00", "region": "Flanders", "measured": 300.0}]},
+        "be.elia.solar": {"dataset": None, "records": []},
+        "be.elia.imbalance_price": {"dataset": "ods162", "records": [{"datetime": "2026-12-05T10:00:00+00:00", "other": 1}]},
+    }
+    p = feeds.parse_elia(payload)
+    by = {}
+    for pt in p.points:
+        by.setdefault(pt.series.key, []).append(pt)
+    assert [x.value for x in by["be.elia.total_load"]] == [9700.0, 9800.5] and by["be.elia.total_load"][0].duration_minutes == 15
+    assert [x.value for x in by["be.elia.wind"]] == [2100.0]  # the Federal total, not Federal + Flanders
+    assert any("be.elia.solar" in s for s in p.skipped) and any("ods162" in s for s in p.skipped)
+    assert "Elia" in p.license_note
+
+
+def test_tracked_grid_projects_link_news(client, as_user):
+    r = client.get("/v1/grid/projects", headers=as_user("demo.presenter"))
+    assert r.status_code == 200
+    d = r.json()
+    names = {x["name"] for x in d["projects"]}
+    assert {"Ventilus", "Boucle du Hainaut", "Princess Elisabeth Island", "Nautilus", "TritonLink"} <= names
+    assert all(x["data_origin"] == "public_reference" and x["refs"] for x in d["projects"])
