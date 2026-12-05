@@ -32,7 +32,7 @@ from ..intel import classify as C
 from ..intel import geo, implications, scoring
 from ..intel.entities import EntityLinker
 from ..intel.text import canonical_url, content_hash, minhash, minhash_similarity, token_jaccard
-from .adapters import FetchError, GdeltAdapter, PressPageAdapter, RawItem, ReplayAdapter, RssAdapter
+from .adapters import FetchError, GdeltAdapter, PressPageAdapter, RawItem, ReplayAdapter, RssAdapter, TedAdapter
 
 SYNDICATION_THRESHOLD = 0.55  # MinHash similarity above which a document is a copy/rewrite
 EVENT_MATCH_THRESHOLD = 0.55
@@ -48,6 +48,8 @@ def adapter_for(source: Source, max_stage: int | None = None):
         return GdeltAdapter(source.url or "")
     if source.adapter == "press_page":
         return PressPageAdapter(source.url or "")
+    if source.adapter == "ted":
+        return TedAdapter(source.url or "")
     if source.adapter == "replay":
         return ReplayAdapter(source.url or "", max_stage=max_stage, source_key=source.key)
     raise ValueError(f"Unknown adapter {source.adapter}")

@@ -122,6 +122,8 @@ function Grid({ d }: { d: Live }) {
         <History d={d} z={zone} at={frame.t} />
       </Card>
 
+      <GridContext zone={zone} label={d.zones[zone].label} />
+
       <Outages zone={zone} label={d.zones[zone].label} />
 
       <Card title="Method and sources">
@@ -145,6 +147,90 @@ function Grid({ d }: { d: Live }) {
         </div>
       </Card>
     </div>
+  );
+}
+
+type Ctx = {
+  zone: string; now: string; points: Record<string, string>; weather: Record<string, number | string | null>[];
+  congestion: { t: string; binding_cnecs?: number | null; binding_cnecs_elia?: number | null; max_shadow_price?: number | null; min_net_pos?: number | null; max_net_pos?: number | null }[];
+  gas: { t: string; entry?: number | null; exit?: number | null; lng_zeebrugge?: number | null }[];
+  feeds: { key: string; label: string; configured: boolean; last_status: string | null; last_at: string | null; error: string | null }[];
+  attribution: string[]; definitions: Record<string, string>;
+};
+const tick = (t: string) => { const d = new Date(t); return `${d.toLocaleDateString(undefined, { weekday: "short" })} ${String(d.getHours()).padStart(2, "0")}h`; };
+
+function GridContext({ zone, label }: { zone: string; label: string }) {
+  const q = useApi<Ctx>(`grid/context?zone=${zone}`, { refetchInterval: 30 * 60_000 });
+  return (
+    <Card title={`What drives the grid: ${label}`} subtitle="Weather forecast for this zone, and for Belgium the flow-based congestion on the Core market and gas flows. Forecasts are labelled; observed values are not.">
+      <Q q={q} rows={4}>
+        {(c) => {
+          const pts = Object.keys(c.points);
+          const feedNote = c.feeds.filter((f) => f.last_status && f.last_status !== "success").map((f) => `${f.label}: last fetch ${f.last_status}`).join(" · ");
+          return (
+            <div className="space-y-4">
+              <div className="grid gap-4 lg:grid-cols-2">
+                <div>
+                  <p className="mb-1 flex items-center gap-2 text-[11.5px] text-muted">Wind at 100 m and solar radiation, last 24 h and next 4 days <Badge tone="blue" title="Open-Meteo forecast; hours before now are the model's recent values, not measurements.">forecast</Badge></p>
+                  {c.weather.length ? (
+                    <div className="h-[190px]">
+                      <ResponsiveContainer>
+                        <ComposedChart data={c.weather} margin={{ top: 6, right: 8, bottom: 0, left: -8 }}>
+                          <CartesianGrid stroke={C.grid} vertical={false} />
+                          <XAxis dataKey="t" tickFormatter={tick} {...ax} minTickGap={40} />
+                          <YAxis yAxisId="w" {...ax} width={40} unit="" />
+                          <YAxis yAxisId="s" orientation="right" {...ax} width={40} />
+                          <Tooltip {...tip} labelFormatter={(t) => hourLabel(String(t))} />
+                          <Area yAxisId="s" dataKey={`${pts[0]}.solar_radiation`} name={`Solar radiation, ${c.points[pts[0]]} (W/m²)`} stroke="#facc15" fill="#facc15" fillOpacity={0.18} />
+                          {pts.map((p, k) => <Line key={p} yAxisId="w" dataKey={`${p}.wind100`} name={`Wind, ${c.points[p]} (km/h)`} stroke={k ? "#0e7490" : "#22d3ee"} dot={false} strokeWidth={1.6} />)}
+                          <ReferenceLine yAxisId="w" x={c.weather.reduce((best, r) => (Math.abs(+new Date(String(r.t)) - +new Date(c.now)) < Math.abs(+new Date(String(best)) - +new Date(c.now)) ? String(r.t) : best), String(c.weather[0].t))} stroke="#8f9bb0" strokeDasharray="3 3" label={{ value: "now", fill: "#8f9bb0", fontSize: 10, position: "top" }} />
+                        </ComposedChart>
+                      </ResponsiveContainer>
+                    </div>
+                  ) : <Empty>No weather forecast stored yet for {label}. It is fetched every 3 hours.</Empty>}
+                </div>
+                <div>
+                  <p className="mb-1 text-[11.5px] text-muted" title={c.definitions.binding_cnecs}>Binding Core flow-based constraints per hour (Elia elements in green)</p>
+                  {zone === "BE" && c.congestion.length ? (
+                    <div className="h-[190px]">
+                      <ResponsiveContainer>
+                        <ComposedChart data={c.congestion} margin={{ top: 6, right: 8, bottom: 0, left: -8 }}>
+                          <CartesianGrid stroke={C.grid} vertical={false} />
+                          <XAxis dataKey="t" tickFormatter={tick} {...ax} minTickGap={40} />
+                          <YAxis {...ax} width={30} allowDecimals={false} />
+                          <YAxis yAxisId="sp" orientation="right" {...ax} width={44} />
+                          <Tooltip {...tip} labelFormatter={(t) => hourLabel(String(t))} />
+                          <Area dataKey="binding_cnecs" name="Binding constraints, all Core TSOs" stroke="#8b7cf6" fill="#8b7cf6" fillOpacity={0.2} />
+                          <Area dataKey="binding_cnecs_elia" name="of which Elia" stroke="#59b36b" fill="#59b36b" fillOpacity={0.35} />
+                          <Line yAxisId="sp" dataKey="max_shadow_price" name="Highest shadow price (EUR/MW)" stroke="#f59e0b" dot={false} strokeWidth={1.4} />
+                        </ComposedChart>
+                      </ResponsiveContainer>
+                    </div>
+                  ) : <Empty>{zone === "BE" ? "No Core flow-based data stored yet. It is fetched from JAO every 6 hours." : "Flow-based congestion is shown for Belgium."}</Empty>}
+                </div>
+              </div>
+              {zone === "BE" && (
+                <div>
+                  <p className="mb-1 text-[11.5px] text-muted" title={c.definitions.gas}>Gas in and out of Belgium per gas day (GWh/d)</p>
+                  {c.gas.length ? (
+                    <div className="flex flex-wrap gap-2">
+                      {c.gas.slice(-7).map((g) => (
+                        <div key={g.t} className="min-w-[110px] rounded-md border border-line px-2.5 py-1.5 text-[11px]">
+                          <p className="text-faint">{new Date(g.t).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}</p>
+                          <p className="tabular-nums"><span className="text-faint">in</span> <b>{g.entry?.toLocaleString() ?? "n/a"}</b> <span className="text-faint">out</span> <b>{g.exit?.toLocaleString() ?? "n/a"}</b></p>
+                          {g.lng_zeebrugge != null && <p className="tabular-nums text-faint">LNG Zeebrugge {g.lng_zeebrugge.toLocaleString()}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  ) : <Empty>No gas flows stored yet. They are fetched from ENTSOG twice a day.</Empty>}
+                </div>
+              )}
+              <p className="text-[10.5px] text-faint">{c.attribution.join(" · ")}{feedNote ? ` · ${feedNote}` : ""}</p>
+            </div>
+          );
+        }}
+      </Q>
+    </Card>
   );
 }
 

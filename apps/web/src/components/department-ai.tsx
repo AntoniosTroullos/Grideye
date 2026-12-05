@@ -10,6 +10,7 @@ export type DeptAI = {
   insights: { event_id: number; title: string; type: string; priority: string; status: string; data_origin: string; so_what: string | null; next_step: string | null; why: string[] }[];
   themes: { type: string; label: string; events: number; previous: number; trend: "up" | "down" | "flat" }[];
   questions: string[];
+  signals?: { key: string; label: string; value: number; unit: string; detail: string; source: string; link: string; definition: string; forecast?: boolean }[];
 };
 
 /** The department's AI market-intelligence view: what changed for this team, why it matters, what to do next. */
@@ -40,6 +41,18 @@ export function DepartmentAI({ ai }: { ai: DeptAI }) {
           </div>
         )}
       </div>
+
+      {!!ai.signals?.length && (
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-2 px-4 pb-3" aria-label="Live data for this team">
+          {ai.signals.map((g) => (
+            <Link key={g.key} href={g.link} title={g.definition} className="rounded-lg border border-line bg-bg/50 px-3 py-2 hover:border-accent/50">
+              <p className="flex items-center justify-between gap-2 text-[11px] text-faint"><span>{g.label}</span>{g.forecast ? <Badge tone="blue" title="A weather forecast, not a measurement.">forecast</Badge> : <OriginBadge o="live" />}</p>
+              <p className="text-[18px] font-semibold tabular-nums">{g.value.toLocaleString()} <span className="text-[11px] font-normal text-faint">{g.unit}</span></p>
+              <p className="truncate text-[10.5px] text-muted" title={g.detail}>{g.detail} · {g.source}</p>
+            </Link>
+          ))}
+        </div>
+      )}
 
       {ai.insights.length > 0 && (
         <div className="grid gap-2.5 px-4 pb-3 md:grid-cols-2 2xl:grid-cols-4">

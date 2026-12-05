@@ -108,3 +108,81 @@ def build(db: Session, p: Principal, role: str, days: int) -> dict:
         "definition": "Events ranked for this department by relevance, its focus event types, priority and the companies it works with. "
                       "'So what' and 'next step' are stored role implications (analysis, not fact). Counts compare with the previous window of the same length.",
     }
+
+
+# --- Live data signals per department ---------------------------------------------------------
+
+#: Which live signals each department sees first (keys of ``_SIGNALS``).
+ROLE_SIGNALS = {
+    "grid_engineering": ["wind", "congestion", "outages", "tenders", "temperature"],
+    "executive": ["outages", "congestion", "price", "wind", "gas"],
+    "strategy_finance": ["price", "gas", "tenders", "wind"],
+    "market_intel": ["tenders", "price", "congestion", "gas"],
+    "regulatory": ["congestion", "price", "tenders"],
+    "innovation": ["wind", "solar", "congestion", "tenders"],
+}
+
+
+def _series_window(db: Session, key: str, start, end) -> list[tuple]:
+    from ..core.models import MarketObservation
+
+    return db.execute(select(MarketObservation.observed_at, MarketObservation.value).where(
+        MarketObservation.series_key == key, MarketObservation.observed_at >= start, MarketObservation.observed_at < end).order_by(MarketObservation.observed_at)).all()
+
+
+def signals(db: Session, p: Principal, role: str) -> list[dict]:
+    """Short, sourced figures from the live feeds, chosen for the department. Missing feeds are simply absent."""
+    from ..core.models import GridOutage
+
+    now = utcnow()
+    out: dict[str, dict] = {}
+    wind = _series_window(db, "wx.be_offshore.wind100", now, now + timedelta(hours=48))
+    if wind:
+        peak = max(wind, key=lambda r: r[1])
+        out["wind"] = {"label": "Offshore wind, next 48 h", "value": round(sum(v for _, v in wind) / len(wind)), "unit": "km/h at 100 m",
+                       "detail": f"peak {round(peak[1])} km/h on {peak[0]:%a %H:00} UTC", "source": "Open-Meteo forecast", "forecast": True, "link": "/live-grid",
+                       "definition": "Mean forecast wind speed at hub height in the Belgian offshore zone over the next 48 hours."}
+    sun = _series_window(db, "wx.be.solar_radiation", now, now + timedelta(hours=48))
+    if sun:
+        peak = max(sun, key=lambda r: r[1])
+        out["solar"] = {"label": "Solar radiation, next 48 h peak", "value": round(peak[1]), "unit": "W/m²", "detail": f"on {peak[0]:%a %H:00} UTC, central Belgium",
+                        "source": "Open-Meteo forecast", "forecast": True, "link": "/live-grid", "definition": "Highest forecast shortwave radiation in central Belgium in the next 48 hours."}
+    temp = _series_window(db, "wx.be.temperature", now, now + timedelta(hours=72))
+    if temp:
+        low = min(temp, key=lambda r: r[1])
+        out["temperature"] = {"label": "Lowest temperature, next 3 days", "value": round(low[1], 1), "unit": "°C", "detail": f"on {low[0]:%a %H:00} UTC, central Belgium",
+                              "source": "Open-Meteo forecast", "forecast": True, "link": "/live-grid", "definition": "Forecast minimum air temperature; cold spells drive peak load."}
+    cn = _series_window(db, "be.jao.binding_cnecs", now - timedelta(hours=36), now + timedelta(hours=36))
+    if cn:
+        elia = _series_window(db, "be.jao.binding_cnecs_elia", now - timedelta(hours=36), now + timedelta(hours=36))
+        hours_elia = sum(1 for _, v in elia if v > 0)
+        out["congestion"] = {"label": "Binding Core grid constraints", "value": round(sum(v for _, v in cn) / len(cn), 1), "unit": "per hour",
+                             "detail": f"Elia elements binding in {hours_elia} of {len(elia)} hours", "source": "JAO Core flow-based", "link": "/live-grid",
+                             "definition": "Average number of active (binding) flow-based constraints per market hour, latest published days (JAO Core)."}
+    entry = _series_window(db, "be.gas.entry", now - timedelta(days=10), now)
+    if entry:
+        lng = dict(_series_window(db, "be.gas.lng_zeebrugge", now - timedelta(days=10), now))
+        t, v = entry[-1]
+        share = f", {round(100 * lng.get(t, 0) / v)}% LNG at Zeebrugge" if v else ""
+        out["gas"] = {"label": "Gas into Belgium", "value": round(v), "unit": "GWh/d", "detail": f"gas day {t:%d %b}{share}", "source": "ENTSOG (Fluxys)",
+                      "link": "/live-grid", "definition": "Physical gas entering the Belgian transmission network on the latest published gas day."}
+    price = _series_window(db, "be.price.day_ahead", now - timedelta(hours=24), now + timedelta(hours=24))
+    if price:
+        out["price"] = {"label": "Belgian day-ahead price", "value": round(sum(v for _, v in price) / len(price), 1), "unit": "EUR/MWh",
+                        "detail": f"range {round(min(v for _, v in price))} to {round(max(v for _, v in price))}", "source": "ENTSO-E via Energy-Charts", "link": "/market",
+                        "definition": "Mean hourly day-ahead price over the stored hours around now (24 h back, 24 h ahead)."}
+    outs = db.scalars(select(GridOutage).where(GridOutage.status == "active", GridOutage.zone == "BE", GridOutage.start_at <= now, GridOutage.end_at > now)).all()
+    if outs:
+        from ..market.entsoe import unavailable_at
+
+        mw = sum(unavailable_at(o, now) or 0 for o in outs if o.kind == "generation")
+        out["outages"] = {"label": "Belgian generation out of service", "value": round(mw), "unit": "MW", "detail": f"{sum(1 for o in outs if o.outage_type == 'forced')} forced, {len(outs)} outages in total",
+                          "source": "ENTSO-E Transparency", "link": "/live-grid", "definition": "Nominal minus available capacity of Belgian units on outage right now (outages-v1)."}
+    from ..core.models import SourceDocument
+
+    ted = db.execute(select(SourceDocument.event_id, SourceDocument.title).where(SourceDocument.org_id == p.org_id, SourceDocument.url.like("https://ted.europa.eu/%"),
+                                                                                  SourceDocument.retrieved_at >= now - timedelta(days=21)).order_by(SourceDocument.id.desc())).all()
+    if ted:
+        out["tenders"] = {"label": "Grid-equipment tenders and awards", "value": len(ted), "unit": "notices, 21 days", "detail": (ted[0].title or "")[:80],
+                          "source": "EU TED", "link": "/market", "definition": "Cable, transformer, switchgear and power-line notices from buyers in BE, DE, NL and FR on TED."}
+    return [dict(v, key=k) for k in ROLE_SIGNALS.get(role, ROLE_SIGNALS["executive"]) if (v := out.get(k))]

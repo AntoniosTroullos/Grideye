@@ -37,18 +37,24 @@ export function LiveTicker() {
 }
 
 /**
- * Asks the API to refresh public data (market series, live news). The API itself runs it at most once
- * per hour; the browser only asks once per tab every 20 minutes, then reloads data if anything new came in.
+ * Asks the API to refresh public data (market series, news, weather, congestion, gas). The API decides what is due
+ * (market hourly, each other source on its own interval) and fits it in a time budget, so the browser asks every
+ * 10 minutes while a tab is open: calls between market refreshes are the ones that run the other sources.
  */
 function useHourlyRefresh() {
   const qc = useQueryClient();
   useEffect(() => {
     const KEY = "gx-refresh-asked";
-    try {
-      const last = Number(sessionStorage.getItem(KEY) || 0);
-      if (Date.now() - last < 20 * 60_000) return;
-      sessionStorage.setItem(KEY, String(Date.now()));
-    } catch { /* storage unavailable: ask anyway */ }
-    api<{ refreshed: boolean }>("internal/refresh").then((r) => { if (r?.refreshed) qc.invalidateQueries(); }).catch(() => {});
+    const ask = () => {
+      try {
+        const last = Number(sessionStorage.getItem(KEY) || 0);
+        if (Date.now() - last < 10 * 60_000) return;
+        sessionStorage.setItem(KEY, String(Date.now()));
+      } catch { /* storage unavailable: ask anyway */ }
+      api<{ refreshed: boolean }>("internal/refresh").then((r) => { if (r?.refreshed) qc.invalidateQueries(); }).catch(() => {});
+    };
+    ask();
+    const id = setInterval(ask, 10 * 60_000 + 5_000);
+    return () => clearInterval(id);
   }, [qc]);
 }

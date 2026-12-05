@@ -72,11 +72,25 @@ _Last updated: 2026-12-01_
 - Every department keeps the whole market intelligence: a row of links (market feed, global map, companies, live grid, regulation, technology) on Home, and the power-market panel is now shown for every department.
 - The assistant is now a **floating "Ask GRIDEYE" bubble** at the bottom right of every page, with a Chat / Voice switch and a microphone button next to the text box. Text chat uses the existing assistant (offline extractive provider; Anthropic only if a key is set). **Voice is visual only**: it can show the microphone level, but nothing is transcribed, stored or sent, and the panel says so. The header button was removed.
 
+## Catalogue sources, wave 1 (2026-12-05)
+
+GRIDEYE is a non-commercial hackathon prototype (presented Tuesday 8 Dec 2026), so free non-commercial APIs are acceptable for now; each one is labelled and swapped before any commercial use.
+
+- **Feed framework** (`market/feeds.py`): each feed has its own interval, runs inside the public refresh's time budget and records a `MarketIngestRun` (`source` = feed key); keyed feeds stay off until their key is set. Status at `GET /v1/market/feeds`. The browser now asks for a refresh every 10 minutes while a tab is open, so calls between the hourly market refresh run the news sources and feeds (before, the market step used the whole budget and news only ran in the daily cron).
+- **Weather** (Open-Meteo, CC BY 4.0, free API non-commercial): hourly temperature, wind at 100 m, solar radiation, cloud cover for central BE, NL, DE, FR, GB and the Belgian offshore zone; 2 days back, 4 ahead; every 3 h. Series `wx.<point>.<var>`, category `weather`.
+- **Flow-based congestion** (JAO Core publication tool, `/core/api/data/maxNetPos` and `/shadowPrices`): Belgian min/max net position, binding constraints per hour (all and Elia's) and the highest shadow price; every 6 h. The tool's API documentation renders only in a browser, so field names are read defensively and an unrecognised shape is reported in the run, never guessed.
+- **Gas** (ENTSOG Transparency, Fluxys Belgium `BE-TSO-0001`, physical flow, daily): entry, exit and Zeebrugge LNG send-out in GWh/d; every 12 h.
+- **EU tenders** (TED Search API v3): cable, transformer, switchgear and power-line notices (CPV 31321000, 31170000, 31214000, 45231400) from buyers in BE, DE, NL, FR become events through the normal pipeline (usually *contract award*).
+- **More primary sources** as press-page sources (robots.txt respected): CREG, VREG, CWaPE, Brugel, TenneT, 50Hertz, NESO; and a GDELT query for Belgian grid news in all languages. Added on the next `GET /v1/internal/bootstrap`.
+- **Where it shows**: each department's AI view has a row of live signals picked for that team (wind, temperature, congestion, outages, tenders for Grid Engineering; price, gas, tenders for Strategy & Finance; and so on); Live Grid has "What drives the grid" (weather forecast chart, Core congestion chart, gas days).
+- **Not automated**: Elia's own site (hosting capacity, CRM results, project pages) refuses automated clients; Global Energy Monitor is behind a download form; REMIT UMMs, GIE AGSI and Ember need free keys; commercial feeds stay out.
+- **Status: unverified live** until deployed: this build environment has no outbound network, so all four APIs are tested on payloads shaped like their documentation and must be checked on the first live refresh.
+
 ## Tests
 
 | Check | Result |
 |---|---|
-| `pytest -q` (unit + ordered end-to-end demo flow against Postgres, live-data parsers on recorded payload shapes, grid carbon method, Elia parsing, official feeds, press pages, ENTSO-E outages, department insights) | 50 passed |
+| `pytest -q` (unit + ordered end-to-end demo flow against Postgres, live-data parsers on recorded payload shapes, grid carbon method, Elia parsing, official feeds, press pages, ENTSO-E outages, department insights, feeds, TED) | 56 passed |
 | `apps/sim`: `pytest -q` (Energy-Charts parsing, fleet calibration, news rules, end-to-end PyPSA solve with price calibration) | 4 passed |
 | `ruff check app tests` | clean |
 | `alembic check` | no drift |

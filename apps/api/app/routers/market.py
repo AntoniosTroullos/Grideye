@@ -32,6 +32,13 @@ def grid_live(hours: int = 48, p: Principal = Depends(get_principal), db: Sessio
     return grid.live(db, hours)
 
 
+@router.get("/grid/context")
+def grid_context(zone: str = "BE", p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Weather forecast for the zone, Core flow-based congestion and Belgian gas flows from the extra public feeds."""
+    p.require("events:read")
+    return grid.context(db, zone)
+
+
 @router.get("/grid/outages")
 def grid_outages(zone: str | None = None, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     """Planned and forced generation and interconnector outages (ENTSO-E), ongoing and in the next 7 days."""
@@ -42,6 +49,15 @@ def grid_outages(zone: str | None = None, p: Principal = Depends(get_principal),
 def _run_dict(r: MarketIngestRun) -> dict:
     return {"id": r.id, "source": r.source, "started_at": iso(r.started_at), "finished_at": iso(r.finished_at), "status": r.status, "points": r.points,
             "detail": r.detail if r.source != "elia-catalog" else [{"id": d.get("id"), "title": d.get("title"), "license": d.get("license")} for d in r.detail or []], "error": r.error}
+
+
+@router.get("/market/feeds")
+def market_feeds(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Each extra public feed (weather, congestion, gas): whether it is configured, its interval and last run."""
+    p.require("events:read")
+    from ..market import feeds
+
+    return feeds.status(db)
 
 
 @router.get("/market/runs")

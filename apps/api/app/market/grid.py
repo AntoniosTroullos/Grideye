@@ -173,3 +173,42 @@ def live(db: Session, hours: int = 48) -> dict:
     last = max(gen_last)
     return base | {"available": True, "hours": [f["t"] for f in frames], "frames": frames, "default_index": default_index, "tso_check": _tso_check(frames),
                    "last_observed_at": last.isoformat(), "stale": utcnow() - last > STALE_AFTER}
+
+
+def context(db: Session, zone: str = "BE") -> dict:
+    """What surrounds the grid hour by hour: weather forecast for the zone, Core flow-based congestion and Belgian gas flows."""
+    from . import feeds
+
+    now = utcnow()
+    zone = zone.upper()
+    points = [k for k, v in feeds.WX_POINTS.items() if v[0] == zone]
+
+    def rows(keys: list[str], start, end) -> dict[str, list]:
+        got = db.execute(select(MarketObservation.series_key, MarketObservation.observed_at, MarketObservation.value)
+                         .where(MarketObservation.series_key.in_(keys), MarketObservation.observed_at >= start, MarketObservation.observed_at < end)
+                         .order_by(MarketObservation.observed_at)).all()
+        out: dict[str, list] = defaultdict(list)
+        for k, t, v in got:
+            out[k].append((t, v))
+        return out
+
+    wx_keys = [f"wx.{p}.{s}" for p in points for s in ("wind100", "solar_radiation", "temperature")]
+    wx = rows(wx_keys, now - timedelta(hours=24), now + timedelta(hours=96))
+    hours = sorted({t for v in wx.values() for t, _ in v})
+    lookup = {k: dict(v) for k, v in wx.items()}
+    weather = [{"t": t.isoformat(), **{f"{p}.{s}": lookup.get(f"wx.{p}.{s}", {}).get(t) for p in points for s in ("wind100", "solar_radiation", "temperature")}} for t in hours]
+    jao = rows(["be.jao.binding_cnecs", "be.jao.binding_cnecs_elia", "be.jao.max_shadow_price", "be.jao.min_net_pos", "be.jao.max_net_pos"], now - timedelta(days=3), now + timedelta(days=2))
+    jt = sorted({t for v in jao.values() for t, _ in v})
+    jl = {k: dict(v) for k, v in jao.items()}
+    congestion = [{"t": t.isoformat(), **{k.split(".")[-1]: jl.get(k, {}).get(t) for k in jl}} for t in jt]
+    gas = rows(["be.gas.entry", "be.gas.exit", "be.gas.lng_zeebrugge"], now - timedelta(days=14), now + timedelta(days=1))
+    gt = sorted({t for v in gas.values() for t, _ in v})
+    gl = {k: dict(v) for k, v in gas.items()}
+    gas_days = [{"t": t.isoformat(), **{k.split(".")[-1]: gl.get(k, {}).get(t) for k in gl}} for t in gt]
+    labels = {p: feeds.WX_POINTS[p][1] for p in points}
+    return {"zone": zone, "now": now.isoformat(), "points": labels, "weather": weather, "congestion": congestion, "gas": gas_days, "feeds": feeds.status(db),
+            "attribution": [feeds.WX_ATTRIBUTION, feeds.JAO_ATTRIBUTION, feeds.ENTSOG_ATTRIBUTION],
+            "definitions": {"wind100": "Forecast wind speed at 100 m (typical hub height), km/h.", "solar_radiation": "Forecast shortwave solar radiation, W/m².",
+                            "binding_cnecs": "Flow-based constraints (critical network elements) that limited the Core day-ahead market in that hour; 'Elia' = elements operated by Elia.",
+                            "max_shadow_price": "Highest shadow price among that hour's binding constraints (EUR/MW): what one more MW of capacity on it was worth to the market.",
+                            "gas": "Physical gas flow into (entry) and out of (exit) the Belgian Fluxys network per gas day, GWh/d; LNG = send-out at Zeebrugge."}}

@@ -12,7 +12,7 @@ import json
 import re
 import time
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -334,4 +334,67 @@ class PressPageAdapter:
         log.append({"ok": True, "items": len(items)})
         if not items:
             raise FetchError("No headlines recognised on the page (layout may have changed)")
+        return items
+
+
+# --- EU public procurement: TED Search API (v3) ---
+
+TED_SEARCH = "https://api.ted.europa.eu/v3/notices/search"
+TED_FIELDS = ["publication-number", "notice-title", "buyer-name", "organisation-country-buyer", "publication-date", "notice-type", "classification-cpv", "links"]
+_TED_LANGS = ("eng", "fra", "nld", "deu")
+
+
+def _ted_text(v) -> str:
+    """TED returns multilingual fields as {"eng": "..."} or {"eng": ["..."]}, plain fields as lists."""
+    if isinstance(v, dict):
+        for lang in (*_TED_LANGS, *v.keys()):
+            if lang in v:
+                return _ted_text(v[lang])
+        return ""
+    if isinstance(v, list):
+        return "; ".join(dict.fromkeys(_ted_text(x) for x in v if x))
+    return str(v or "")
+
+
+def parse_ted(payload: dict) -> list[RawItem]:
+    items = []
+    for n in payload.get("notices") or []:
+        pub = _ted_text(n.get("publication-number"))
+        title = _ted_text(n.get("notice-title"))
+        if not pub or not title:
+            continue
+        buyer, country = _ted_text(n.get("buyer-name")), _ted_text(n.get("organisation-country-buyer"))
+        ntype = _ted_text(n.get("notice-type")).replace("-", " ")
+        date = _ted_text(n.get("publication-date"))[:10]
+        published = None
+        try:
+            published = datetime.fromisoformat(date).replace(tzinfo=UTC) if date else None
+        except ValueError:
+            pass
+        kind = "Contract award" if "can" in ntype.lower() or "award" in ntype.lower() else "Tender"
+        summary = f"{kind} notice ({ntype}) published on TED by {buyer or 'a contracting authority'} ({country}). CPV: {_ted_text(n.get('classification-cpv'))[:120]}."
+        items.append(RawItem(url=f"https://ted.europa.eu/en/notice/-/detail/{pub}", title=f"{kind}: {title}"[:400], summary=summary, published_at=published,
+                             publisher=buyer or "TED (EU Tenders Electronic Daily)", extra={"via": "TED", "publication_number": pub, "notice_type": ntype}))
+    return items
+
+
+class TedAdapter:
+    """Recent TED notices matching an expert-search query (``url`` holds the query). Public API, no key."""
+
+    def __init__(self, query: str, limit: int = 50):
+        self.query, self.limit = query, limit
+
+    def fetch(self, log: list) -> list[RawItem]:
+        s = get_settings()
+        since = (datetime.now(UTC) - timedelta(days=21)).strftime("%Y%m%d")
+        body = {"query": f"({self.query}) AND publication-date>={since} SORT BY publication-date DESC", "fields": TED_FIELDS, "limit": self.limit, "page": 1}
+        try:
+            with httpx.Client(timeout=s.ingestion_timeout_seconds, headers={"User-Agent": s.ingestion_user_agent}) as client:
+                r = client.post(TED_SEARCH, json=body)
+        except httpx.HTTPError as e:
+            raise FetchError(f"{type(e).__name__}: {e}") from e
+        if r.status_code >= 400:
+            raise FetchError(f"HTTP {r.status_code}: {r.text[:200]}")
+        items = parse_ted(r.json())
+        log.append({"ok": True, "items": len(items)})
         return items

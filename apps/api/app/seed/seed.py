@@ -161,6 +161,24 @@ OFFICIAL_NEWSROOMS = [
     ("amprion-press", "Amprion press releases", "Amprion", "tso", "https://www.amprion.net/Press/Press-Releases/Press-Releases.html", "Headlines are rendered by script; none in the page HTML."),
 ]
 
+TED_TERMS = ("TED (Tenders Electronic Daily), EU Publications Office: public procurement notices, free reuse with acknowledgement "
+             "of the source (EU legal notice). Notice title, buyer and link only; the notice stays on TED.")
+#: Grid-equipment tenders and awards: power cables, transformers, switchgear and power-line works, buyers in BE, DE, NL, FR.
+TED_GRID_QUERY = "classification-cpv IN (31321000 31170000 31214000 45231400) AND organisation-country-buyer IN (BEL DEU NLD FRA)"
+#: Further primary sources from the data-source catalogue (Dec 2026): (key, name, publisher, category, adapter, url, trust tier, minutes, terms).
+CATALOGUE_SOURCES = [
+    ("ted-grid-equipment", "EU tenders and awards: grid equipment (TED)", "EU Publications Office (TED)", "procurement", "ted", TED_GRID_QUERY, 1, 360, TED_TERMS),
+    ("creg-publications", "CREG publications (federal regulator)", "CREG", "regulator", "press_page", "https://www.creg.be/en/publications", 1, 180, PRESS_TERMS),
+    ("vreg-news", "VREG news (Flemish regulator)", "VREG", "regulator", "press_page", "https://www.vreg.be/nl/nieuws", 1, 180, PRESS_TERMS),
+    ("cwape-news", "CWaPE news (Walloon regulator)", "CWaPE", "regulator", "press_page", "https://www.cwape.be/actualites", 1, 180, PRESS_TERMS),
+    ("brugel-news", "Brugel news (Brussels regulator)", "Brugel", "regulator", "press_page", "https://www.brugel.brussels/actualites", 1, 180, PRESS_TERMS),
+    ("tennet-news", "TenneT news", "TenneT", "tso", "press_page", "https://www.tennet.eu/news", 1, 120, PRESS_TERMS),
+    ("50hertz-news", "50Hertz news", "50Hertz Transmission", "tso", "press_page", "https://www.50hertz.com/en/News", 1, 120, PRESS_TERMS),
+    ("neso-news", "NESO news (GB system operator)", "National Energy System Operator", "tso", "press_page", "https://www.neso.energy/news", 1, 120, PRESS_TERMS),
+    ("gdelt-belgium", "GDELT: Belgian grid and energy news (all languages)", "GDELT Project (aggregated outlets)", "news", "gdelt",
+     '(Elia OR Fluvius OR CREG OR Ventilus OR "Boucle du Hainaut" OR "Princess Elisabeth" OR Doel OR Tihange) sourcecountry:belgium', 3, 60, GDELT_TERMS),
+]
+
 # Relationships stated in the organization's strategy brief (Dec 2026): (from, to, type, description).
 STRATEGY_RELATIONSHIPS = [
     ("Elia Group", "WindGrid", "owns", "International growth arm (M&A vehicle)"),
@@ -220,6 +238,13 @@ def sync_reference(db: Session) -> dict:
             else:
                 db.add(Source(org_id=org.id, key=key, name=name, publisher=pub, category=cat, adapter="press_page", url=url, trust_tier=1, is_active=off is None,
                               fetch_interval_minutes=60, terms_note=note, data_origin="live"))
+                stats["sources_added"] += 1
+        for key, name, pub, cat, adapter, url, tier, minutes, terms in CATALOGUE_SOURCES:
+            if key in sources:
+                sources[key].url, sources[key].name = url, name
+            else:
+                db.add(Source(org_id=org.id, key=key, name=name, publisher=pub, category=cat, adapter=adapter, url=url, trust_tier=tier, is_active=True,
+                              fetch_interval_minutes=minutes, terms_note=terms, data_origin="live"))
                 stats["sources_added"] += 1
         existing = {(r.from_company_id, r.to_company_id, r.relation_type) for r in db.scalars(select(CompanyRelationship).where(CompanyRelationship.org_id == org.id))}
         for a, b, rel, desc in STRATEGY_RELATIONSHIPS:

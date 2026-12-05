@@ -189,7 +189,9 @@ def test_gdelt_items_flow_through_the_pipeline(db):
 
 def test_public_refresh_is_rate_limited(client, db, monkeypatch):
     from app.core.models import MarketIngestRun
+    from app.market import feeds
 
+    monkeypatch.setattr(feeds, "FEEDS", [])  # no network in tests
     db.add(MarketIngestRun(source="energy-charts", status="success"))
     for s in db.query(Source):
         s.last_fetched_at = utcnow()  # every source fetched just now: nothing is due

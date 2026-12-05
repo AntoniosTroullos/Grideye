@@ -197,8 +197,9 @@ def build(db: Session, p: Principal, role: str, days: int = 30) -> dict:
     else:
         kpis, panels = [], {}
     from .insights import build as build_insights
+    from .insights import signals
 
-    return {"role": role, "kpis": kpis, "panels": panels, "ai": build_insights(db, p, role, days), **common}
+    return {"role": role, "kpis": kpis, "panels": panels, "ai": build_insights(db, p, role, days) | {"signals": signals(db, p, role)}, **common}
 
 
 def _weighted_irr(projects):

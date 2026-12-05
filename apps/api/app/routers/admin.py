@@ -154,7 +154,7 @@ def cron_ingest(authorization: str | None = Header(default=None), db: Session = 
         raise HTTPException(401, "Unauthorized")
     out = []
     for org in db.scalars(select(Organization)):
-        for s in db.scalars(select(Source).where(Source.org_id == org.id, Source.adapter.in_(("rss", "gdelt", "press_page")), Source.is_active.is_(True))):
+        for s in db.scalars(select(Source).where(Source.org_id == org.id, Source.adapter.in_(("rss", "gdelt", "press_page", "ted")), Source.is_active.is_(True))):
             r = run_source(db, s)
             out.append({"source": s.key, "status": r.status, "new": r.new_documents})
         _retrain_noise(db, org.id)
@@ -164,8 +164,11 @@ def cron_ingest(authorization: str | None = Header(default=None), db: Session = 
     from ..market import outages as outage_service
 
     o = outage_service.ingest(db) if get_settings().entsoe_api_token else None
+    from ..market import feeds
+
+    feed_runs = [{"feed": f.key, "status": feeds.run(db, f).status} for f in feeds.FEEDS if f.configured()]
     return {"runs": out, "market": {"status": m.status, "points": m.points, "error": m.error},
-            "outages": {"status": o.status, "outages": o.points, "error": o.error} if o else {"status": "not_configured"}}
+            "outages": {"status": o.status, "outages": o.points, "error": o.error} if o else {"status": "not_configured"}, "feeds": feed_runs}
 
 
 @router.get("/internal/bootstrap")
@@ -239,12 +242,16 @@ def public_refresh(db: Session = Depends(get_db)):
     # Outages every 3 hours, only with a token, and only if the market step left room in the 60 s limit.
     outage_run = outage_service.ingest(db) if outage_service.due(db) and time.monotonic() - started < 25 else None
     outage_out = {"status": outage_run.status, "outages": outage_run.points, "error": outage_run.error} if outage_run else None
+    from ..market import feeds
+
+    # Weather, congestion and gas feeds, each on its own interval, while the budget allows.
+    feed_out = feeds.refresh_due(db, started + 30)
     out: list[dict] = []
     noise_stats: dict = {}
     for org in db.scalars(select(Organization)):
         # Only sources due by their own interval, least recently fetched first (repeatedly failing ones last), within a
         # time budget: the function stops at 60 s, so sources that do not fit run first on the next call.
-        pending = [s for s in db.scalars(select(Source).where(Source.org_id == org.id, Source.adapter.in_(("rss", "gdelt", "press_page")), Source.is_active.is_(True))
+        pending = [s for s in db.scalars(select(Source).where(Source.org_id == org.id, Source.adapter.in_(("rss", "gdelt", "press_page", "ted")), Source.is_active.is_(True))
                                          .order_by(Source.consecutive_failures > 2, Source.last_fetched_at.asc().nulls_first(), Source.id))
                    if not s.last_fetched_at or now - s.last_fetched_at >= timedelta(minutes=max(55, (s.fetch_interval_minutes or 60) - 5))]
         for s in pending:
@@ -255,7 +262,7 @@ def public_refresh(db: Session = Depends(get_db)):
             out.append({"source": s.key, "status": r.status, "fetched": r.fetched, "new": r.new_documents, "events_created": r.events_created, "error": r.error})
         if any(o["status"] not in ("deferred",) for o in out):
             noise_stats = _retrain_noise(db, org.id)
-    if not market_due and not out and not outage_run:
+    if not market_due and not out and not outage_run and not feed_out:
         return {"refreshed": False, "detail": "Refreshed less than an hour ago.", "last_run": {"status": last.status, "points": last.points, "started_at": iso(last.started_at)}}
-    return {"refreshed": True, "elia_catalog": elia, "noise_filter": noise_stats, "outages": outage_out,
+    return {"refreshed": True, "elia_catalog": elia, "noise_filter": noise_stats, "outages": outage_out, "feeds": feed_out,
             "market": {"status": m.status, "points": m.points, "detail": m.detail} if m else {"status": "fresh"}, "sources": out}
