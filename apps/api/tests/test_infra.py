@@ -83,3 +83,13 @@ def test_research_memory_is_personal(client, as_user):
     assert m["profile"]["name"] and m["prompts"]
     assert any(t["title"] == "memory check" for t in m["recent_topics"])
     assert client.get("/v1/research/memory").status_code == 401
+
+
+def test_elia_group_assets_are_tagged():
+    from app.infra.service import grid_geojson
+    g = grid_geojson()
+    ops = {f["properties"]["operator"] for f in g["substations"]["features"]}
+    assert {"Elia", "50Hertz", None} <= ops
+    doel = [f for f in g["substations"]["features"] if f["properties"]["name"] == "Doel"]
+    assert doel and all(f["properties"]["operator"] == "Elia" for f in doel)
+    assert any(f["properties"]["operator"] for f in g["tyndp"]["features"])

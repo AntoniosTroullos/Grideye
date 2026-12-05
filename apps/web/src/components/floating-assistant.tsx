@@ -75,7 +75,7 @@ export function ChatDock({ open, ctx, navWidth, onOpen, onClose }: {
 
   const first = me.name.split(" ")[0];
   const hour = new Date().getHours();
-  const greeting = `${hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}, ${first}. What should we look into?`;
+  const greeting = `${hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}, ${first}. What would you like to know${topicFor(path, pending.ctx)}?`;
   const list = (convs.data ?? []).filter((c) => !filter || c.title.toLowerCase().includes(filter.toLowerCase()));
   const groups = groupByDay(list);
   const activeTitle = convs.data?.find((c) => c.id === active)?.title;
@@ -206,6 +206,17 @@ export function ChatDock({ open, ctx, navWidth, onOpen, onClose }: {
       )}
     </>
   );
+}
+
+/** The greeting follows where the chat was opened from: "…know about the grid?", "…about this company?". */
+function topicFor(path: string, ctx: AssistantCtx): string {
+  if (ctx?.type === "company") return ` about ${ctx.label ?? "this company"}`;
+  if (ctx?.type === "event") return " about this event";
+  const t: [string, string][] = [["/infrastructure", " about the grid"], ["/live-grid", " about the live grid"], ["/simulation", " about the market simulation"],
+    ["/market", " about the market"], ["/regulatory", " about regulation and policy"], ["/projects", " about our projects"], ["/companies", " about companies and partners"],
+    ["/strategy", " about our strategy"], ["/innovation", " about innovation and technology"], ["/alerts", " about risks and alerts"], ["/knowledge", " from our internal knowledge"],
+    ["/map", " about what is happening where"], ["/scenarios", " about our scenarios"]];
+  return t.find(([p]) => path.startsWith(p))?.[1] ?? "";
 }
 
 function contextFromPath(path: string): AssistantCtx {

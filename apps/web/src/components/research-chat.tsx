@@ -99,7 +99,7 @@ export function ResearchChat({ context, conversationId, compact, initialQuestion
   if (full && empty) {
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 pb-[12vh]">
-        <h2 className="mb-6 text-center text-[26px] font-medium tracking-tight text-fg">{greeting ?? "What should we look into?"}</h2>
+        <h2 className="mb-6 text-center text-[26px] font-medium tracking-tight text-fg">{greeting ?? "What would you like to know?"}</h2>
         <div className="w-full max-w-3xl">
           {contextLine}
           {composer}

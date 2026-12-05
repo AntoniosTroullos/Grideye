@@ -26,9 +26,50 @@ TSO = {"BE": "Elia", "NL": "TenneT NL", "LU": "Creos", "FR": "RTE", "DE": "50Her
 ELIA_GROUP = {"BE": "Elia Transmission Belgium", "DE": "50Hertz (north-east Germany)"}
 
 
+# 50Hertz control area (Berlin, Brandenburg, Mecklenburg-Vorpommern, Saxony, Saxony-Anhalt, Thuringia, Hamburg),
+# a coarse outline good enough to tag 220-380 kV assets on the map. Elia = everything in Belgium.
+_50HZ = [(9.7, 53.75), (11.0, 54.25), (14.4, 54.3), (14.4, 53.3), (14.9, 52.4), (14.6, 51.0), (15.05, 50.85), (14.3, 50.85),
+         (12.1, 50.2), (11.9, 50.45), (10.1, 50.5), (9.9, 51.35), (10.6, 51.6), (10.75, 52.6), (11.0, 52.95), (10.6, 53.4), (9.7, 53.4)]
+
+
+def _in_poly(lon: float, lat: float, poly: list[tuple[float, float]]) -> bool:
+    inside, j = False, len(poly) - 1
+    for i in range(len(poly)):
+        xi, yi = poly[i]
+        xj, yj = poly[j]
+        if (yi > lat) != (yj > lat) and lon < (xj - xi) * (lat - yi) / (yj - yi) + xi:
+            inside = not inside
+        j = i
+    return inside
+
+
+def elia_operator(bus: dict) -> str | None:
+    """'Elia' for Belgian buses, '50Hertz' inside the 50Hertz control area, else None (approximate, by location)."""
+    if bus.get("country") == "BE":
+        return "Elia"
+    if bus.get("country") == "DE" and _in_poly(bus["lon"], bus["lat"], _50HZ):
+        return "50Hertz"
+    return None
+
+
+def _op(*buses: dict) -> str | None:
+    ops = [o for o in (elia_operator(b) for b in buses) if o]
+    return ops[0] if ops else None
+
+
 def _source() -> dict:
     d = dataset()
     return {"dataset": d["dataset"], "license": d["license"], "attribution": d["attribution"], "as_of": d["as_of"]}
+
+
+def _op_point(coords: list, buses: list[dict]) -> str | None:
+    """Elia Group if either end of a planned line is nearest to an Elia or 50Hertz substation (by location, approximate)."""
+    ends = []
+    for lon, lat in (coords[0], coords[-1]):
+        b = min(buses, key=lambda x: (x["lon"] - lon) ** 2 + (x["lat"] - lat) ** 2)
+        if (b["lon"] - lon) ** 2 + (b["lat"] - lat) ** 2 < 0.3 ** 2:
+            ends.append(b)
+    return _op(*ends)
 
 
 @lru_cache(maxsize=1)
@@ -43,17 +84,19 @@ def grid_geojson() -> dict:
     lines = [{"type": "Feature", "geometry": {"type": "LineString", "coordinates": ln["coords"]},
               "properties": {"id": ln["id"], "kv": ln["kv"], "circuits": ln["circuits"], "km": ln["km"], "underground": ln["underground"], "status": "under_construction" if ln["uc"] else "in_service",
                              "tie_line": ln["tie"], "name": f"{buses[ln['b0']]['name']} – {buses[ln['b1']]['name']}",
-                             "countries": sorted({c for c in (buses[ln["b0"]].get("country"), buses[ln["b1"]].get("country")) if c})}}
+                             "countries": sorted({c for c in (buses[ln["b0"]].get("country"), buses[ln["b1"]].get("country")) if c}),
+                             "operator": _op(buses[ln["b0"]], buses[ln["b1"]])}}
              for ln in d["lines"] if len(ln["coords"]) >= 2]
     links = [{"type": "Feature", "geometry": {"type": "LineString", "coordinates": lk["coords"]},
-              "properties": {"id": lk["id"], "km": lk["km"], "status": "under_construction" if lk["uc"] else "in_service", "mw": lk["mw"], "name": lk["name"] or "HVDC link"}}
+              "properties": {"id": lk["id"], "km": lk["km"], "status": "under_construction" if lk["uc"] else "in_service", "mw": lk["mw"], "name": lk["name"] or "HVDC link",
+                             "operator": _op(*(buses[x] for x in (lk["b0"], lk["b1"]) if x in buses))}}
              for lk in d["links"] if len(lk["coords"]) >= 2]
     subs = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [b["lon"], b["lat"]]},
              "properties": {"id": b["id"], "name": b["name"], "kv": b["kv"], "country": b.get("country"), "symbol": b["symbol"], "hvdc": b["dc"],
-                            "status": "under_construction" if b["uc"] else "in_service", "lines": degree.get(b["id"], 0)}}
+                            "status": "under_construction" if b["uc"] else "in_service", "lines": degree.get(b["id"], 0), "operator": elia_operator(b)}}
             for b in d["buses"] if b["symbol"] != "joint"]
     projects = [{"type": "Feature", "geometry": {"type": "LineString", "coordinates": p["coords"]},
-                 "properties": {k: p[k] for k in ("id", "kind", "status", "build_year", "kv", "km", "url", "tyndp_id")}} for p in d["projects"]]
+                 "properties": {**{k: p[k] for k in ("id", "kind", "status", "build_year", "kv", "km", "url", "tyndp_id")}, "operator": _op_point(p["coords"], d["buses"])}} for p in d["projects"]]
     fc = lambda f: {"type": "FeatureCollection", "features": f}
     return {"lines": fc(lines), "links": fc(links), "substations": fc(subs), "tyndp": fc(projects), "source": _source(),
             "tyndp_attribution": d["projects_attribution"], "data_origin": "public_reference"}

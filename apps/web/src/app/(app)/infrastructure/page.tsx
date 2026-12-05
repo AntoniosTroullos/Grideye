@@ -10,7 +10,7 @@ import { num } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { useShell } from "@/components/shell-context";
 import { SyntheticModel } from "@/components/synthetic-model";
-import { FUEL_COLOR, KV_COLOR, priceColor, type Impact, type InfraData, type InfraToggle } from "@/components/infra-map";
+import { FUEL_COLOR, KV_COLOR, OPERATOR_COLOR, REL_COLOR, fuelGroup, priceColor, type Impact, type InfraData, type InfraToggle } from "@/components/infra-map";
 import { Badge, Button, Card, Empty, ErrorState, Input, Kpi, Meter, OriginBadge, PriorityBadge, Q, Select, StatusBadge, Tabs, useDebounced } from "@/components/ui";
 
 const InfraMap = dynamic(() => import("@/components/infra-map").then((m) => m.InfraMap), { ssr: false, loading: () => <div className="flex h-full items-center justify-center text-[12px] text-faint">Loading map…</div> });
@@ -65,44 +65,161 @@ function Infrastructure() {
 
 // ------------------------------------------------------------------------------------------- Map
 
-const LAYER_GROUPS: { group: string; items: { key: keyof InfraToggle; label: string; swatch: React.ReactNode; note: string }[] }[] = [
-  { group: "Grid", items: [
-    { key: "lines", label: "Transmission lines", swatch: <span className="flex gap-0.5">{[380, 300, 220].map((k) => <span key={k} className="h-1 w-2.5 rounded" style={{ background: KV_COLOR[k] }} />)}</span>, note: "380 / 300 / 220 kV. Dashed = under construction." },
+type Metric = { v: string; label: string; def: string };
+type LayerDef = { key: string; label: string; swatch: React.ReactNode; note: string };
+
+const GRID_LAYERS: { group: string; items: (LayerDef & { key: keyof InfraToggle })[] }[] = [
+  { group: "Elia Group", items: [
+    { key: "elia", label: "Elia Group assets", swatch: <span className="flex gap-0.5"><span className="h-1.5 w-2.5 rounded" style={{ background: OPERATOR_COLOR.Elia }} /><span className="h-1.5 w-2.5 rounded" style={{ background: OPERATOR_COLOR["50Hertz"] }} /></span>,
+      note: "Elia (Belgium, orange) and 50Hertz (north-east Germany, green) lines, substations and HVDC links. Assigned by location, approximate." },
+    { key: "eliaProjects", label: "Elia Group projects", swatch: <span className="h-2.5 w-2.5 rounded-full border-2" style={{ borderColor: OPERATOR_COLOR.Elia }} />,
+      note: "Tracked projects (Princess Elisabeth Island, Ventilus, Boucle du Hainaut, …) and TYNDP 2020 lines ending in the Elia or 50Hertz area." },
+  ] },
+  { group: "Relationships", items: [
+    { key: "partners", label: "Partners & relationships", swatch: <span className="h-2.5 w-2.5 rounded-full border-2" style={{ borderColor: REL_COLOR.partner }} />,
+      note: "Companies by relationship to us (partner, supplier, competitor, …) and the links between them." },
+  ] },
+  { group: "Transmission grid", items: [
+    { key: "lines", label: "Transmission lines", swatch: <span className="flex gap-0.5">{[380, 300, 220].map((k) => <span key={k} className="h-1 w-2.5 rounded" style={{ background: KV_COLOR[k] }} />)}</span>, note: "380 / 300 / 220 kV, all TSOs. Dashed = under construction." },
     { key: "links", label: "HVDC links", swatch: <span className="h-1 w-5 rounded bg-[#e879f9]" />, note: "Interconnectors and offshore links." },
     { key: "substations", label: "Substations", swatch: <span className="h-2 w-2 rounded-full border border-cyan bg-white" />, note: "220 kV and above. Click one to screen a connection." },
-    { key: "tyndp", label: "Planned lines (TYNDP 2020)", swatch: <span className="h-0.5 w-5 border-t-2 border-dashed border-[#f59e0b]" />, note: "Straight line between project ends, not the route." },
-    { key: "projects", label: "Tracked Belgian projects", swatch: <span className="h-2.5 w-2.5 rounded-full border-2 border-[#f59e0b]" />, note: "Princess Elisabeth Island, Ventilus, Boucle du Hainaut, …" },
-  ] },
-  { group: "Generation", items: [{ key: "plants", label: "Power plants ≥ 50 MW", swatch: <span className="h-2.5 w-2.5 rounded-full bg-[#facc15]/70" />, note: "Colour = fuel, size = MW. WRI GPPD, data to 2021." }] },
-  { group: "Markets & intelligence", items: [
-    { key: "prices", label: "Day-ahead price by zone", swatch: <span className="h-2.5 w-4 rounded-sm bg-gradient-to-r from-[#0891b2] to-[#db2777]" />, note: "Latest complete hour, EUR/MWh (ENTSO-E via Energy-Charts)." },
-    { key: "events", label: "Located events", swatch: <span className="h-2.5 w-2.5 rounded-full bg-crit/60" />, note: "Events placed at city precision or better. Colour = priority." },
+    { key: "tyndp", label: "Other planned lines (TYNDP 2020)", swatch: <span className="h-0.5 w-5 border-t-2 border-dashed border-[#94a3b8]" />, note: "Outside the Elia Group area. Straight line between project ends, not the route." },
   ] },
 ];
+const MARKET_LAYERS: (LayerDef & { key: keyof InfraToggle })[] = [
+  { key: "prices", label: "Day-ahead price by zone", swatch: <span className="h-2.5 w-4 rounded-sm bg-gradient-to-r from-[#0891b2] to-[#db2777]" />, note: "Latest complete hour, EUR/MWh (ENTSO-E via Energy-Charts)." },
+  { key: "events", label: "Located events", swatch: <span className="h-2.5 w-2.5 rounded-full bg-crit/60" />, note: "Events placed at city precision or better. Colour = priority." },
+];
+const FUEL_NOTE: Record<string, string> = {
+  Nuclear: "Baseload; the largest sites set the reference incident.", Gas: "CCGT/OCGT, the main flexible thermal fleet.", Coal: "Hard coal and lignite.", Oil: "Mostly peakers and reserve.",
+  Hydro: "Run-of-river, reservoir and pumped hydro (WRI does not split them).", Storage: "Battery and other storage in WRI (sparse).", Wind: "Onshore and offshore wind farms.",
+  Solar: "Utility-scale PV ≥ 50 MW (rooftop not included).", Bioenergy: "Biomass and waste-to-energy.", Other: "Cogeneration, tidal and unclassified.",
+};
+
+const fmtGW = (mw: number) => (mw >= 1000 ? `${num(mw / 1000, 1)} GW` : `${num(mw)} MW`);
+
+/** The 2–3 numbers a grid engineer looks at first for each layer, computed from the data on the map. */
+function layerMetrics(d: { grid?: Grid; plants?: FC; projects?: Projects; companies?: FC; relationships?: FC; events?: FC; prices: Record<string, number | null> }) {
+  const out: Record<string, Metric[]> = {};
+  const props = (fc?: FC) => (fc?.features ?? []).map((f) => f.properties as Record<string, unknown>);
+  const lines = props(d.grid?.lines), links = props(d.grid?.links), subs = props(d.grid?.substations), tyndp = props(d.grid?.tyndp);
+  const ckm = (ls: Record<string, unknown>[]) => ls.reduce((a, l) => a + Number(l.km || 0) * Number(l.circuits || 1), 0);
+  if (lines.length) {
+    const tot = ckm(lines);
+    out.lines = [
+      { v: `${num(tot)} km`, label: "circuit", def: "Route length × circuits, all 220–380 kV lines on the map." },
+      { v: `${num((100 * ckm(lines.filter((l) => l.kv === 380))) / (tot || 1))}%`, label: "380 kV", def: "Share of circuit length at 380 kV, the bulk-transfer backbone." },
+      { v: num(lines.filter((l) => l.tie_line).length), label: "cross-border", def: "AC lines that cross a national border (interconnection)." },
+    ];
+  }
+  if (links.length) out.links = [
+    { v: num(links.length), label: "links", def: "HVDC links on the map." },
+    { v: num(links.filter((l) => l.status !== "in_service").length), label: "building", def: "HVDC links under construction in the dataset (2022). The extract carries no reliable MW rating, so none is shown." },
+    { v: `${num(links.reduce((a, l) => a + Number(l.km || 0), 0))} km`, label: "length", def: "Total route length of the HVDC links." },
+  ];
+  if (subs.length) out.substations = [
+    { v: num(subs.length), label: "total", def: "Substations of 220 kV and above." },
+    { v: num(subs.filter((x) => x.kv === 380).length), label: "380 kV", def: "Substations on the 380 kV backbone, where large connections usually land." },
+    { v: num(subs.filter((x) => x.hvdc).length), label: "HVDC conv.", def: "Substations with an HVDC converter." },
+  ];
+  const el = lines.filter((l) => l.operator), elSubs = subs.filter((x) => x.operator), elLinks = links.filter((l) => l.operator);
+  if (el.length) out.elia = [
+    { v: `${num(ckm(el.filter((l) => l.operator === "Elia")))} km`, label: "Elia circuit", def: `220–380 kV circuit length in Belgium (${num(elSubs.filter((x) => x.operator === "Elia").length)} substations). Elia's 150 kV and lower grid is not in the dataset.` },
+    { v: `${num(ckm(el.filter((l) => l.operator === "50Hertz")))} km`, label: "50Hertz circuit", def: `220–380 kV circuit length in the 50Hertz control area, assigned by location (${num(elSubs.filter((x) => x.operator === "50Hertz").length)} substations).` },
+    { v: num(el.filter((l) => l.tie_line).length + elLinks.length), label: "interconn.", def: "Cross-border AC lines plus HVDC links that end in the Elia Group area." },
+  ];
+  const elT = tyndp.filter((t) => t.operator);
+  out.eliaProjects = [
+    { v: num(d.projects?.projects.length ?? 0), label: "tracked", def: "Elia Group projects GRIDEYE follows with their news." },
+    { v: num(elT.length), label: "TYNDP lines", def: "TYNDP 2020 transmission projects with an end in the Elia or 50Hertz area." },
+    { v: `${num(elT.reduce((a, t) => a + Number(t.km || 0), 0))} km`, label: "planned", def: "Route length of those TYNDP projects (straight-line where no route is given)." },
+  ];
+  const oT = tyndp.filter((t) => !t.operator);
+  if (oT.length) out.tyndp = [
+    { v: num(oT.length), label: "projects", def: "Other TYNDP 2020 transmission projects on the map." },
+    { v: num(oT.filter((t) => t.status === "under_construction").length), label: "building", def: "Of those, under construction in TYNDP 2020." },
+  ];
+  const cos = props(d.companies);
+  if (cos.length) out.partners = [
+    { v: num(cos.filter((c) => c.relationship === "partner").length), label: "partners", def: "Companies we partner or co-invest with." },
+    { v: num(cos.filter((c) => c.relationship === "supplier").length), label: "suppliers", def: "Suppliers of equipment and services." },
+    { v: num(cos.filter((c) => c.relationship === "competitor").length), label: "competitors", def: "Competitors from the strategy brief." },
+  ];
+  const pl = props(d.plants);
+  for (const g of Object.keys(FUEL_COLOR)) {
+    const ps = pl.filter((p) => p.group === g);
+    if (!ps.length) continue;
+    const mw = ps.reduce((a, p) => a + Number(p.capacity_mw || 0), 0);
+    out[`fuel:${g}`] = [
+      { v: fmtGW(mw), label: "installed", def: "Installed capacity of plants ≥ 50 MW (WRI GPPD, data to 2021)." },
+      { v: num(ps.length), label: "sites", def: "Number of plants ≥ 50 MW." },
+      { v: fmtGW(Math.max(...ps.map((p) => Number(p.capacity_mw || 0)))), label: "largest", def: "Largest single site: the biggest possible infeed loss from this technology (compare with the 3 GW Continental Europe reference incident)." },
+    ];
+  }
+  const ev = props(d.events);
+  if (ev.length) out.events = [
+    { v: num(ev.length), label: "located", def: "Events of the last 90 days placed at city precision or better." },
+    { v: num(ev.filter((e) => e.priority === "P0" || e.priority === "P1").length), label: "P0/P1", def: "Of those, critical or high priority." },
+  ];
+  const pv = Object.values(d.prices).filter((x): x is number => x != null);
+  if (pv.length) out.prices = [
+    { v: num(Math.min(...pv), 0), label: "min €/MWh", def: "Lowest zone price in the latest complete hour." },
+    { v: num(Math.max(...pv), 0), label: "max €/MWh", def: "Highest zone price in the latest complete hour." },
+    { v: num(Math.max(...pv) - Math.min(...pv), 0), label: "spread", def: "Max minus min: a large spread points to congested interconnection." },
+  ];
+  return out;
+}
+
+function LayerRow({ def, checked, onChange, count, metrics }: { def: LayerDef; checked: boolean; onChange: (v: boolean) => void; count?: number; metrics?: Metric[] }) {
+  return (
+    <li>
+      <label className="flex cursor-pointer items-center gap-2 text-[12.5px]">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <span className="flex w-6 items-center">{def.swatch}</span>{def.label}
+        {count != null && <span className="ml-auto font-mono text-[10.5px] tabular-nums text-faint">{num(count)}</span>}
+      </label>
+      <p className="ml-6 text-[10.5px] leading-snug text-faint">{def.note}</p>
+      {metrics && metrics.length > 0 && (
+        <div className="ml-6 mt-1 grid grid-cols-3 gap-1">
+          {metrics.map((m) => (
+            <div key={m.label} title={m.def} className="cursor-help rounded border border-line bg-bg/50 px-1.5 py-1">
+              <div className="truncate font-mono text-[11px] tabular-nums text-cyan">{m.v}</div>
+              <div className="truncate text-[9.5px] uppercase tracking-wide text-faint">{m.label}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </li>
+  );
+}
 
 type Live = { available: boolean; frames: { t: string; zones: Record<string, { price: number | null }> }[]; default_index: number | null };
 type Projects = { projects: { key: string; name: string; kind: string; stage: string; lat: number; lon: number; events: number; description: string }[] };
 
 function MapTab({ grid, conn, outage, setConn, setOutage }: { grid?: Grid; conn: Conn | null; outage: Outage | null; setConn: (c: Conn | null) => void; setOutage: (o: Outage | null) => void }) {
   const sp = useSearchParams();
-  const [show, setShow] = useState<InfraToggle>({ lines: true, links: true, substations: true, tyndp: false, plants: true, projects: true, events: false, prices: true });
+  const [show, setShow] = useState<InfraToggle>({ lines: true, links: true, substations: true, elia: true, eliaProjects: true, tyndp: false, partners: false, events: false, prices: true });
+  const [fuels, setFuels] = useState<string[]>(["Nuclear", "Gas", "Coal", "Hydro", "Wind", "Solar"]);
   const [sel, setSel] = useState<{ kind: string; p: Record<string, unknown>; at: { lng: number; lat: number } } | null>(null);
   const [center, setCenter] = useState<{ lon: number; lat: number; z?: number } | null>(() => {
     const lat = Number(sp.get("lat")), lon = Number(sp.get("lon"));
     return lat && lon ? { lat, lon, z: Number(sp.get("z")) || 8 } : null;
   });
-  const plants = useApi<FC>(show.plants ? "reference/power-plants" : null, { staleTime: Infinity });
-  const projects = useApi<Projects>(show.projects ? "grid/projects" : null, { staleTime: 600_000 });
+  const plants = useApi<FC>("reference/power-plants", { staleTime: Infinity });
+  const projects = useApi<Projects>("grid/projects", { staleTime: 600_000 });
+  const companies = useApi<{ companies: FC; relationships: FC }>(show.partners ? "map/layers?layers=companies" : null, { staleTime: 600_000 });
   const events = useApi<{ events: FC }>(show.events ? "map/layers?layers=events&days=90" : null);
   const live = useApi<Live>(show.prices ? "grid/live?hours=24" : null, { staleTime: 600_000 });
   const frame = live.data?.available && live.data.default_index != null ? live.data.frames[live.data.default_index] : null;
   const prices = useMemo(() => Object.fromEntries(Object.entries(frame?.zones ?? {}).map(([k, v]) => [k, v.price])), [frame]);
 
   const data: InfraData = useMemo(() => ({
-    lines: grid?.lines, links: grid?.links, substations: grid?.substations, tyndp: grid?.tyndp, plants: plants.data,
+    lines: grid?.lines, links: grid?.links, substations: grid?.substations, tyndp: grid?.tyndp,
+    plants: plants.data && { type: "FeatureCollection", features: plants.data.features.map((f) => ({ ...f, properties: { ...f.properties, group: fuelGroup(String((f.properties as { fuel: string }).fuel)) } })) },
+    companies: companies.data?.companies, relationships: companies.data?.relationships,
     events: events.data ? { type: "FeatureCollection", features: events.data.events.features.filter((f) => ["point", "city", "exact"].includes(String((f.properties as Record<string, unknown>).geo_precision))) } : undefined,
     projects: projects.data ? { type: "FeatureCollection", features: projects.data.projects.map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { ...p } })) } : undefined,
-  }), [grid, plants.data, projects.data, events.data]);
+  }), [grid, plants.data, projects.data, events.data, companies.data]);
 
   const impact: Impact = useMemo(() => {
     if (outage?.line_shares) return { values: Object.fromEntries(Object.entries(outage.line_shares).map(([k, v]) => [Number(k), v])), unit: "%" };
@@ -116,32 +233,43 @@ function MapTab({ grid, conn, outage, setConn, setOutage }: { grid?: Grid; conn:
     return null;
   }, [conn, outage, grid]);
 
-  const counts: Partial<Record<keyof InfraToggle, number>> = { lines: grid?.lines.features.length, links: grid?.links.features.length, substations: grid?.substations.features.length, tyndp: grid?.tyndp.features.length,
-    plants: plants.data?.features.length, projects: projects.data?.projects.length, events: data.events?.features.length };
+  const metrics = useMemo(() => layerMetrics({ grid, plants: data.plants, projects: projects.data, companies: data.companies, relationships: data.relationships, events: data.events, prices }), [grid, data, projects.data, prices]);
+  const props = (fc?: FC) => (fc?.features ?? []).map((f) => f.properties as Record<string, unknown>);
+  const counts: Partial<Record<keyof InfraToggle, number>> = { lines: grid?.lines.features.length, links: grid?.links.features.length, substations: grid?.substations.features.length,
+    tyndp: props(grid?.tyndp).filter((t) => !t.operator).length, elia: props(grid?.lines).filter((l) => l.operator).length, eliaProjects: (projects.data?.projects.length ?? 0) + props(grid?.tyndp).filter((t) => t.operator).length,
+    partners: data.companies?.features.length, events: data.events?.features.length };
+  const fuelCount = (g: string) => props(data.plants).filter((p) => p.group === g).length;
 
   return (
     <div className="flex h-full">
-      <aside className="w-[290px] shrink-0 overflow-y-auto border-r border-line bg-panel p-3.5">
+      <aside className="w-[310px] shrink-0 overflow-y-auto border-r border-line bg-panel p-3.5">
         <SubstationSearch onPick={(s) => { setCenter({ lon: s.lon, lat: s.lat, z: 9 }); setSel({ kind: "substations", p: { id: s.bus_id, name: s.name, kv: s.kv, country: s.country }, at: { lng: s.lon, lat: s.lat } }); }} />
-        <div className="mt-3 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-faint"><Layers className="h-3.5 w-3.5" />Layers</div>
-        {LAYER_GROUPS.map((g) => (
-          <div key={g.group} className="mt-2.5">
+        <div className="mt-3 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-faint"><Layers className="h-3.5 w-3.5" />Layers<span className="ml-auto normal-case tracking-normal font-normal">hover a number for its definition</span></div>
+        {GRID_LAYERS.map((g) => (
+          <div key={g.group} className="mt-3">
             <div className="mb-1 text-[10.5px] uppercase tracking-wide text-faint">{g.group}</div>
-            <ul className="space-y-1.5">
-              {g.items.map((l) => (
-                <li key={l.key}>
-                  <label className="flex cursor-pointer items-center gap-2 text-[12.5px]">
-                    <input type="checkbox" checked={show[l.key]} onChange={(e) => setShow({ ...show, [l.key]: e.target.checked })} />
-                    <span className="flex w-6 items-center">{l.swatch}</span>{l.label}
-                    {counts[l.key] != null && <span className="ml-auto font-mono text-[10.5px] tabular-nums text-faint">{num(counts[l.key] as number)}</span>}
-                  </label>
-                  <p className="ml-6 text-[10.5px] leading-snug text-faint">{l.note}</p>
-                </li>
-              ))}
+            <ul className="space-y-2">
+              {g.items.map((l) => <LayerRow key={l.key} def={l} checked={show[l.key]} onChange={(v) => setShow({ ...show, [l.key]: v })} count={counts[l.key]} metrics={show[l.key] ? metrics[l.key] : undefined} />)}
             </ul>
           </div>
         ))}
-        {show.plants && <div className="mt-3 flex flex-wrap gap-x-2.5 gap-y-1 text-[10.5px] text-muted">{Object.entries(FUEL_COLOR).map(([f, c]) => <span key={f} className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: c }} />{f}</span>)}</div>}
+        <div className="mt-3">
+          <div className="mb-1 flex items-center text-[10.5px] uppercase tracking-wide text-faint">Generation (plants ≥ 50 MW)
+            <button className="ml-auto normal-case tracking-normal text-blue hover:underline" onClick={() => setFuels(fuels.length ? [] : Object.keys(FUEL_COLOR))}>{fuels.length ? "none" : "all"}</button>
+          </div>
+          <ul className="space-y-2">
+            {Object.entries(FUEL_COLOR).map(([g, c]) => (
+              <LayerRow key={g} def={{ key: g, label: g, swatch: <span className="h-2.5 w-2.5 rounded-full" style={{ background: c }} />, note: FUEL_NOTE[g] }}
+                checked={fuels.includes(g)} onChange={(v) => setFuels(v ? [...fuels, g] : fuels.filter((x) => x !== g))} count={fuelCount(g)} metrics={fuels.includes(g) ? metrics[`fuel:${g}`] : undefined} />
+            ))}
+          </ul>
+        </div>
+        <div className="mt-3">
+          <div className="mb-1 text-[10.5px] uppercase tracking-wide text-faint">Markets & intelligence</div>
+          <ul className="space-y-2">
+            {MARKET_LAYERS.map((l) => <LayerRow key={l.key} def={l} checked={show[l.key]} onChange={(v) => setShow({ ...show, [l.key]: v })} count={counts[l.key]} metrics={show[l.key] ? metrics[l.key] : undefined} />)}
+          </ul>
+        </div>
         {show.prices && frame && (
           <div className="mt-3 rounded-md border border-line bg-panel-2 p-2.5 text-[11.5px]">
             <div className="mb-1 text-faint">Day-ahead price · {new Date(frame.t).toLocaleString(undefined, { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" })}</div>
@@ -152,7 +280,7 @@ function MapTab({ grid, conn, outage, setConn, setOutage }: { grid?: Grid; conn:
         {grid && <p className="mt-3 text-[10px] leading-snug text-faint">{grid.source.attribution} Data as of {grid.source.as_of}. Coordinates follow the ENTSO-E map and are indicative.</p>}
       </aside>
       <div className="relative min-w-0 flex-1">
-        <InfraMap data={data} show={show} impact={impact} prices={prices} center={center}
+        <InfraMap data={data} show={show} fuels={fuels} impact={impact} prices={prices} center={center}
           onSelect={(kind, p, at) => setSel({ kind, p, at })} onMapClick={(at) => setSel({ kind: "point", p: {}, at })} />
         {(conn || outage) && (
           <div className="absolute left-3 top-3 max-w-[420px] rounded-lg border border-line-strong bg-panel/95 p-3 text-[12px] shadow-xl">
@@ -215,7 +343,7 @@ function AssetPanel({ sel, onClose, setConn, setOutage }: { sel: { kind: string;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const canRun = me.permissions?.includes?.("scenarios:create") ?? true;
-  const title = isSub ? String(p.name) : isLine ? String(p.name) : sel.kind === "plants" ? String(p.name) : sel.kind === "projects" ? String(p.name) : sel.kind === "events" ? String(p.title) : `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
+  const title = isSub ? String(p.name) : isLine ? String(p.name) : sel.kind === "plants" ? String(p.name) : sel.kind === "projects" || sel.kind === "companies" ? String(p.name) : sel.kind === "events" ? String(p.title) : `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
 
   async function runConn() {
     setBusy(true); setErr(null);
@@ -232,26 +360,29 @@ function AssetPanel({ sel, onClose, setConn, setOutage }: { sel: { kind: string;
     <aside className="w-[330px] shrink-0 overflow-y-auto border-l border-line bg-panel p-3.5 text-[12.5px]">
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-[10.5px] uppercase tracking-wide text-faint">{{ substations: "Substation", lines: "Transmission line", links: "HVDC link", plants: "Power plant", projects: "Grid project", events: "Event", tyndp: "TYNDP project", point: "Location" }[sel.kind] ?? sel.kind}</div>
+          <div className="text-[10.5px] uppercase tracking-wide text-faint">{{ substations: "Substation", lines: "Transmission line", links: "HVDC link", plants: "Power plant", projects: "Grid project", events: "Event", tyndp: "TYNDP project", companies: "Company", point: "Location" }[sel.kind] ?? sel.kind}</div>
           <div className="text-[14px] font-semibold leading-snug">{title}</div>
         </div>
         <button aria-label="Close" onClick={onClose} className="text-faint hover:text-fg"><X className="h-4 w-4" /></button>
       </div>
       <div className="flex flex-wrap gap-1">
+        {p.operator && <Badge tone="accent">{String(p.operator)} · Elia Group</Badge>}
+        {sel.kind === "companies" && <Badge>{String(p.relationship)}</Badge>}
         {p.kv != null && <Badge tone="cyan">{String(p.kv)} kV</Badge>}
         {p.country && <Badge>{String(p.country)}</Badge>}
         {p.status && sel.kind !== "events" && <Badge>{String(p.status).replace("_", " ")}</Badge>}
         {sel.kind === "plants" && <><Badge>{String(p.fuel)}</Badge><Badge>{num(Number(p.capacity_mw))} MW</Badge></>}
         {sel.kind === "events" && <><PriorityBadge p={String(p.priority)} /><StatusBadge s={String(p.status)} /></>}
-        <OriginBadge o={sel.kind === "events" ? String(p.data_origin) : "public_reference"} />
+        <OriginBadge o={sel.kind === "events" || sel.kind === "companies" ? String(p.data_origin) : "public_reference"} />
       </div>
       {isLine && <p className="mt-2 text-muted">{num(Number(p.km), 1)} km · {String(p.circuits)} circuit(s){p.underground ? " · cable" : ""}{p.tie_line ? " · cross-border" : ""}</p>}
       {sel.kind === "plants" && <p className="mt-2 text-muted">Owner: {p.company_id ? <Link className="text-blue hover:underline" href={`/companies/${p.company_id}`}>{String(p.company)}</Link> : String(p.owner ?? "not reported")}</p>}
       {sel.kind === "projects" && <p className="mt-2 text-muted">{String(p.description ?? "")}</p>}
+      {sel.kind === "companies" && <Link href={`/companies/${p.id}`} className="mt-2 block text-blue hover:underline">Open company profile</Link>}
       {sel.kind === "events" && <Link href={`/events/${p.id}`} className="mt-2 block text-blue hover:underline">Open event</Link>}
       {sel.kind === "tyndp" && p.url && <a href={String(p.url)} target="_blank" rel="noreferrer" className="mt-2 block text-blue hover:underline">TYNDP 2020 project sheet {String(p.tyndp_id ?? "")}</a>}
 
-      {!isLine && sel.kind !== "links" && sel.kind !== "tyndp" && (
+      {!isLine && !["links", "tyndp", "companies"].includes(sel.kind) && (
         <div className="mt-3 rounded-md border border-accent/30 bg-accent/5 p-2.5">
           <div className="mb-1.5 flex items-center gap-1.5 font-medium"><Zap className="h-3.5 w-3.5 text-accent" />Screen a new connection {isSub ? "here" : "at the nearest substation"}</div>
           <div className="grid grid-cols-[1fr_1fr] gap-2">
@@ -456,5 +587,5 @@ function ScenarioMiniMap({ grid, conn }: { grid?: Grid; conn: Conn }) {
   }, [grid, conn]);
   const data: InfraData = useMemo(() => ({ lines: grid?.lines, links: grid?.links }), [grid]);
   const center = useMemo(() => ({ lon: conn.inputs.lon, lat: conn.inputs.lat, z: 7 }), [conn]);
-  return <InfraMap data={data} show={{ lines: true, links: true, substations: false, tyndp: false, plants: false, projects: false, events: false, prices: false }} impact={impact} center={center} onSelect={() => {}} />;
+  return <InfraMap data={data} show={{ lines: true, links: true, substations: false, elia: false, eliaProjects: false, tyndp: false, partners: false, events: false, prices: false }} fuels={[]} impact={impact} center={center} onSelect={() => {}} />;
 }
