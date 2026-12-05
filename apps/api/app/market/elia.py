@@ -35,26 +35,27 @@ def summarize_dataset(d: dict) -> dict:
     }
 
 
-def fetch_catalog(max_samples: int = 16) -> list[dict]:
+def fetch_catalog(max_samples: int = 16, base_url: str = BASE_URL, interest: re.Pattern = INTEREST) -> list[dict]:
+    """Any Opendatasoft portal's catalog (Elia by default; Fluvius uses the same software)."""
     out: list[dict] = []
     with _client() as c:
         offset = 0
         while True:
-            r = c.get(f"{BASE_URL}/catalog/datasets", params={"limit": 100, "offset": offset})
+            r = c.get(f"{base_url}/catalog/datasets", params={"limit": 100, "offset": offset})
             r.raise_for_status()
             body = r.json()
             out += [summarize_dataset(d) for d in body.get("results") or []]
             offset += 100
             if offset >= int(body.get("total_count") or 0) or offset > 1000:
                 break
-    wanted = [d for d in out if d["title"] and INTEREST.search(d["title"])][:max_samples]
+    wanted = [d for d in out if d["title"] and interest.search(d["title"])][:max_samples]
 
     def sample(d: dict) -> None:
         dt = next((f["name"] for f in d["fields"] if f["type"] == "datetime"), None)
         params = {"limit": 3, **({"order_by": f"{dt} desc"} if dt else {})}
         try:
             with _client() as c:
-                r = c.get(f"{BASE_URL}/catalog/datasets/{d['id']}/records", params=params)
+                r = c.get(f"{base_url}/catalog/datasets/{d['id']}/records", params=params)
                 r.raise_for_status()
                 d["sample"] = r.json().get("results")
         except Exception as e:  # recorded, not fatal
@@ -66,6 +67,11 @@ def fetch_catalog(max_samples: int = 16) -> list[dict]:
 
 
 # --- Series ingestion (dataset ids and field names as recorded from the live catalog on 2026-12-02) ---
+
+#: Fluvius (Flemish DSO) open data: same Opendatasoft software. Catalog recorded first; series follow from it.
+FLUVIUS_URL = "https://opendata.fluvius.be/api/explore/v2.1"
+FLUVIUS_SOURCE = "fluvius-catalog"
+FLUVIUS_INTEREST = re.compile(r"congest|capaciteit|capacit|aansluit|flexib|wachtrij|piek", re.I)
 
 SERIES_SOURCE = "elia-open-data"
 SERIES_ATTRIBUTION = "Elia Open Data (opendata.elia.be)"

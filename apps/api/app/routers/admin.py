@@ -197,19 +197,20 @@ def bootstrap():
 REFRESH_BUDGET_SECONDS = 38
 
 
-def _elia_catalog(db: Session) -> dict:
-    """Record the Elia Open Data catalog (ids, fields, licence, samples) at most once a day."""
+def _elia_catalog(db: Session, fluvius: bool = False) -> dict:
+    """Record an Opendatasoft catalog (ids, fields, licence, samples) at most once a day: Elia, or Fluvius."""
     from datetime import timedelta
 
     from ..core.models import MarketIngestRun
     from ..market import elia
 
-    last = db.scalars(select(MarketIngestRun).where(MarketIngestRun.source == elia.SOURCE, MarketIngestRun.status == "success").order_by(desc(MarketIngestRun.id)).limit(1)).first()
+    source = elia.FLUVIUS_SOURCE if fluvius else elia.SOURCE
+    last = db.scalars(select(MarketIngestRun).where(MarketIngestRun.source == source, MarketIngestRun.status == "success").order_by(desc(MarketIngestRun.id)).limit(1)).first()
     if last and last.started_at and utcnow() - last.started_at < timedelta(hours=24):
         return {"status": "fresh", "datasets": len(last.detail or [])}
-    run = MarketIngestRun(source=elia.SOURCE)
+    run = MarketIngestRun(source=source)
     try:
-        run.detail = elia.fetch_catalog()
+        run.detail = elia.fetch_catalog(12, elia.FLUVIUS_URL, elia.FLUVIUS_INTEREST) if fluvius else elia.fetch_catalog()
         run.status, run.points = "success", len(run.detail)
     except Exception as e:
         run.status, run.error, run.detail = "failed", f"{type(e).__name__}: {e}"[:300], []
@@ -237,6 +238,7 @@ def public_refresh(db: Session = Depends(get_db)):
     market_due = not (last and last.started_at and now - last.started_at < timedelta(minutes=55))
     m = market_ingest(db) if market_due else None
     elia = _elia_catalog(db) if market_due else None
+    fluvius = _elia_catalog(db, fluvius=True) if time.monotonic() - started < 20 else None
     from ..market import outages as outage_service
 
     # Outages every 3 hours, only with a token, and only if the market step left room in the 60 s limit.
@@ -264,5 +266,5 @@ def public_refresh(db: Session = Depends(get_db)):
             noise_stats = _retrain_noise(db, org.id)
     if not market_due and not out and not outage_run and not feed_out:
         return {"refreshed": False, "detail": "Refreshed less than an hour ago.", "last_run": {"status": last.status, "points": last.points, "started_at": iso(last.started_at)}}
-    return {"refreshed": True, "elia_catalog": elia, "noise_filter": noise_stats, "outages": outage_out, "feeds": feed_out,
+    return {"refreshed": True, "elia_catalog": elia, "fluvius_catalog": fluvius, "noise_filter": noise_stats, "outages": outage_out, "feeds": feed_out,
             "market": {"status": m.status, "points": m.points, "detail": m.detail} if m else {"status": "fresh"}, "sources": out}
