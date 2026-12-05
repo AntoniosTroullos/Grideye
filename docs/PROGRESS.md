@@ -165,3 +165,11 @@ Existing projects `energy-investment-web` / `energy-investment-api` are untouche
 - Calibrated on the user's market research PDF (ACER UIC 2026, Wood Mackenzie lead times, Elia/50Hertz awards): transformer and HVDC-cable conversion costs and scarcity term; `GET /v1/procurement/benchmarks` shows where model and references disagree (220 kV Cu 2,500 mm2 design sits above the ACER average circuit; today's HVDC cable above the 2023 award).
 - API under `/v1/procurement/*`; tests in `tests/test_procurement.py`. Not yet in the web app or the assistant.
 - Research doc (sources, equations, parameters): https://claude.ai/artifact/5fdKZ6fPHubLbjrJbhLnpP
+
+## Procurement forecast and stock decisions (2026-12-05)
+
+- **`forecast-v1`** (`app/procurement/forecast.py`): deterministic short-term (1–6 months) and long-term (12–36 months) P10/P50/P90 fans for Cu, Al, Pb, Zn and EUR/USD (joint bootstrap, fixed seed), equipment price bands through cost-v1, lead-time paths per product under relief/base/tight supply scenarios, supplier backlog cover, rolling backtest vs naive. `Forecaster` protocol + registry for new models.
+- **`scenario-v1`** (`app/procurement/scenarios.py`) and **`procure-rules-v1`** (`app/procurement/decision.py`): tender and timeline scenarios, order-by dates per project item, STOCK/LOCK/BUY/WATCH with reason, stock hub and proxy supplier ranking.
+- API: `/v1/procurement/forecast/*`, `/v1/procurement/scenarios`, `POST /v1/procurement/plan`; tests in `tests/test_forecast.py` (synthetic test history).
+- Not yet: web page and assistant tool; real project dates/quantities, warehouse locations, delay costs from the team; price history snapshot for offline demo (cloud sessions cannot reach FRED/ECB; the deployed API can).
+- Spec: https://claude.ai/artifact/UX9XdvevdvKpGJPQ6js5jY
