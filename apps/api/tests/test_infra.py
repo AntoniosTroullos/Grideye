@@ -1,0 +1,76 @@
+"""Infrastructure Map: grid layers, proximity, physics screening and the AI grid tools."""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+
+from app.infra import network
+
+
+def test_engine_is_physically_consistent():
+    net = network.network()
+    assert len(net.bus_ids) > 1500 and net.m > 2000
+    # Injecting at a bus and withdrawing at the same bus moves nothing; KCL holds at every bus for a transfer.
+    b = net.nearest_bus(51.27, 4.30, 220)
+    tp = net.transfer_ptdf(b, "area")
+    inj = np.zeros(len(net.bus_ids))
+    np.add.at(inj, net.f, tp)
+    np.add.at(inj, net.t, -tp)
+    k = net.idx[b]
+    assert abs(inj[k] - 1.0) < 1e-6  # one MW leaves the injection bus
+    assert abs(inj.sum()) < 1e-6  # and is withdrawn somewhere in the area
+
+
+def test_connection_scenario_scales_linearly_and_reports_limits():
+    a = network.connection_scenario(mw=200, lat=51.27, lon=4.30)
+    b = network.connection_scenario(mw=400, lat=51.27, lon=4.30)
+    assert a["inputs"]["country"] == "BE"
+    assert a["lines"][0]["delta_mw"] * 2 == b["lines"][0]["delta_mw"] or abs(a["lines"][0]["delta_mw"] * 2 - b["lines"][0]["delta_mw"]) < 0.2
+    r = a["results"]
+    assert 0 < r["hosting_capacity_n1_mw"] <= r["hosting_capacity_n0_mw"]
+    assert r["verdict"]["value"] in ("fits", "n1_risk", "exceeds") and r["verdict"]["reason"]
+    assert a["engine"] == network.ENGINE and a["limitations"]
+    big = network.connection_scenario(mw=4500, lat=51.27, lon=4.30)
+    assert big["results"]["verdict"]["value"] != "fits"
+
+
+def test_outage_redistribution():
+    s = network.connection_scenario(mw=300, lat=51.27, lon=4.30)
+    o = network.outage_scenario(s["lines"][0]["id"])
+    assert o.get("radial") or (o["lines"] and abs(o["lines"][0]["share_pct"]) <= 100.5)
+
+
+def test_infra_endpoints(client, as_user):
+    h = as_user("pieter.claes")
+    g = client.get("/v1/infra/grid", headers=h).json()
+    assert g["lines"]["features"] and g["substations"]["features"] and g["source"]["license"] == "CC BY 4.0"
+    s = client.get("/v1/infra/summary", headers=h).json()
+    be = next(r for r in s["countries"] if r["country"] == "BE")
+    assert be["total_circuit_km"] > 1000 and be["tso"] == "Elia"
+    n = client.get("/v1/infra/nearby?lat=51.33&lon=3.20&radius_km=30", headers=h).json()
+    assert n["substations"] and n["substations"][0]["distance_km"] <= 30
+    sub = client.get("/v1/infra/substations?q=doel", headers=h).json()["substations"]
+    assert sub and "Doel" in sub[0]["name"]
+    r = client.post("/v1/infra/scenario/connection", json={"mw": 300, "bus_id": sub[0]["bus_id"]}, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["results"]["hosting_capacity_n0_mw"] > 0
+    rank = client.get("/v1/infra/hosting?country=BE", headers=h).json()
+    assert rank["substations"] and rank["data_origin"] == "model"
+    assert client.get("/v1/infra/grid").status_code == 401
+
+
+def test_ai_answers_grid_question_with_engine(client, as_user):
+    h = as_user("pieter.claes")
+    conv = client.post("/v1/research/conversations", json={"title": "grid"}, headers=h).json()
+    events = []
+    with client.stream("POST", f"/v1/research/conversations/{conv['id']}/messages", json={"content": "Can we connect a 300 MW data centre near Antwerp?"}, headers=h) as r:
+        for line in r.iter_lines():
+            if line.startswith("data:"):
+                events.append(json.loads(line[5:]))
+    text = "".join(e.get("text", "") for e in events if e.get("type") == "delta")
+    done = next(e for e in events if e.get("type") == "done")
+    assert "Grid screening" in text and "Hosting capacity" in text, text
+    assert "/infrastructure?" in text
+    assert any(c["kind"] == "calculation" for c in done["citations"])

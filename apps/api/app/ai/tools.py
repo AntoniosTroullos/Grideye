@@ -417,6 +417,36 @@ def create_report(ctx: ToolContext, title: str, content_md: str) -> dict:
     return {"report_id": r.id, "link": f"/reports/{r.id}"}
 
 
+def find_grid_assets(ctx: ToolContext, query: str = "", country: str | None = None) -> dict:
+    from ..infra.ai_tools import find_grid_assets as f
+
+    return f(ctx, query, country)
+
+
+def whats_near(ctx: ToolContext, place: str = "", lat: float | None = None, lon: float | None = None, radius_km: float = 25.0) -> dict:
+    from ..infra.ai_tools import whats_near as f
+
+    return f(ctx, place, lat, lon, radius_km)
+
+
+def screen_grid_connection(ctx: ToolContext, mw: float, place: str = "", substation_id: int | None = None, kind: str = "load", free_headroom_pct: float = 30.0) -> dict:
+    from ..infra.ai_tools import screen_grid_connection as f
+
+    return f(ctx, mw, place, substation_id, kind, free_headroom_pct)
+
+
+def rank_hosting_capacity(ctx: ToolContext, country: str = "BE", free_headroom_pct: float = 30.0) -> dict:
+    from ..infra.ai_tools import rank_hosting_capacity as f
+
+    return f(ctx, country, free_headroom_pct)
+
+
+def grid_country_facts(ctx: ToolContext, country: str = "BE") -> dict:
+    from ..infra.ai_tools import grid_country_facts as f
+
+    return f(ctx, country)
+
+
 @dataclass
 class ToolSpec:
     name: str
@@ -450,6 +480,13 @@ TOOLS: list[ToolSpec] = [
              _s({"capex_m_eur": NUM, "annual_revenue_m_eur": NUM, "opex_m_eur_per_year": NUM, "lifetime_years": INT, "discount_rate_pct": NUM, "construction_years": INT}, ["capex_m_eur", "annual_revenue_m_eur"]),
              calculate_financial_metrics, "finance:calculate"),
     ToolSpec("run_engineering_scenario", "Run a synthetic DC power-flow scenario adding an injection at a network bus.", _s({"bus": STR, "added_mw": NUM, "mode": {"type": "string", "enum": ["discharge", "charge"]}}), run_engineering_scenario, "engineering:run"),
+    ToolSpec("find_grid_assets", "Find real 220-380 kV substations on the European transmission map (ENTSO-E map extract) by name and country.", _s({"query": STR, "country": STR}), find_grid_assets, "events:read"),
+    ToolSpec("whats_near", "Substations, power plants, tracked grid projects and located events around a place (city or substation name) or coordinates.",
+             _s({"place": STR, "lat": NUM, "lon": NUM, "radius_km": NUM}), whats_near, "events:read"),
+    ToolSpec("screen_grid_connection", "Physics-informed screening (DC load flow, PTDF, N-1) of a new load or generation of N MW at a substation or place on the real 220-380 kV grid: incremental line flows and hosting capacity. Never estimate these yourself.",
+             _s({"mw": NUM, "place": STR, "substation_id": INT, "kind": {"type": "string", "enum": ["load", "generation"]}, "free_headroom_pct": NUM}, ["mw"]), screen_grid_connection, "scenarios:create"),
+    ToolSpec("rank_hosting_capacity", "Rank a country's substations by screening hosting capacity for new load (model output).", _s({"country": STR, "free_headroom_pct": NUM}), rank_hosting_capacity, "events:read"),
+    ToolSpec("grid_country_facts", "Grid facts for a country: circuit-km by voltage, substations, cross-border lines, plant capacity by fuel.", _s({"country": STR}), grid_country_facts, "events:read"),
     ToolSpec("prepare_knowledge_request", "Draft a question to a colleague who may know the answer (user must confirm before sending).", _s({"company": STR, "question": STR}, ["company", "question"]), prepare_knowledge_request, "knowledge:contribute"),
     ToolSpec("create_report", "Save a markdown intelligence report.", _s({"title": STR, "content_md": STR}, ["title", "content_md"]), create_report, "reports:create"),
 ]
