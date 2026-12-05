@@ -50,6 +50,8 @@ export function InfraMap({ data, show, impact, prices, center, onSelect, onMapCl
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     m.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
     m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: "Grid: ENTSO-E map extract via GridKit/PyPSA-Eur (CC BY 4.0) · Plants: WRI GPPD (CC BY 4.0) · Basemap: Natural Earth" }), "bottom-right");
+    // Start with the attribution folded into its (i) button so it does not cover the map.
+    m.once("load", () => m.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"));
     map.current = m;
     m.on("load", async () => {
       const world = (await import("world-atlas/countries-50m.json")).default as unknown as Topology<{ countries: GeometryCollection }>;

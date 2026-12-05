@@ -74,3 +74,12 @@ def test_ai_answers_grid_question_with_engine(client, as_user):
     assert "Grid screening" in text and "Hosting capacity" in text, text
     assert "/infrastructure?" in text
     assert any(c["kind"] == "calculation" for c in done["citations"])
+
+
+def test_research_memory_is_personal(client, as_user):
+    h = as_user("pieter.claes")
+    client.post("/v1/research/conversations", json={"title": "memory check"}, headers=h)
+    m = client.get("/v1/research/memory", headers=h).json()
+    assert m["profile"]["name"] and m["prompts"]
+    assert any(t["title"] == "memory check" for t in m["recent_topics"])
+    assert client.get("/v1/research/memory").status_code == 401

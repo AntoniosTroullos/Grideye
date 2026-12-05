@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, Bot, ChevronDown, ChevronRight, Loader2, Send, ShieldCheck, Square, User, Wrench } from "lucide-react";
+import { ArrowUp, Bot, ChevronDown, ChevronRight, Loader2, Send, ShieldCheck, Square, Wrench } from "lucide-react";
 import { api, streamSSE, useApi } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import type { Citation } from "@/lib/types";
@@ -26,8 +26,12 @@ const STARTERS: Record<string, string[]> = {
   event: ["What does this mean for our projects?", "Who internally should know about this?", "What information is missing?"],
 };
 
-export function ResearchChat({ context, conversationId, compact, initialQuestion, onConversation, accessory }: {
+export type Starter = { text: string; why?: string };
+
+export function ResearchChat({ context, conversationId, compact, initialQuestion, onConversation, accessory, variant, greeting, starters: starterOverride }: {
   context?: AssistantCtx; conversationId?: number | null; compact?: boolean; initialQuestion?: string; onConversation?: (id: number) => void; accessory?: React.ReactNode;
+  /** "full": ChatGPT-like page, greeting and composer centred until the first question. */
+  variant?: "full"; greeting?: string; starters?: Starter[];
 }) {
   const [cid, setCid] = useState<number | null>(conversationId ?? null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -76,47 +80,97 @@ export function ResearchChat({ context, conversationId, compact, initialQuestion
     } finally {
       setBusy(false);
       qc.invalidateQueries({ queryKey: ["research/conversations"] });
+      qc.invalidateQueries({ queryKey: ["research/memory"] });
     }
   }
 
-  const starters = STARTERS[context?.type ?? "default"];
+  const starters: Starter[] = starterOverride?.length ? starterOverride : STARTERS[context?.type ?? "default"].map((text) => ({ text }));
+  const full = variant === "full";
+  const empty = msgs.length === 0 && !existing.isLoading && !initialId;
+  const composer = (
+    <Composer value={input} onChange={setInput} onSend={() => send(input)} busy={busy} onStop={() => abort.current?.abort()} accessory={accessory} big={full} autoFocus={full} />
+  );
+  const contextLine = context?.type && (
+    <div className={cn("text-[11.5px] text-muted", full ? "mx-auto mb-2 max-w-3xl px-1" : "border-b border-line px-3 py-1.5")}>
+      Context: <span className="text-fg">{context.label ?? `${context.type} #${context.id}`}</span>. Answers use this record plus anything you are permitted to see.
+    </div>
+  );
+
+  if (full && empty) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 pb-[12vh]">
+        <h2 className="mb-6 text-center text-[26px] font-medium tracking-tight text-fg">{greeting ?? "What should we look into?"}</h2>
+        <div className="w-full max-w-3xl">
+          {contextLine}
+          {composer}
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            {starters.slice(0, 6).map((s) => (
+              <button key={s.text} onClick={() => send(s.text)} className="rounded-xl border border-line bg-panel/60 px-3.5 py-2.5 text-left transition hover:border-accent/50 hover:bg-panel-2">
+                <span className="block text-[12.5px] text-fg">{s.text}</span>
+                {s.why && <span className="mt-0.5 block text-[11px] text-faint">{s.why}</span>}
+              </button>
+            ))}
+          </div>
+          <p className="mt-4 text-center text-[11px] text-faint">Every factual statement links to a source, event, internal record or deterministic calculation. Internal records are filtered by your access level.</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {context?.type && (
-        <div className="border-b border-line px-3 py-1.5 text-[11.5px] text-muted">
-          Context: <span className="text-fg">{context.type} #{context.id}</span>. Answers use this record plus anything you are permitted to see.
-        </div>
-      )}
-      <div className={cn("min-h-0 flex-1 overflow-y-auto", compact ? "px-3 py-3" : "px-5 py-4")}>
-        {msgs.length === 0 && !existing.isLoading && (
+      {!full && contextLine}
+      <div className={cn("min-h-0 flex-1 overflow-y-auto", compact ? "px-3 py-3" : "px-5 py-6")}>
+        {empty && (
           <div className="mx-auto max-w-xl py-6">
             <div className="mb-3 flex items-center gap-2 text-[13px] font-semibold"><Bot className="h-4 w-4 text-accent" /> Ask about markets, companies, projects or internal knowledge</div>
             <p className="mb-3 text-[12px] text-muted">Every factual statement links to a stored source, event, internal record or deterministic calculation. Internal records are filtered by your access level. Analysis is labelled as such.</p>
             <div className="grid gap-1.5">
               {starters.map((s) => (
-                <button key={s} onClick={() => send(s)} className="rounded-md border border-line px-3 py-2 text-left text-[12.5px] text-muted hover:border-accent/50 hover:text-fg">{s}</button>
+                <button key={s.text} onClick={() => send(s.text)} className="rounded-md border border-line px-3 py-2 text-left text-[12.5px] text-muted hover:border-accent/50 hover:text-fg">{s.text}</button>
               ))}
             </div>
           </div>
         )}
-        <div className={cn("space-y-4", !compact && "mx-auto max-w-3xl")}>
+        <div className={cn("space-y-5", !compact && "mx-auto max-w-3xl")}>
+          {full && contextLine}
           {msgs.map((m, i) => <Message key={m.id ?? i} m={m} />)}
         </div>
         <div ref={bottom} />
       </div>
-      <form onSubmit={(e) => { e.preventDefault(); send(input); }} className="border-t border-line p-2.5">
-        <div className="flex items-end gap-2">
-          {accessory}
-          <Textarea rows={compact ? 2 : 3} value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask a question… (Enter to send, Shift+Enter for a new line)"
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); } }} className="resize-none" aria-label="Question" />
-          {busy ? (
-            <Button type="button" variant="default" onClick={() => abort.current?.abort()} aria-label="Stop"><Square className="h-3.5 w-3.5" /></Button>
-          ) : (
-            <Button type="submit" variant="primary" disabled={input.trim().length < 2} aria-label="Send"><ArrowUp className="h-4 w-4" /></Button>
-          )}
-        </div>
-      </form>
+      <div className={cn(full ? "px-5 pb-5 pt-1" : "border-t border-line p-2.5")}>
+        <div className={cn(full && "mx-auto max-w-3xl")}>{composer}</div>
+        {full && <p className="mt-2 text-center text-[10.5px] text-faint">GRIDEYE can be wrong. Check the cited sources; model results are screening, not measurements.</p>}
+      </div>
     </div>
+  );
+}
+
+/** Pill-shaped composer: grows with the text, Enter sends, Shift+Enter adds a line. */
+export function Composer({ value, onChange, onSend, busy, onStop, accessory, big, autoFocus, placeholder }: {
+  value: string; onChange: (v: string) => void; onSend: () => void; busy?: boolean; onStop?: () => void; accessory?: React.ReactNode; big?: boolean; autoFocus?: boolean; placeholder?: string;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const t = ref.current;
+    if (!t) return;
+    t.style.height = "auto";
+    t.style.height = `${Math.min(t.scrollHeight, 200)}px`;
+  }, [value]);
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); onSend(); }}
+      className={cn("flex items-end gap-1.5 rounded-[26px] border border-line-strong bg-panel-2 p-1.5 shadow-lg shadow-black/20 focus-within:border-accent/60", big && "p-2")}>
+      <textarea ref={ref} rows={1} value={value} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder ?? "Ask GRIDEYE anything…"} aria-label="Question"
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); onSend(); } }}
+        className={cn("max-h-[200px] min-h-[36px] flex-1 resize-none bg-transparent px-3 py-2 text-fg placeholder:text-faint focus:outline-none", big ? "text-[14.5px]" : "text-[13px]")} />
+      {accessory}
+      {busy ? (
+        <button type="button" onClick={onStop} aria-label="Stop" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-fg text-bg"><Square className="h-3.5 w-3.5" /></button>
+      ) : (
+        <button type="submit" disabled={value.trim().length < 2} aria-label="Send" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-white transition disabled:bg-line-strong disabled:text-faint"><ArrowUp className="h-4 w-4" /></button>
+      )}
+    </form>
   );
 }
 
@@ -125,9 +179,8 @@ function Message({ m }: { m: Msg }) {
   const [showSources, setShowSources] = useState(false);
   if (m.role === "user") {
     return (
-      <div className="flex items-start gap-2">
-        <User className="mt-0.5 h-4 w-4 shrink-0 text-faint" />
-        <div className="rounded-md bg-panel-2 px-3 py-2 text-[13px]">{m.content}</div>
+      <div className="flex justify-end">
+        <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-panel-2 px-3.5 py-2 text-[13px]">{m.content}</div>
       </div>
     );
   }

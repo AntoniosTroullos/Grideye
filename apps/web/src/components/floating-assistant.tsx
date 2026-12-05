@@ -1,63 +1,238 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Maximize2, Mic, MessageSquare, Sparkles, Square, X } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { Brain, ChevronDown, ExternalLink, Gauge, History, MessageSquare, Mic, Minimize2, Search, Square, SquarePen } from "lucide-react";
 import Link from "next/link";
+import { useApi } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { ROLE_LABELS } from "@/lib/format";
-import { ResearchChat } from "./research-chat";
+import { Composer, ResearchChat } from "./research-chat";
 import { useShell, type AssistantCtx } from "./shell-context";
 
 type Mode = "chat" | "voice";
+type Conv = { id: number; title: string; updated_at: string; context_type: string | null; context_id: number | null };
+type Memory = {
+  profile: { name: string; title: string | null; department: string | null; role: string };
+  followed: { id: number; name: string; link: string }[];
+  recent_topics: { id: number; title: string }[];
+  questions_asked: number;
+  prompts: { text: string; why: string; link: string }[];
+  note: string;
+};
 
-/** The assistant as a floating bubble, bottom right, on every page: text chat or voice. */
-export function FloatingAssistant({ open, ctx, onOpen, onClose }: { open: boolean; ctx: AssistantCtx; onOpen: () => void; onClose: () => void }) {
+/**
+ * The assistant on every page. Minimised it is a chat bar at the bottom of the frame; asking (typing or the
+ * microphone) lifts it into a full ChatGPT-style page with past conversations and what GRIDEYE remembers about
+ * you. The minimise button at the top drops it back to the bar and keeps the conversation.
+ */
+export function ChatDock({ open, ctx, navWidth, onOpen, onClose }: {
+  open: boolean; ctx: AssistantCtx; navWidth: number; onOpen: (ctx?: AssistantCtx) => void; onClose: () => void;
+}) {
   const { me } = useShell();
+  const path = usePathname();
+  const qc = useQueryClient();
+  const [mounted, setMounted] = useState(false);
   const [mode, setMode] = useState<Mode>("chat");
-  useEffect(() => { if (ctx?.prompt) setMode("chat"); }, [ctx]);
+  const [active, setActive] = useState<number | null>(null);
+  const [chatKey, setChatKey] = useState(0);
+  const [pending, setPending] = useState<{ prompt?: string; ctx: AssistantCtx }>({ ctx: null });
+  const [draft, setDraft] = useState("");
+  const [filter, setFilter] = useState("");
+  const [showMemory, setShowMemory] = useState(true);
+  const convs = useApi<Conv[]>(mounted ? "research/conversations" : null);
+  const memory = useApi<Memory>(open ? "research/memory" : null);
+
+  // A new ask from anywhere in the app (bar, map, company page) starts a fresh conversation with that context.
+  const consumed = useRef<AssistantCtx>(null);
+  useEffect(() => {
+    if (!open) return;
+    setMounted(true);
+    if (ctx !== consumed.current && (ctx?.prompt || ctx?.type)) {
+      consumed.current = ctx;
+      setPending({ prompt: ctx.prompt, ctx });
+      setActive(null);
+      setChatKey((k) => k + 1);
+      setMode("chat");
+    }
+  }, [open, ctx]);
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [open, onClose]);
+
+  function newChat() { setActive(null); setPending({ ctx: null }); setChatKey((k) => k + 1); setMode("chat"); }
+  function openConv(id: number) { setActive(id); setPending({ ctx: null }); setChatKey((k) => k + 1); setMode("chat"); }
+  function submitBar() {
+    const q = draft.trim();
+    if (q.length < 2) return;
+    setDraft("");
+    onOpen({ ...(contextFromPath(path) ?? {}), prompt: q });
+  }
+
+  const first = me.name.split(" ")[0];
+  const hour = new Date().getHours();
+  const greeting = `${hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}, ${first}. What should we look into?`;
+  const list = (convs.data ?? []).filter((c) => !filter || c.title.toLowerCase().includes(filter.toLowerCase()));
+  const groups = groupByDay(list);
+  const activeTitle = convs.data?.find((c) => c.id === active)?.title;
+  const hideBar = open || path.startsWith("/research");
+
   return (
     <>
-      {open && (
-        <div role="dialog" aria-label="GRIDEYE assistant"
-          className="fixed bottom-[88px] right-5 z-50 flex h-[min(620px,calc(100vh-120px))] w-[min(420px,calc(100vw-40px))] flex-col overflow-hidden rounded-2xl border border-line-strong bg-panel shadow-2xl shadow-black/50">
-          <div className="flex items-center gap-2 border-b border-line bg-panel-2/60 px-3.5 py-2.5">
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent/20"><Sparkles className="h-3.5 w-3.5 text-accent" /></span>
-            <div className="min-w-0 flex-1 leading-tight">
-              <div className="text-[13px] font-semibold">Ask GRIDEYE</div>
-              <div className="truncate text-[10.5px] text-faint">{ROLE_LABELS[me.active_role] ?? me.active_role} · answers cite their sources</div>
+      {/* Minimised: the chat bar at the bottom of the frame */}
+      <div className={cn("pointer-events-none fixed bottom-4 right-0 z-40 flex justify-center px-6 transition-all duration-300",
+        hideBar ? "translate-y-6 opacity-0" : "translate-y-0 opacity-100")} style={{ left: navWidth }} aria-hidden={hideBar}>
+        <div className={cn("w-full max-w-[720px]", !hideBar && "pointer-events-auto")}>
+          <Composer value={draft} onChange={setDraft} onSend={submitBar} placeholder="Ask GRIDEYE anything… (Enter opens the full chat)"
+            accessory={<>
+              <IconBtn label="Open chat history" onClick={() => onOpen(null)}><History className="h-4 w-4" /></IconBtn>
+              <IconBtn label="Ask by voice" onClick={() => { onOpen(null); setMode("voice"); }}><Mic className="h-4 w-4" /></IconBtn>
+            </>} />
+        </div>
+      </div>
+
+      {/* Expanded: full chat page */}
+      {mounted && (
+        <div role="dialog" aria-modal="true" aria-label="GRIDEYE assistant" aria-hidden={!open}
+          className={cn("fixed inset-0 z-50 flex origin-bottom bg-bg transition-[transform,opacity] duration-300 ease-out",
+            open ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-[60%] scale-[0.97] opacity-0")}>
+          <aside className="flex w-[280px] shrink-0 flex-col border-r border-line bg-panel">
+            <div className="flex h-14 items-center gap-2 px-3">
+              <Gauge className="h-5 w-5 text-accent" />
+              <span className="text-[13px] font-semibold tracking-[0.18em]">GRIDEYE</span>
+              <span className="ml-1 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">AI</span>
             </div>
-            <div className="flex rounded-lg border border-line p-0.5" role="tablist" aria-label="Input mode">
-              {(["chat", "voice"] as Mode[]).map((m) => (
-                <button key={m} role="tab" aria-selected={mode === m} onClick={() => setMode(m)}
-                  className={cn("flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px]", mode === m ? "bg-accent/20 text-fg" : "text-faint hover:text-fg")}>
-                  {m === "chat" ? <MessageSquare className="h-3 w-3" /> : <Mic className="h-3 w-3" />}{m === "chat" ? "Chat" : "Voice"}
+            <div className="space-y-1 px-2">
+              <SideBtn onClick={newChat} icon={<SquarePen className="h-4 w-4" />}>New chat</SideBtn>
+              <label className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-muted focus-within:bg-panel-2">
+                <Search className="h-4 w-4 shrink-0" />
+                <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search chats" aria-label="Search chats" className="w-full bg-transparent text-fg placeholder:text-muted focus:outline-none" />
+              </label>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+              <div className="mt-3 rounded-xl border border-line bg-bg/40">
+                <button onClick={() => setShowMemory(!showMemory)} className="flex w-full items-center gap-2 px-3 py-2 text-[12px] font-semibold">
+                  <Brain className="h-3.5 w-3.5 text-accent" /> Memory
+                  <ChevronDown className={cn("ml-auto h-3.5 w-3.5 text-faint transition", !showMemory && "-rotate-90")} />
                 </button>
+                {showMemory && (
+                  <div className="space-y-2.5 px-3 pb-3 text-[11.5px]">
+                    {memory.isLoading && <p className="text-faint">Loading…</p>}
+                    {memory.data && <>
+                      <div>
+                        <div className="text-fg">{memory.data.profile.name}</div>
+                        <div className="text-faint">{[memory.data.profile.title, ROLE_LABELS[me.active_role] ?? me.active_role].filter(Boolean).join(" · ")}</div>
+                      </div>
+                      {memory.data.followed.length > 0 && (
+                        <div>
+                          <div className="mb-1 text-[10.5px] uppercase tracking-wide text-faint">You follow</div>
+                          <div className="flex flex-wrap gap-1">
+                            {memory.data.followed.map((f) => (
+                              <Link key={f.id} href={f.link} onClick={onClose} className="rounded-full border border-line px-2 py-0.5 text-muted hover:border-accent/50 hover:text-fg">{f.name}</Link>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      <div>
+                        <div className="mb-1 text-[10.5px] uppercase tracking-wide text-faint">Connected to your data</div>
+                        <ul className="space-y-1">
+                          {memory.data.prompts.slice(0, 4).map((pr) => (
+                            <li key={pr.text} className="flex items-start gap-1.5">
+                              <button onClick={() => onOpen({ prompt: pr.text })} className="flex-1 text-left text-muted hover:text-fg">{pr.text}</button>
+                              <Link href={pr.link} onClick={onClose} title={`Open: ${pr.why}`} aria-label="Open in the app" className="mt-0.5 text-faint hover:text-blue"><ExternalLink className="h-3 w-3" /></Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      <p className="text-[10.5px] leading-snug text-faint">{memory.data.questions_asked} questions asked. {memory.data.note}</p>
+                    </>}
+                  </div>
+                )}
+              </div>
+
+              {groups.map(([label, items]) => (
+                <div key={label} className="mt-4">
+                  <div className="px-2.5 pb-1 text-[11px] font-medium text-faint">{label}</div>
+                  {items.map((c) => (
+                    <button key={c.id} onClick={() => openConv(c.id)} title={c.title}
+                      className={cn("flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] hover:bg-panel-2", active === c.id ? "bg-panel-2 text-fg" : "text-muted")}>
+                      <span className="truncate">{c.title}</span>
+                      {c.context_type && <span className="ml-auto shrink-0 text-[10px] text-faint">{c.context_type}</span>}
+                    </button>
+                  ))}
+                </div>
               ))}
+              {convs.data?.length === 0 && <p className="px-2.5 pt-4 text-[12px] text-faint">No conversations yet. They are saved here automatically.</p>}
             </div>
-            <Link href="/research" onClick={onClose} title="Open full research page" aria-label="Open full research page" className="rounded-md p-1 text-faint hover:text-fg"><Maximize2 className="h-3.5 w-3.5" /></Link>
-            <button aria-label="Close assistant" onClick={onClose} className="rounded-md p-1 text-faint hover:text-fg"><X className="h-4 w-4" /></button>
-          </div>
-          {mode === "chat" ? (
-            <ResearchChat key={JSON.stringify(ctx)} context={ctx?.type ? ctx : null} initialQuestion={ctx?.prompt} compact accessory={<MicButton onClick={() => setMode("voice")} />} />
-          ) : (
-            <VoicePanel onTypeInstead={() => setMode("chat")} />
-          )}
+            <p className="border-t border-line p-3 text-[10.5px] leading-snug text-faint">Tools run with your permissions. Restricted records are never sent to the model or shown in answers.</p>
+          </aside>
+
+          {/* A link inside an answer (map scenario, company, event) drops the chat to the bar so the page shows. */}
+          <section className="flex min-w-0 flex-1 flex-col" onClickCapture={(e) => {
+            const a = (e.target as HTMLElement).closest("a");
+            if (a && a.getAttribute("href")?.startsWith("/")) onClose();
+          }}>
+            <header className="flex h-14 items-center gap-2 px-4">
+              <div className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{active ? activeTitle ?? "Conversation" : pending.prompt ? pending.prompt.slice(0, 80) : "New chat"}</div>
+              <div className="flex rounded-lg border border-line p-0.5" role="tablist" aria-label="Input mode">
+                {(["chat", "voice"] as Mode[]).map((m) => (
+                  <button key={m} role="tab" aria-selected={mode === m} onClick={() => setMode(m)}
+                    className={cn("flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px]", mode === m ? "bg-accent/20 text-fg" : "text-faint hover:text-fg")}>
+                    {m === "chat" ? <MessageSquare className="h-3 w-3" /> : <Mic className="h-3 w-3" />}{m === "chat" ? "Chat" : "Voice"}
+                  </button>
+                ))}
+              </div>
+              <button onClick={onClose} title="Minimise to the bottom bar (Esc)" aria-label="Minimise chat"
+                className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-[12px] text-muted hover:border-line-strong hover:text-fg">
+                <Minimize2 className="h-3.5 w-3.5" /> Minimise
+              </button>
+            </header>
+            {mode === "chat" ? (
+              <ResearchChat key={chatKey} variant="full" conversationId={active} initialQuestion={active ? undefined : pending.prompt}
+                context={pending.ctx?.type ? pending.ctx : null} greeting={greeting}
+                starters={memory.data?.prompts.map((p) => ({ text: p.text, why: p.why }))}
+                onConversation={(id) => { setActive(id); qc.invalidateQueries({ queryKey: ["research/memory"] }); }}
+                accessory={<IconBtn label="Ask by voice" onClick={() => setMode("voice")}><Mic className="h-4 w-4" /></IconBtn>} />
+            ) : (
+              <div className="mx-auto flex w-full max-w-md min-h-0 flex-1 flex-col"><VoicePanel onTypeInstead={() => setMode("chat")} /></div>
+            )}
+          </section>
         </div>
       )}
-      <button onClick={open ? onClose : onOpen} aria-label={open ? "Close assistant" : "Ask GRIDEYE"} aria-expanded={open}
-        className={cn("group fixed bottom-5 right-5 z-50 flex h-14 items-center gap-2 rounded-full bg-accent pl-4 pr-5 text-[13px] font-semibold text-white shadow-xl shadow-accent/30 transition hover:brightness-110", open && "pr-4")}>
-        {open ? <X className="h-5 w-5" /> : <><Sparkles className="h-5 w-5" /><span>Ask GRIDEYE</span></>}
-      </button>
     </>
   );
 }
 
-function MicButton({ onClick }: { onClick: () => void }) {
+function contextFromPath(path: string): AssistantCtx {
+  const m = path.match(/^\/(companies|events)\/(\d+)/);
+  if (!m) return null;
+  return { type: m[1] === "companies" ? "company" : "event", id: Number(m[2]) };
+}
+
+function groupByDay(list: Conv[]): [string, Conv[]][] {
+  const now = Date.now();
+  const out: Record<string, Conv[]> = {};
+  for (const c of list) {
+    const d = (now - new Date(c.updated_at).getTime()) / 86_400_000;
+    const k = d < 1 ? "Today" : d < 2 ? "Yesterday" : d < 7 ? "Previous 7 days" : d < 30 ? "Previous 30 days" : "Older";
+    (out[k] ??= []).push(c);
+  }
+  return ["Today", "Yesterday", "Previous 7 days", "Previous 30 days", "Older"].filter((k) => out[k]).map((k) => [k, out[k]]);
+}
+
+function SideBtn({ onClick, icon, children }: { onClick: () => void; icon: React.ReactNode; children: React.ReactNode }) {
+  return <button onClick={onClick} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-fg hover:bg-panel-2">{icon}{children}</button>;
+}
+
+function IconBtn({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} title="Ask by voice" aria-label="Ask by voice"
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line text-muted hover:border-accent/50 hover:text-accent">
-      <Mic className="h-4 w-4" />
-    </button>
+    <button type="button" onClick={onClick} title={label} aria-label={label}
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-panel hover:text-fg">{children}</button>
   );
 }
 

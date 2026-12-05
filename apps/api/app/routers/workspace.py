@@ -97,6 +97,34 @@ def new_conversation(body: ConvIn, p: Principal = Depends(get_principal), db: Se
     return {"id": c.id, "title": c.title, "context_type": c.context_type, "context_id": c.context_id}
 
 
+@router.get("/research/memory")
+def research_memory(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """What the assistant knows about the signed-in user, shown beside the chat: profile, followed companies,
+    recent topics and prompts tied to the newest relevant app data. Built from the user's own records only."""
+    from .intel import _followed
+
+    emp = db.get(Employee, p.employee_id)
+    followed_ids = _followed(db, p)
+    followed = db.scalars(select(Company).where(Company.org_id == p.org_id, Company.id.in_(followed_ids)).order_by(Company.name).limit(12)).all() if followed_ids else []
+    convs = db.scalars(select(ResearchConversation).where(ResearchConversation.employee_id == p.employee_id).order_by(desc(ResearchConversation.updated_at)).limit(6)).all()
+    asked = db.scalar(select(func.count()).select_from(ResearchMessage).join(ResearchConversation, ResearchConversation.id == ResearchMessage.conversation_id)
+                      .where(ResearchConversation.employee_id == p.employee_id, ResearchMessage.role == "user")) or 0
+    since = utcnow() - timedelta(days=14)
+    top = db.scalars(select(Event).where(Event.org_id == p.org_id, Event.is_noise.is_(False), Event.first_published_at >= since)
+                     .order_by(desc(Event.relevance), desc(Event.first_published_at)).limit(3)).unique().all()
+    prompts = [{"text": f"What does \"{e.title[:90]}\" mean for us?", "why": f"high-relevance event ({e.relevance}/100, {e.status})", "link": f"/events/{e.id}"} for e in top]
+    prompts += [{"text": f"What changed for {c.name} in the last 30 days?", "why": "a company you follow", "link": f"/companies/{c.id}"} for c in followed[:2]]
+    prompts.append({"text": "Screen a 100 MW battery connection near Antwerp", "why": "physics screening on the CWE grid model", "link": "/infrastructure?tab=scenarios"})
+    return {
+        "profile": {"name": emp.name if emp else p.name, "title": emp.title if emp else None, "department": emp.department if emp else None, "role": p.active_role},
+        "followed": [{"id": c.id, "name": c.name, "link": f"/companies/{c.id}"} for c in followed],
+        "recent_topics": [{"id": c.id, "title": c.title} for c in convs],
+        "questions_asked": asked,
+        "prompts": prompts,
+        "note": "Built from your own profile, follows and conversations. Nothing here is shared with colleagues.",
+    }
+
+
 def _conv(db: Session, p: Principal, cid: int) -> ResearchConversation:
     c = db.get(ResearchConversation, cid)
     if not c or c.employee_id != p.employee_id:

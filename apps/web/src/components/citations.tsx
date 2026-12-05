@@ -32,6 +32,7 @@ export function CitedMarkdown({ text, citations }: { text: string; citations: Ci
               if (!target) return chip;
               return target.startsWith("http") ? <a href={target} target="_blank" rel="noreferrer noopener">{chip}</a> : <Link href={target}>{chip}</Link>;
             }
+            if (href?.startsWith("/")) return <Link href={href} className="text-blue hover:underline">{children}</Link>;
             return <a href={href} className="text-blue hover:underline" target="_blank" rel="noreferrer noopener">{children}</a>;
           },
         }}>

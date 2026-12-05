@@ -283,7 +283,7 @@ def hosting_ranking(country: str | None = None, free_headroom_pct: float = 30.0,
         tp = np.abs(net.transfer_ptdf(b, "country")[lines])
         cap = _ratio(headroom, tp)
         j = int(np.argmin(cap))
-        out.append({"bus_id": b, "substation": bb["name"], "country": bb.get("country"), "kv": bb["kv"], "lat": bb["lat"], "lon": bb["lon"],
+        out.append({"bus_id": b, "substation": bb["name"], "name": bb["name"], "country": bb.get("country"), "kv": bb["kv"], "lat": bb["lat"], "lon": bb["lon"],
                     "hosting_capacity_n0_mw": round(float(min(cap[j], 99999))), "limiting_line": net.branch_info(lines[j])["name"]})
     out.sort(key=lambda r: -r["hosting_capacity_n0_mw"])
     return {"engine": ENGINE, "data_origin": "model", "free_headroom_pct": free * 100, "kind": kind, "substations": out[:limit], "count": len(out), "limitations": LIMITATIONS}

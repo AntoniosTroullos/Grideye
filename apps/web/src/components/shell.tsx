@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity, Bell, BookOpen, Building2, CalendarDays, ChevronsLeft, ChevronsRight, FileText, Gauge, Globe2, Landmark, LayoutDashboard,
   Lightbulb, LogOut, Network, Radar, Search, Settings, ShieldAlert, Sparkles, Target, TrendingUp, Users, FolderKanban, Zap,
@@ -14,7 +14,7 @@ import type { Me, Notification } from "@/lib/types";
 import { ShellCtx, useShell, type AssistantCtx, type Filters } from "./shell-context";
 import { Badge, Loading, PriorityBadge, Select } from "./ui";
 import { LiveTicker } from "./live-ticker";
-import { FloatingAssistant } from "./floating-assistant";
+import { ChatDock } from "./floating-assistant";
 import { SearchPalette } from "./search-palette";
 
 export const NAV = [
@@ -72,6 +72,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", h);
   }, []);
 
+  const closeAssistant = useCallback(() => setAssistant((a) => ({ open: false, ctx: a.ctx })), []);
   const ctx = useMemo(() => me.data && {
     me: me.data, filters, setFilters,
     openAssistant: (c?: AssistantCtx) => setAssistant({ open: true, ctx: c ?? assistantContextFromPath(path) }),
@@ -115,12 +116,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar onSearch={() => setSearchOpen(true)} />
           <LiveTicker />
-          <main className="min-w-0 flex-1 pb-20">{children}</main>
+          <main className="min-w-0 flex-1 pb-28">{children}</main>
         </div>
 
       </div>
       <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
-      <FloatingAssistant open={assistant.open} ctx={assistant.ctx} onOpen={() => ctx.openAssistant()} onClose={() => setAssistant({ open: false, ctx: null })} />
+      <ChatDock open={assistant.open} ctx={assistant.ctx} navWidth={collapsed ? 52 : 228} onOpen={(c) => (c === null ? setAssistant((a) => ({ open: true, ctx: a.ctx })) : ctx.openAssistant(c))} onClose={closeAssistant} />
     </ShellCtx.Provider>
   );
 }
