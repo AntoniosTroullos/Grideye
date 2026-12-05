@@ -115,7 +115,8 @@ def fetch_jao() -> dict:
             frm, to = today + timedelta(days=d), today + timedelta(days=d + 1)
             params = {"FromUtc": frm.strftime("%Y-%m-%dT%H:%M:%S.000Z"), "ToUtc": to.strftime("%Y-%m-%dT%H:%M:%S.000Z")}
             for name in ("maxNetPos", "shadowPrices"):
-                r = c.get(f"{JAO}/{name}", params=params)
+                # shadowPrices is paged and rejects requests without a page size ("Take must be provided").
+                r = c.get(f"{JAO}/{name}", params=params | ({"Skip": 0, "Take": 50000} if name == "shadowPrices" else {}))
                 if r.status_code >= 400:
                     out["errors"].append(f"{name} {frm:%Y-%m-%d}: HTTP {r.status_code} {r.text[:150]}")
                     continue
