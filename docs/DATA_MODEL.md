@@ -145,6 +145,7 @@ Every KPI tile shows its unit and this definition on hover. Window = the global 
 | `noise-v1` | `ml/noise.py` | news noise classifier: features, weak labels, threshold, guardrails |
 | `pypsa-zonal-v1` / `news-rules-v1` | `apps/sim` | zonal market model and news-to-scenario rules |
 | `grid-carbon-v1` | `market/grid.py` | live carbon intensity: IPCC AR5 lifecycle factors, one-step import adjustment, partial-hour rule |
+| `dept-insights-v1` | `dashboards/insights.py` | department AI view: events ranked by relevance, the department's focus types, priority and its partner/supplier/competitor companies; "so what" and "next step" are stored role implications; counts against the previous window |
 | `outages-v1` | `market/outages.py` | out of service now = nominal minus available block at that moment, summed per zone; forced = A54, planned = A53 |
 | `strategy-profile-v1` | `strategy/profile.py` | competitors, partnership pillars, M&A segments and their keyword/company matching |
 

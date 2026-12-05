@@ -38,3 +38,15 @@ def test_classification_handles_exit_and_future_in_force():
     assert classify.classify("Kestrel Offshore withdraws from the Belgian market")[0] == "market_entry"
     stage = classify.legal_stage("The network code will enter into force in 2027")
     assert stage != "in_force"
+
+
+def test_department_insights_are_tailored(client, as_user):
+    """Each department dashboard carries its own AI view: ranked for that team, with its role implications."""
+    h = as_user("lukas.weber")
+    me = client.get("/v1/auth/me", headers=h).json()
+    ai = client.get(f"/v1/dashboards/{me['active_role']}?days=30", headers=h).json()["ai"]
+    assert ai["version"] == "dept-insights-v1" and "no LLM" in ai["generated_by"]
+    assert ai["headline"] and len(ai["questions"]) == 3
+    assert all({"event_id", "so_what", "why"} <= set(i) for i in ai["insights"])
+    other = client.get("/v1/dashboards/executive?days=30", headers=as_user("demo.presenter")).json()["ai"]
+    assert other["department"] != ai["department"]

@@ -66,11 +66,17 @@ _Last updated: 2026-12-01_
 - `GET /v1/grid/outages` (`outages-v1`): MW out of service now per zone, split forced and planned and by fuel, ongoing and next-7-day outages, and interconnector outages. Shown on Live Grid under "Outages: power plants and interconnectors", following the selected zone.
 - Without a token the page says outage data is not connected; nothing is invented. **Status: waiting for the token**, so it has only been tested on ENTSO-E-shaped sample documents.
 
+## Department AI views and floating assistant (2026-12-05)
+
+- GRIDEYE is for internal use by every Elia department. Each department's Home now opens with **AI market intelligence for <department>** (`dept-insights-v1`, rule-based, no LLM): a plain-language headline of what changed for that team against the previous period, its focus themes with trend, the four developments that matter most to it with "so what" and "next step" (stored role implications, labelled as analysis) and why it reached this team, plus three suggested questions that open the assistant.
+- Every department keeps the whole market intelligence: a row of links (market feed, global map, companies, live grid, regulation, technology) on Home, and the power-market panel is now shown for every department.
+- The assistant is now a **floating "Ask GRIDEYE" bubble** at the bottom right of every page, with a Chat / Voice switch and a microphone button next to the text box. Text chat uses the existing assistant (offline extractive provider; Anthropic only if a key is set). **Voice is visual only**: it can show the microphone level, but nothing is transcribed, stored or sent, and the panel says so. The header button was removed.
+
 ## Tests
 
 | Check | Result |
 |---|---|
-| `pytest -q` (unit + ordered end-to-end demo flow against Postgres, live-data parsers on recorded payload shapes, grid carbon method, Elia parsing, official feeds, press pages, ENTSO-E outages) | 49 passed |
+| `pytest -q` (unit + ordered end-to-end demo flow against Postgres, live-data parsers on recorded payload shapes, grid carbon method, Elia parsing, official feeds, press pages, ENTSO-E outages, department insights) | 50 passed |
 | `apps/sim`: `pytest -q` (Energy-Charts parsing, fleet calibration, news rules, end-to-end PyPSA solve with price calibration) | 4 passed |
 | `ruff check app tests` | clean |
 | `alembic check` | no drift |

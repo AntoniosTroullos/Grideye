@@ -196,7 +196,9 @@ def build(db: Session, p: Principal, role: str, days: int = 30) -> dict:
                   "tech_events": [event_summary(e) for e in tech_events[:8]], "pilots": [_opp(db, o) for o in opps if o.opportunity_type == "technology_pilot"]}
     else:
         kpis, panels = [], {}
-    return {"role": role, "kpis": kpis, "panels": panels, **common}
+    from .insights import build as build_insights
+
+    return {"role": role, "kpis": kpis, "panels": panels, "ai": build_insights(db, p, role, days), **common}
 
 
 def _weighted_irr(projects):

@@ -26,8 +26,8 @@ const STARTERS: Record<string, string[]> = {
   event: ["What does this mean for our projects?", "Who internally should know about this?", "What information is missing?"],
 };
 
-export function ResearchChat({ context, conversationId, compact, initialQuestion, onConversation }: {
-  context?: AssistantCtx; conversationId?: number | null; compact?: boolean; initialQuestion?: string; onConversation?: (id: number) => void;
+export function ResearchChat({ context, conversationId, compact, initialQuestion, onConversation, accessory }: {
+  context?: AssistantCtx; conversationId?: number | null; compact?: boolean; initialQuestion?: string; onConversation?: (id: number) => void; accessory?: React.ReactNode;
 }) {
   const [cid, setCid] = useState<number | null>(conversationId ?? null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -106,6 +106,7 @@ export function ResearchChat({ context, conversationId, compact, initialQuestion
       </div>
       <form onSubmit={(e) => { e.preventDefault(); send(input); }} className="border-t border-line p-2.5">
         <div className="flex items-end gap-2">
+          {accessory}
           <Textarea rows={compact ? 2 : 3} value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask a question… (Enter to send, Shift+Enter for a new line)"
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); } }} className="resize-none" aria-label="Question" />
           {busy ? (

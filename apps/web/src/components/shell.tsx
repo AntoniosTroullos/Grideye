@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity, Bell, BookOpen, Bot, Building2, CalendarDays, ChevronsLeft, ChevronsRight, FileText, Gauge, Globe2, Landmark, LayoutDashboard,
-  Lightbulb, LogOut, Network, Radar, Search, Settings, ShieldAlert, Sparkles, Target, TrendingUp, Users, FolderKanban, X, Zap,
+  Activity, Bell, BookOpen, Building2, CalendarDays, ChevronsLeft, ChevronsRight, FileText, Gauge, Globe2, Landmark, LayoutDashboard,
+  Lightbulb, LogOut, Network, Radar, Search, Settings, ShieldAlert, Sparkles, Target, TrendingUp, Users, FolderKanban, Zap,
 } from "lucide-react";
 import { api, useAction, useApi } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -14,7 +14,7 @@ import type { Me, Notification } from "@/lib/types";
 import { ShellCtx, useShell, type AssistantCtx, type Filters } from "./shell-context";
 import { Badge, Loading, PriorityBadge, Select } from "./ui";
 import { LiveTicker } from "./live-ticker";
-import { ResearchChat } from "./research-chat";
+import { FloatingAssistant } from "./floating-assistant";
 import { SearchPalette } from "./search-palette";
 
 export const NAV = [
@@ -113,27 +113,19 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <TopBar onSearch={() => setSearchOpen(true)} onAssistant={() => ctx.openAssistant()} />
+          <TopBar onSearch={() => setSearchOpen(true)} />
           <LiveTicker />
-          <main className="min-w-0 flex-1">{children}</main>
+          <main className="min-w-0 flex-1 pb-20">{children}</main>
         </div>
 
-        {assistant.open && (
-          <aside className="sticky top-0 flex h-screen w-[440px] shrink-0 flex-col border-l border-line bg-panel">
-            <div className="flex h-12 items-center justify-between border-b border-line px-3">
-              <div className="flex items-center gap-2 text-[13px] font-semibold"><Bot className="h-4 w-4 text-accent" /> Research assistant</div>
-              <button aria-label="Close assistant" onClick={() => setAssistant({ open: false, ctx: null })} className="text-faint hover:text-fg"><X className="h-4 w-4" /></button>
-            </div>
-            <ResearchChat key={JSON.stringify(assistant.ctx)} context={assistant.ctx} compact />
-          </aside>
-        )}
       </div>
       <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <FloatingAssistant open={assistant.open} ctx={assistant.ctx} onOpen={() => ctx.openAssistant()} onClose={() => setAssistant({ open: false, ctx: null })} />
     </ShellCtx.Provider>
   );
 }
 
-function TopBar({ onSearch, onAssistant }: { onSearch: () => void; onAssistant: () => void }) {
+function TopBar({ onSearch }: { onSearch: () => void }) {
   const { me, filters, setFilters } = useShell();
   const router = useRouter();
   const setRole = useAction((role: string) => api("auth/role", { body: { role } }));
@@ -153,9 +145,6 @@ function TopBar({ onSearch, onAssistant }: { onSearch: () => void; onAssistant: 
           <ShieldAlert className="h-3.5 w-3.5" /> {me.open_critical_alerts} critical
         </Link>
       )}
-      <button onClick={onAssistant} className="flex h-8 items-center gap-1.5 rounded-md border border-accent/40 px-2.5 text-[12.5px] text-accent hover:bg-accent/10">
-        <Sparkles className="h-3.5 w-3.5" /> Ask GRIDEYE
-      </button>
       <NotificationBell unread={me.unread_notifications} />
       <Select label="Active role" className="max-w-[230px]" value={me.active_role} onChange={(v) => setRole.mutate(v)}
         options={me.allowed_roles.map((r) => ({ value: r.key, label: r.label }))} />

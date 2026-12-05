@@ -12,11 +12,12 @@ import { MarketPanel } from "@/components/market-panel";
 import { EventRow } from "@/components/events";
 import { HBar, TimelineChart, C } from "@/components/charts";
 import { DailyBrief } from "@/components/brief";
+import { DepartmentAI, FullMarketIntel, type DeptAI } from "@/components/department-ai";
 
 type Dash = {
   role: string; kpis: KpiT[]; panels: Record<string, unknown>; feed: EventSummary[]; as_of: string; window_days: number;
   freshness: { id: number; name: string; adapter: string; last_success_at: string | null; last_error: string | null; items: number; data_origin: string; is_active: boolean }[];
-  by_type: { type: string; count: number }[]; timeline: { date: string; events: number }[];
+  by_type: { type: string; count: number }[]; timeline: { date: string; events: number }[]; ai?: DeptAI;
 };
 
 export default function Home() {
@@ -29,20 +30,22 @@ export default function Home() {
       <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="text-[18px] font-semibold tracking-tight">{ROLE_LABELS[me.active_role]}</h1>
-          <p className="text-[12.5px] text-muted">Good {greeting()}, {me.name.split(" ")[0]}. Showing the last {filters.days} days{d ? ` · as of ${new Date(d.as_of).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : ""}. Switch workspace with the role selector.</p>
+          <p className="text-[12.5px] text-muted">Good {greeting()}, {me.name.split(" ")[0]}. Showing the last {filters.days} days{d ? ` · as of ${new Date(d.as_of).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : ""}. Switch department with the role selector.</p>
         </div>
+        <FullMarketIntel />
       </div>
       {q.isLoading && <Loading rows={6} />}
       {q.error && <ErrorState error={q.error} retry={q.refetch} />}
       {d && (
         <>
+          {d.ai && <div className="mb-4"><DepartmentAI ai={d.ai} /></div>}
           <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2.5">
             {d.kpis.map((k) => <Kpi key={k.key} label={k.label} value={typeof k.value === "number" ? k.value.toLocaleString("en-GB", { maximumFractionDigits: 2 }) : k.value} unit={k.unit} definition={k.definition} href={k.link} tone={k.tone} />)}
           </div>
-          {["grid_engineering", "executive", "strategy_finance"].includes(me.active_role) && <div className="mt-4"><MarketPanel /></div>}
+          <div className="mt-4"><MarketPanel /></div>
           <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
             <div className="space-y-4">
-              <Card title="Relevant intelligence" subtitle="Ranked by priority and relevance to your role" actions={<Link href="/market" className="text-[11.5px] text-blue hover:underline">Open feed</Link>} bodyClass="p-0">
+              <Card title="Relevant intelligence for your team" subtitle="Ranked by priority and relevance to your department" actions={<Link href="/market" className="text-[11.5px] text-blue hover:underline">Open feed</Link>} bodyClass="p-0">
                 {d.feed.length ? d.feed.slice(0, 8).map((e) => <EventRow key={e.id} e={e} />) : <div className="p-6 text-center text-[12px] text-faint">No events in this window. Run ingestion in Settings or widen the time window.</div>}
               </Card>
               <div className="grid gap-4 lg:grid-cols-2">
