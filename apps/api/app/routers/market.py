@@ -40,6 +40,19 @@ def grid_context(zone: str = "BE", p: Principal = Depends(get_principal), db: Se
     return grid.context(db, zone)
 
 
+@router.get("/market/validation")
+def data_validation(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Latest data validation (validation-v1): cross-source agreement, freshness, ranges, duplicates."""
+    from ..market import validation
+
+    p.require("events:read")
+    v = validation.latest(db)
+    if v is None:
+        validation.run(db)
+        v = validation.latest(db)
+    return (v or {}) | {"definition": validation.DEFINITION}
+
+
 @router.get("/grid/projects")
 def tracked_grid_projects(days: int = 90, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     """Planned Belgian grid projects (public reference) with the market events that mention them."""

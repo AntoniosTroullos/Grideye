@@ -80,6 +80,7 @@ COLLEAGUE_RE = r"\b(colleague|previously evaluated|who\b[\w\s]{0,20}\b(knows?|ha
 def _intent(q: str) -> str:
     ql = q.lower()
     rules = [
+        ("validation", r"(data validation|validat\w* (the )?(data|figures|numbers)|data quality|cross-?check|reliable (data|figures)|trust the (data|figures|numbers)|stale (data|feeds?)|duplicate (data|records))"),
         ("finance", r"\b(npv|irr|payback|net present)\b"),
         ("infra", r"(substation|hosting capacity|grid connection|connect(ion)? .{0,40}\b\d+(\.\d+)?\s*(mw|gw)\b|\b\d+(\.\d+)?\s*(mw|gw)\b.{0,60}\b(at|in|near)\b|data ?cent(re|er)s? near|what is near|what's near|near (the )?substation|grid facts|transmission lines? in)"),
         ("engineering", r"(load flow|power flow|network scenario|curtailment|line loading|run .*scenario)"),
@@ -182,7 +183,23 @@ class ExtractiveProvider:
         suggestions: list[dict] = []
         role_label = ROLE_LABELS.get(p.active_role, p.active_role)
 
-        if intent == "weekly" or (intent == "general" and not company):
+        if intent == "validation":
+            v = call("get_data_validation")
+            out.append("### Data validation (validation-v1)")
+            if not v or not v.get("as_of"):
+                out.append("- No validation run stored yet; it runs after the next data refresh.")
+            else:
+                sm = v["summary"] or {}
+                out.append(f"_As of {v['as_of'][:16].replace('T', ' ')} UTC:_ {sm.get('verified', 0)} verified, {sm.get('minor_difference', 0)} with small differences, "
+                           f"{sm.get('conflict', 0)} in conflict, {sm.get('stale', 0)} stale feeds, {sm.get('out_of_range', 0)} range issues, {sm.get('duplicates', 0)} duplicates.")
+                for c in v["cross_source"]:
+                    out.append(f"- **{c['label']}** ({' vs '.join(c['sources'])}): **{c['status'].replace('_', ' ')}**. {c.get('reason') or ''}")
+                for f in v["stale"]:
+                    out.append(f"- Stale: {f['label']} (newest value {f.get('age_hours', '?')} h old, expected within {f['max_age_hours']:g} h)")
+                for r in v["out_of_range"]:
+                    out.append(f"- Out of range: {r['pattern']}: {r['out_of_range']} values outside {r['allowed']} {r['unit']}")
+                out.append(f"\n_Method:_ {v['definition']}")
+        elif intent == "weekly" or (intent == "general" and not company):
             brief = call("generate_daily_brief")
             out.append(f"### Most important developments this week · {role_label}")
             if brief and brief["major_developments"]:

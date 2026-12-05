@@ -4,13 +4,14 @@ import Link from "next/link";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Globe2, Landmark, Lightbulb, Minus, Radar, Sparkles, Building2, Zap } from "lucide-react";
 import { Badge, OriginBadge, PriorityBadge, StatusBadge } from "./ui";
 import { useShell } from "./shell-context";
+import { CheckBadge } from "./data-validation";
 
 export type DeptAI = {
   version: string; role: string; department: string; headline: string; generated_by: string; definition: string;
   insights: { event_id: number; title: string; type: string; priority: string; status: string; data_origin: string; so_what: string | null; next_step: string | null; why: string[] }[];
   themes: { type: string; label: string; events: number; previous: number; trend: "up" | "down" | "flat" }[];
   questions: string[];
-  signals?: { key: string; label: string; value: number; unit: string; detail: string; source: string; link: string; definition: string; forecast?: boolean }[];
+  signals?: { key: string; label: string; value: number; unit: string; detail: string; source: string; link: string; definition: string; forecast?: boolean; check?: { status: string; label: string; reason?: string | null } | null }[];
 };
 
 /** The department's AI market-intelligence view: what changed for this team, why it matters, what to do next. */
@@ -49,6 +50,7 @@ export function DepartmentAI({ ai }: { ai: DeptAI }) {
               <p className="flex items-center justify-between gap-2 text-[11px] text-faint"><span>{g.label}</span>{g.forecast ? <Badge tone="blue" title="A weather forecast, not a measurement.">forecast</Badge> : <OriginBadge o="live" />}</p>
               <p className="text-[18px] font-semibold tabular-nums">{g.value.toLocaleString()} <span className="text-[11px] font-normal text-faint">{g.unit}</span></p>
               <p className="truncate text-[10.5px] text-muted" title={g.detail}>{g.detail} · {g.source}</p>
+              {g.check && <div className="mt-1"><CheckBadge check={g.check} /></div>}
             </Link>
           ))}
         </div>

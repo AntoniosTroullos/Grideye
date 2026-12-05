@@ -18,7 +18,7 @@ from ..core.settings import get_settings
 from . import entsoe
 
 VERSION = "outages-v1"
-DUE_EVERY = timedelta(hours=3)
+DUE_EVERY = timedelta(minutes=90)
 RETENTION = timedelta(days=35)
 UPCOMING = timedelta(days=7)
 METHOD = [

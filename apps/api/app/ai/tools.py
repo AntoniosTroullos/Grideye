@@ -358,6 +358,17 @@ def analyze_market(ctx: ToolContext, technology: str | None = None, country: str
             "top": [event_record(ctx, e, with_sources=False) for e in sorted(evs, key=lambda e: -e.relevance)[:5]]}
 
 
+def get_data_validation(ctx: ToolContext) -> dict:
+    """Which grid and market figures are cross-checked, fresh and plausible (validation-v1). Use before quoting live figures."""
+    from ..market import validation
+
+    v = validation.latest(ctx.db) or {}
+    return {"version": validation.VERSION, "as_of": v.get("as_of"), "summary": v.get("summary"), "definition": validation.DEFINITION,
+            "cross_source": [{k: c.get(k) for k in ("label", "status", "relative_diff_pct", "hours", "sources", "reason")} for c in v.get("cross_source", [])],
+            "stale": [f for f in v.get("freshness", []) if f["status"] != "fresh"],
+            "out_of_range": [r for r in v.get("ranges", []) if r["status"] != "ok"]}
+
+
 def evaluate_strategic_scenario(ctx: ToolContext, scenario_id: int) -> dict:
     from ..finance.engine import evaluate_scenario_assumptions
 
@@ -473,6 +484,7 @@ TOOLS: list[ToolSpec] = [
     ToolSpec("compare_companies", "Compare several companies side by side.", _s({"companies": {"type": "array", "items": STR}}, ["companies"]), compare_companies),
     ToolSpec("discover_partners", "Find partner or alternative supplier candidates by technology overlap.", _s({"technology": STR, "country": STR, "company_type": STR, "like_company": STR}), discover_partners, "partners:discover"),
     ToolSpec("analyze_market", "Aggregate market activity by technology/country over a window.", _s({"technology": STR, "country": STR, "days": INT}), analyze_market),
+    ToolSpec("get_data_validation", "Validation status of live grid and market data: which figures two sources confirm, which disagree, which are stale.", _s({}), get_data_validation),
     ToolSpec("generate_company_brief", "Collect external and internal material for a company brief.", _s({"company": STR}, ["company"]), generate_company_brief),
     ToolSpec("generate_daily_brief", "Personalized daily intelligence brief for the current user and role.", _s({}), generate_daily_brief, "briefing:read"),
     ToolSpec("evaluate_strategic_scenario", "Evaluate a stored scenario with deterministic finance functions.", _s({"scenario_id": INT}, ["scenario_id"]), evaluate_strategic_scenario, "scenarios:read"),

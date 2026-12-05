@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { DataValidation } from "@/components/data-validation";
 import { useEffect, useMemo, useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Pause, Play } from "lucide-react";
@@ -125,6 +126,7 @@ function Grid({ d }: { d: Live }) {
       <GridContext zone={zone} label={d.zones[zone].label} />
 
       <Outages zone={zone} label={d.zones[zone].label} />
+      <DataValidation />
 
       <Card title="Method and sources">
         <div className="grid gap-4 text-[12px] text-muted lg:grid-cols-2">

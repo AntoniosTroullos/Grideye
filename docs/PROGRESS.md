@@ -145,6 +145,7 @@ Existing projects `energy-investment-web` / `energy-investment-api` are untouche
 - **Skipped:** Fluvius open data (its robots.txt disallows automated access) and court rulings for permit appeals (no stable public page); GDELT Belgium covers Ventilus and Boucle du Hainaut news.
 - ENTSO-E token now read from `ENTSOE_API_TOKEN` or `ENTSOE_API_KEY`.
 - **Fluvius open data** (`fluvius` feed, daily; user approved 2026-12-05 despite the portal's default robots.txt `/api/` rule): Fluvius publishes no congestion dataset, so GRIDEYE reads the DER build-up on the Flemish distribution grid instead: batteries (MWh/MVA in service, monthly), local generation per technology (MVA), private EV chargers (yearly). Shown as department signals; these series are exempt from the 35-day pruning.
+- **Fresher data and validation (validation-v1)**: market data every 25 min, outages every 90 min, Open-Meteo hourly, JAO every 2 h, ENTSOG every 4 h, Fluvius every 6 h (the live tab triggers refreshes every 10 min). After each refresh, `market/validation.py` cross-checks figures that two sources publish (Elia vs ENTSO-E load, wind, solar), checks freshness, physical ranges and duplicates, and labels the data. Shown as a Data validation panel on Live Grid, as verified/stale badges on dashboard tiles (`check`), at `GET /v1/market/validation`, and to the assistant (`get_data_validation`, also in the offline assistant).
 
 ## Infrastructure & Grid intelligence and the new assistant (2026-12-05)
 

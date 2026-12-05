@@ -212,4 +212,31 @@ def signals(db: Session, p: Principal, role: str) -> list[dict]:
     if ted:
         out["tenders"] = {"label": "Grid-equipment tenders and awards", "value": len(ted), "unit": "notices, 21 days", "detail": (ted[0].title or "")[:80],
                           "source": "EU TED", "link": "/market", "definition": "Cable, transformer, switchgear and power-line notices from buyers in BE, DE, NL and FR on TED."}
-    return [dict(v, key=k) for k in ROLE_SIGNALS.get(role, ROLE_SIGNALS["executive"]) if (v := out.get(k))]
+    checks = _checks(db)
+    return [dict(v, key=k, check=checks.get(k)) for k in ROLE_SIGNALS.get(role, ROLE_SIGNALS["executive"]) if (v := out.get(k))]
+
+
+#: Which validation-v1 result backs each signal: a cross-source check where two sources publish it, else freshness.
+SIGNAL_CHECKS = {"load": ("cross", "load"), "price": ("fresh", "be.price.day_ahead"), "imbalance": ("fresh", "be.elia.imbalance.price"),
+                 "congestion": ("fresh", "be.jao.max_net_pos"), "gas": ("fresh", "be.gas.entry"), "batteries": ("fresh", "be.fluvius.storage.energy"),
+                 "wind": ("fresh", "wx.be.temperature"), "solar": ("fresh", "wx.be.temperature"), "temperature": ("fresh", "wx.be.temperature")}
+
+
+def _checks(db: Session) -> dict:
+    from ..market import validation
+
+    v = validation.latest(db) or {}
+    cross = {c["key"]: c for c in v.get("cross_source", [])}
+    fresh = {f["key"]: f for f in v.get("freshness", [])}
+    out = {}
+    for sig, (kind, key) in SIGNAL_CHECKS.items():
+        c = cross.get(key) if kind == "cross" else fresh.get(key)
+        if not c:
+            continue
+        if kind == "cross":
+            out[sig] = {"status": c["status"], "label": {"verified": "verified", "minor_difference": "sources differ slightly", "conflict": "sources disagree",
+                                                         "insufficient": "not cross-checked"}[c["status"]], "reason": c.get("reason"), "as_of": v.get("as_of")}
+        else:
+            out[sig] = {"status": c["status"], "label": {"fresh": "up to date", "stale": "stale", "missing": "no data"}[c["status"]],
+                        "reason": f"{c['label']}: newest value {c.get('age_hours', '?')} h old (expected within {c['max_age_hours']:g} h).", "as_of": v.get("as_of")}
+    return out

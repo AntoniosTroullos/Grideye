@@ -148,6 +148,7 @@ Every KPI tile shows its unit and this definition on hover. Window = the global 
 | `dept-insights-v1` | `dashboards/insights.py` | department AI view: events ranked by relevance, the department's focus types, priority and its partner/supplier/competitor companies; "so what" and "next step" are stored role implications; counts against the previous window |
 | `outages-v1` | `market/outages.py` | out of service now = nominal minus available block at that moment, summed per zone; forced = A54, planned = A53 |
 | `grid-projects-v1` | `reference/grid_projects.py` | public reference list of planned Belgian grid projects; events counted when title or summary names the project (90 days) |
+| `validation-v1` | `market/validation.py` | cross-source agreement (Elia vs ENTSO-E load, wind, solar; verified < 5 %, conflict > 15 % mean difference over 48 h), freshness per feed, physical ranges, duplicate outages/documents; stored as `market_ingest_runs` source `validation`, shown on Live Grid, dashboard tiles and via the assistant tool `get_data_validation` |
 | `strategy-profile-v1` | `strategy/profile.py` | competitors, partnership pillars, M&A segments and their keyword/company matching |
 
 

@@ -229,10 +229,10 @@ def _fluvius_parse(payload):
 
 
 FEEDS: list[Feed] = [
-    Feed("jao-core", "Flow-based congestion on Belgian borders (JAO Core)", timedelta(hours=6), fetch_jao, parse_jao),
-    Feed("entsog", "Belgian gas flows (ENTSOG)", timedelta(hours=12), fetch_entsog, parse_entsog),
-    Feed("open-meteo", "Weather forecasts (Open-Meteo)", timedelta(hours=3), fetch_weather, parse_weather),
-    Feed("fluvius", "Batteries, local generation and EV chargers on the Flemish distribution grid (Fluvius)", timedelta(hours=24), _fluvius_fetch, _fluvius_parse),
+    Feed("jao-core", "Flow-based congestion on Belgian borders (JAO Core)", timedelta(hours=2), fetch_jao, parse_jao),
+    Feed("entsog", "Belgian gas flows (ENTSOG)", timedelta(hours=4), fetch_entsog, parse_entsog),
+    Feed("open-meteo", "Weather forecasts (Open-Meteo)", timedelta(hours=1), fetch_weather, parse_weather),
+    Feed("fluvius", "Batteries, local generation and EV chargers on the Flemish distribution grid (Fluvius)", timedelta(hours=6), _fluvius_fetch, _fluvius_parse),
 ]
 
 
