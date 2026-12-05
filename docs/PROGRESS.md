@@ -144,3 +144,4 @@ Existing projects `energy-investment-web` / `energy-investment-api` are untouche
 - **National Grid press releases** added as a newsroom source. Elia, Elia Group and Amprion newsrooms stay off (HTTP 403 and script-rendered, see `OFFICIAL_NEWSROOMS`).
 - **Skipped:** Fluvius open data (its robots.txt disallows automated access) and court rulings for permit appeals (no stable public page); GDELT Belgium covers Ventilus and Boucle du Hainaut news.
 - ENTSO-E token now read from `ENTSOE_API_TOKEN` or `ENTSOE_API_KEY`.
+- **Fluvius open data** (`fluvius` feed, daily; user approved 2026-12-05 despite the portal's default robots.txt `/api/` rule): Fluvius publishes no congestion dataset, so GRIDEYE reads the DER build-up on the Flemish distribution grid instead: batteries (MWh/MVA in service, monthly), local generation per technology (MVA), private EV chargers (yearly). Shown as department signals; these series are exempt from the 35-day pruning.

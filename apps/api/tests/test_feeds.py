@@ -108,3 +108,21 @@ def test_press_page_reads_items_below_the_listing_path():
             '<a href="/en/publications/page/2">Next page of all the publications listed</a><a href="/en/about">About the federal regulator CREG and its board</a>')
     items = parse_press_page(html, "https://www.creg.be/en/publications")
     assert [i.url for i in items] == ["https://www.creg.be/en/publications/note-z3300"]
+
+
+def test_fluvius_der_series_are_running_totals():
+    from app.market import fluvius
+
+    payload = {
+        "storage": [{"maand_in_dienst": "2026-10-01", "kwh": 5000.0, "kva": 2500.0, "n": 900}, {"maand_in_dienst": "2026-09-01", "kwh": 4000.0, "kva": 2000.0, "n": 800}],
+        "local_production": [{"peildatum": "2026-12-01", "technologie": "Zonne-energie", "kva": 9000000.0, "n": 1}, {"peildatum": "2026-12-01", "technologie": "Wind", "kva": 1000000.0, "n": 1}],
+        "ev": [{"jaartal_indienstname": "2025", "kva": 11000.0, "n": 1000}, {"jaartal_indienstname": "2026", "kva": 22000.0, "n": 2000}, {"jaartal_indienstname": None, "n": 5}],
+    }
+    p = fluvius.parse(payload)
+    by: dict = {}
+    for pt in p.points:
+        by.setdefault(pt.series.key, []).append(pt.value)
+    assert by["be.fluvius.storage.energy"] == [4.0, 9.0]  # MWh, cumulative by month
+    assert by["be.fluvius.local_production.total"] == [10000.0]  # MVA
+    assert by["be.fluvius.ev.count"] == [1000.0, 3000.0]
+    assert "FLUVIUS" in p.license_note and not p.skipped

@@ -114,12 +114,12 @@ def build(db: Session, p: Principal, role: str, days: int) -> dict:
 
 #: Which live signals each department sees first (keys of ``_SIGNALS``).
 ROLE_SIGNALS = {
-    "grid_engineering": ["load", "wind", "congestion", "outages", "imbalance", "temperature"],
+    "grid_engineering": ["load", "wind", "congestion", "outages", "imbalance", "batteries", "temperature"],
     "executive": ["load", "outages", "congestion", "price", "wind", "gas"],
-    "strategy_finance": ["price", "imbalance", "gas", "tenders", "wind"],
+    "strategy_finance": ["price", "imbalance", "gas", "batteries", "tenders", "wind"],
     "market_intel": ["tenders", "price", "imbalance", "congestion", "gas"],
     "regulatory": ["congestion", "imbalance", "price", "tenders"],
-    "innovation": ["wind", "solar", "congestion", "tenders"],
+    "innovation": ["batteries", "local_gen", "ev", "wind", "solar", "congestion", "tenders"],
 }
 
 
@@ -181,6 +181,23 @@ def signals(db: Session, p: Principal, role: str) -> list[dict]:
         t, v = imb[-1]
         out["imbalance"] = {"label": "Belgian imbalance price", "value": round(v, 1), "unit": "EUR/MWh", "detail": f"at {t:%H:%M} UTC, 24 h range {round(min(x for _, x in imb))} to {round(max(x for _, x in imb))}",
                             "source": "Elia Open Data", "link": "/live-grid", "definition": "Latest quarter-hour imbalance price published by Elia (near real-time)."}
+    def latest(key: str, since_days: int = 800):
+        rows = _series_window(db, key, now - timedelta(days=since_days), now + timedelta(days=1))
+        return rows[-1] if rows else None
+
+    bat, bat_p = latest("be.fluvius.storage.energy"), latest("be.fluvius.storage.power")
+    if bat:
+        out["batteries"] = {"label": "Batteries on the Flemish distribution grid", "value": round(bat[1]), "unit": "MWh in service",
+                            "detail": f"{round(bat_p[1]) if bat_p else '?'} MVA, commissioned up to {bat[0]:%b %Y}", "source": "Fluvius open data", "link": "/live-grid",
+                            "definition": "Running total of battery storage capacity commissioned on the Fluvius distribution grid, by month of commissioning."}
+    lp = latest("be.fluvius.local_production.total", 3650)
+    if lp:
+        out["local_gen"] = {"label": "Local generation on the Fluvius grid", "value": round(lp[1]), "unit": "MVA installed", "detail": f"all technologies, reference date {lp[0]:%d %b %Y}",
+                            "source": "Fluvius open data", "link": "/live-grid", "definition": "Installed capacity of local (decentralised) generation connected to the Fluvius grid at the latest reference date."}
+    ev = latest("be.fluvius.ev.count", 3650)
+    if ev:
+        out["ev"] = {"label": "Private EV chargers (Flanders)", "value": round(ev[1]), "unit": "chargers", "detail": f"registered with Fluvius up to {ev[0]:%Y}",
+                     "source": "Fluvius open data", "link": "/live-grid", "definition": "Running total of private EV charging points registered with Fluvius, by year of commissioning."}
     outs = db.scalars(select(GridOutage).where(GridOutage.status == "active", GridOutage.zone == "BE", GridOutage.start_at <= now, GridOutage.end_at > now)).all()
     if outs:
         from ..market.entsoe import unavailable_at

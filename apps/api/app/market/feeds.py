@@ -215,10 +215,23 @@ def parse_entsog(rows: list[dict]) -> Parsed:
     return Parsed(pts, list(series.values()), [f"units: {', '.join(sorted(units))}"] if units else [], license_note="ENTSOG Transparency Platform data (public); no licence text published with the API.")
 
 
+def _fluvius_fetch():
+    from . import fluvius
+
+    return fluvius.fetch()
+
+
+def _fluvius_parse(payload):
+    from . import fluvius
+
+    return fluvius.parse(payload)
+
+
 FEEDS: list[Feed] = [
     Feed("jao-core", "Flow-based congestion on Belgian borders (JAO Core)", timedelta(hours=6), fetch_jao, parse_jao),
     Feed("entsog", "Belgian gas flows (ENTSOG)", timedelta(hours=12), fetch_entsog, parse_entsog),
     Feed("open-meteo", "Weather forecasts (Open-Meteo)", timedelta(hours=3), fetch_weather, parse_weather),
+    Feed("fluvius", "Batteries, local generation and EV chargers on the Flemish distribution grid (Fluvius)", timedelta(hours=24), _fluvius_fetch, _fluvius_parse),
 ]
 
 

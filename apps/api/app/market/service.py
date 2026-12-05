@@ -91,7 +91,8 @@ def ingest(db: Session, days: int | None = None, *, fetch_power=ec.fetch_public_
         except Exception as e:
             failures += 1
             detail.append({"country": country, "endpoint": kind, "error": f"{type(e).__name__}: {e}"[:300]})
-    db.execute(delete(MarketObservation).where(MarketObservation.observed_at < end - RETENTION))
+    # Long-horizon stock series (Fluvius DER, monthly/yearly) keep their history; everything else is pruned.
+    db.execute(delete(MarketObservation).where(MarketObservation.observed_at < end - RETENTION, MarketObservation.series_key.not_like("be.fluvius.%")))
     # Elia observed series cannot have values in the future (an earlier parser stored zeros there).
     db.execute(delete(MarketObservation).where(MarketObservation.observed_at > end, MarketObservation.series_key.like("be.elia.%"),
                                                MarketObservation.series_key.not_like("%.forecast"), MarketObservation.series_key.not_like("%.dayahead"),
