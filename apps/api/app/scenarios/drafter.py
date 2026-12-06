@@ -276,6 +276,12 @@ def _claude(text: str, ev: Event | None) -> list[dict] | None:
 # --------------------------------------------------------------------------- public
 
 
+_LABELS = {"co2_eur_t": "CO2 price", "gas_price_factor": "Gas price", "demand_growth_pct": "Demand change", "tyndp_scenario": "TYNDP scenario",
+           "target_year": "Target year", "legal_stage": "Legal stage", "load_factor": "Load factor", "online_year": "Online year", "kind": "Kind",
+           "delay_years": "Delay", "project_key": "Project", "plants_out": "Plants out", "demand_factor": "Demand factor", "wind_factor": "Wind factor",
+           "solar_factor": "Solar factor", "capacity_reduction_pct": "Capacity reduction", "line_id": "Line", "bus_id": "Substation", "plant_name": "Plant"}
+
+
 def _card(sp: S.ScenarioSpec) -> dict:
     """One proposal for the UI: the spec plus its parameters in plain words, each with where it came from."""
     rows = [{"key": "duration_hours", "label": "Duration", "value": sp.duration_hours, "unit": "h", "source": sp.why.get("duration_hours", "default")},
@@ -287,7 +293,7 @@ def _card(sp: S.ScenarioSpec) -> dict:
             continue
         if v in ({}, []):
             continue
-        rows.append({"key": k, "label": k.replace("_", " ").capitalize(), "value": v, "unit": {"co2_eur_t": "EUR/t", "delay_years": "years", "mw": "MW"}.get(k), "source": sp.why.get(k, "default")})
+        rows.append({"key": k, "label": _LABELS.get(k, k.replace("_", " ").capitalize()), "value": v, "unit": {"co2_eur_t": "€/t", "delay_years": "years", "mw": "MW", "gas_price_factor": "x today", "demand_growth_pct": "%"}.get(k), "source": sp.why.get(k, "default")})
     return {"type": sp.type, "type_label": S.TYPE_LABELS[sp.type], "title": sp.title, "summary": f"{S.TYPE_LABELS[sp.type]}: {sp.title}", "params": rows,
             "spec": sp.model_dump(mode="json")}
 
@@ -373,7 +379,14 @@ def _followup_rules(sp: S.ScenarioSpec, message: str) -> dict:
         if scale:
             for s in p["sites"]:
                 s["mw"] = round(s["mw"] * scale, 1)
-        d["title"] = f"{len(p['sites'])} new site{'s' if len(p['sites']) > 1 else ''}, {sum(s['mw'] for s in p['sites']):,.0f} MW"
+        n_ = len(p["sites"])
+        noun = {"electrolyser": "electrolyser", "data_centre": "data centre"}.get(p.get("kind"), "large load")
+        where = re.search(r"named place: (.+)$", why.get("sites", "")) or re.search(r"near ([^,]+?)(?: by \d{4})?(?:,|$)", sp.title)
+        yr = _year(low) or p.get("online_year")
+        if _year(low):
+            p["online_year"], why["online_year"] = yr, "follow-up"
+        d["title"] = (f"{n_} new {noun}{'s' if n_ > 1 else ''}" + (f" near {where.group(1).strip()}" if where else "") + (f" by {yr}" if yr else "")
+                      + f", {sum(s['mw'] for s in p['sites']):,.0f} MW")
     elif sp.type == "price_policy":
         c = _co2(low)
         if c is not None:
