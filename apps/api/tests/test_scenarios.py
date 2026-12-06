@@ -93,3 +93,18 @@ def test_api_confirm_queues_pypsa_request(client, as_user, db):
     assert c.status_code == 200, c.text
     req = db.get(SimRequest, c.json()["pypsa_request_id"])
     assert req.status == "queued" and req.changes == [{"type": "co2_price", "eur_t": 200.0}]
+
+
+def test_rule_drafter_reads_count_place_year_and_prices():
+    from app.scenarios import drafter as D
+    from app.scenarios import spec as S
+
+    dc = D._rules("Three 300 MW data centres connect near Antwerp in 2028", None, None)[0]
+    assert len(dc["params"]["sites"]) == 3 and dc["params"]["sites"][0]["mw"] == 300
+    assert dc["params"]["online_year"] == 2028 and "Antwerp" in dc["title"]
+    assert all("near near" not in s["name"] for s in dc["params"]["sites"])
+    pp = D._rules("CO2 price rises to €130/t and gas costs 1.5x today", None, None)[0]["params"]
+    assert pp["co2_eur_t"] == 130 and pp["gas_price_factor"] == 1.5
+    sp = S.validate_spec(D._rules("CO2 price rises to €130/t", None, None)[0])
+    assert D._followup_rules(sp, "what if CO2 goes to 200?")["params"]["co2_eur_t"] == 200
+    assert all(r["source"] for r in D._card(sp)["params"])

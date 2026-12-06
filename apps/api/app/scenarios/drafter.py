@@ -44,7 +44,8 @@ def _countries(low: str) -> list[str]:
 
 
 def _count(low: str) -> int | None:
-    m = re.search(r"\b(\d{1,2}|" + "|".join(_NUM_WORDS) + r")\s+(?:new\s+)?(?:large\s+)?(?:data|datacent|hyperscal|electroly|site|campus)", low)
+    m = re.search(r"\b(\d{1,2}|" + "|".join(_NUM_WORDS) + r")\s+(?:new\s+)?(?:large\s+)?(?:\d+(?:[.,]\d+)?\s?[mg]w\s+)?(?:new\s+)?(?:large\s+)?"
+                  r"(?:data|datacent|hyperscal|electroly|site|campus)", low)
     if not m:
         return None
     g = m.group(1)
@@ -54,6 +55,56 @@ def _count(low: str) -> int | None:
 def _mw(low: str) -> float | None:
     m = re.search(r"(\d+(?:[.,]\d+)?)\s?(gw|mw)\b", low)
     return float(m.group(1).replace(",", ".")) * (1000 if m.group(2) == "gw" else 1) if m else None
+
+
+def _year(low: str) -> int | None:
+    m = re.search(r"\b(20[2-5]\d)\b", low)
+    return int(m.group(1)) if m and 2025 <= int(m.group(1)) <= 2050 else None
+
+
+def _place(text: str) -> dict | None:
+    """A place the text puts the load at ("near Antwerp", "in Ghent"): known city or substation name."""
+    from ..infra.ai_tools import resolve_place
+    for m in re.finditer(r"\b(?:near|in|at|around|outside|by)\s+((?:[A-ZÀ-Ý][\w'\-À-ÿ]*\s?){1,3})", text):
+        words = m.group(1).split()
+        for k in range(len(words), 0, -1):
+            hit = resolve_place(" ".join(words[:k]))
+            if hit:
+                return hit
+    return None
+
+
+def _co2(low: str) -> float | None:
+    m = re.search(r"(\d{2,4})\s?(?:€|eur|euro)?\s?(?:/|per )\s?t", low)
+    if not m:
+        m = re.search(r"(?:co2|carbon|\bets\b|\beua)[^.;%\d]*?(\d{2,4})(?![\d.,]*\s?(?:%|x\b|mw|gw))", low)
+    if not m or 2025 <= int(m.group(1)) <= 2060:
+        return None
+    return float(m.group(1))
+
+
+def _gas(low: str) -> float | None:
+    """Gas cost as a multiple of today's: '1.5x', '+50%', '50% higher', 'doubles', 'halves'."""
+    if not re.search(r"\bgas\b|\bttf\b", low):
+        return None
+    m = re.search(r"(?:gas|ttf)[^.;]*?(\d+(?:[.,]\d+)?)\s?(?:x\b|times)", low)
+    if m:
+        return float(m.group(1).replace(",", "."))
+    m = re.search(r"(?:gas|ttf)[^.;]*?([+-]?\d{1,3})\s?%", low)
+    if m:
+        v = float(m.group(1))
+        if re.search(r"fall|drop|lower|cheaper|down|decreas", low) and v > 0:
+            v = -v
+        return round(1 + v / 100, 3)
+    if re.search(r"(?:gas|ttf)[^.;]*?\bdoubl", low):
+        return 2.0
+    if re.search(r"(?:gas|ttf)[^.;]*?\bhal(?:f|ves)", low):
+        return 0.5
+    return None
+
+
+def _site_name(bus_name: str) -> str:
+    return bus_name if bus_name.lower().startswith("near ") else f"near {bus_name}"
 
 
 def classify(text: str) -> str:
@@ -72,13 +123,15 @@ def classify(text: str) -> str:
     return "outage"
 
 
-def _sites(low: str, lat: float | None, lon: float | None, n: int, mw_each: float) -> tuple[list[dict], str]:
-    """Event location if there is one, else the substations with the most spare capacity in the countries named."""
+def _sites(low: str, lat: float | None, lon: float | None, n: int, mw_each: float, where: str = "event location") -> tuple[list[dict], str]:
+    """Event or named location if there is one, else the substations with the most spare capacity in the countries named."""
     net = network()
     if lat is not None and lon is not None:
         b = net.nearest_bus(lat, lon, min_kv=220)
-        cc = net.buses[b].get("country") or "BE" if b is not None else "BE"
-        return [{"name": f"Site {i + 1} near {net.buses[b]['name']}", "lat": lat, "lon": lon, "country": cc, "mw": mw_each} for i in range(n)], "event location"
+        cc = (net.buses[b].get("country") or "BE") if b is not None else "BE"
+        label = _site_name(net.buses[b]["name"]) if b is not None else f"at {lat:.2f}, {lon:.2f}"
+        return [{"name": f"Site {i + 1} {label}" if n > 1 else f"Site {label}", "lat": lat, "lon": lon, "country": cc, "mw": mw_each}
+                for i in range(n)], where
     ccs = _countries(low) or ["BE"]
     ranked = {cc: hosting_ranking(cc, kind="load", limit=n)["substations"] for cc in ccs}
     out = []
@@ -88,7 +141,7 @@ def _sites(low: str, lat: float | None, lon: float | None, n: int, mw_each: floa
         if not lst:
             continue
         r = lst[(i // len(ccs)) % len(lst)]
-        out.append({"name": f"Site near {r['name']}", "lat": r["lat"], "lon": r["lon"], "country": cc, "mw": mw_each})
+        out.append({"name": f"Site {_site_name(r['name'])}", "lat": r["lat"], "lon": r["lon"], "country": cc, "mw": mw_each})
     return out, f"substations with the most spare grid capacity in {', '.join(ccs)} (hosting-capacity screening)"
 
 
@@ -102,23 +155,37 @@ def _rules(text: str, ev: Event | None, db: Session | None = None) -> list[dict]
         n = _count(low) or 1
         mw = _mw(low)
         each = (mw / n if mw and mw > 400 else mw) if mw else 100.0
-        sites, how = _sites(low, lat, lon, n, each)
-        why = {"sites": how, "mw": "MW in the text" if mw else "default 100 MW per site", "count": "number in the text" if _count(low) else "default 1 site"}
+        place = _place(text) if lat is None else None
+        if place:
+            sites, how = _sites(low, place["lat"], place["lon"], n, each, where=f"named place: {place['name']}")
+        else:
+            sites, how = _sites(low, lat, lon, n, each)
+        year = _year(low)
+        kind_ = "electrolyser" if "electroly" in low else "data_centre"
+        noun = "electrolyser" if kind_ == "electrolyser" else "data centre"
+        why = {"sites": how, "mw": "MW in the text" if mw else "default 100 MW per site", "count": "number in the text" if _count(low) else "default 1 site",
+               "online_year": "year in the text" if year else "not stated", "kind": "from the text", "load_factor": "default 0.9 (average draw / connected MW)"}
+        at = f" near {place['name']}" if place else ""
         for f, label in ((1.0, ""), (2.0, ", double size"), (0.5, ", half size")):
             s2 = [s | {"mw": round(s["mw"] * f, 1)} for s in sites]
-            out.append({"type": "large_load", "title": f"{n} new data centre{'s' if n > 1 else ''}{label}", "event_id": eid, "duration_hours": 24, "why": why,
-                        "params": {"kind": "electrolyser" if "electroly" in low else "data_centre", "sites": s2}})
+            out.append({"type": "large_load", "title": f"{n} new {noun}{'s' if n > 1 else ''}{at}{f' by {year}' if year else ''}{label}", "event_id": eid,
+                        "duration_hours": 24, "why": why, "params": {"kind": kind_, "sites": s2, "online_year": year}})
     elif kind == "price_policy":
-        m = re.search(r"(\d{2,4})\s?(?:€|eur|euro)?\s?(?:/|per )\s?t", low)
+        co2, gas = _co2(low), _gas(low)
         stage = ev.legal_stage if ev is not None else None
-        base = {"event_id": eid, "duration_hours": 168, "why": {"co2_eur_t": "value in the text" if m else "presets 80 / 130 / 200 EUR/t"}}
-        if m:
-            out.append(base | {"type": "price_policy", "title": f"CO2 at {m.group(1)} EUR/t", "params": {"co2_eur_t": float(m.group(1)), "legal_stage": stage}})
-        for v in (80, 130, 200):
-            if len(out) < 3 and not (m and float(m.group(1)) == v):
-                out.append(base | {"type": "price_policy", "title": f"CO2 at {v} EUR/t", "params": {"co2_eur_t": float(v), "legal_stage": stage}})
-        if re.search(r"gas", low) and len(out) == 3:
-            out[2] = base | {"type": "price_policy", "title": "Gas +50% and CO2 at 130 EUR/t", "params": {"co2_eur_t": 130.0, "gas_price_factor": 1.5, "legal_stage": stage}}
+        why = {"co2_eur_t": "value in the text" if co2 is not None else "presets 80 / 130 / 200 EUR/t",
+               "gas_price_factor": "value in the text" if gas is not None else "not stated (today's gas cost)",
+               "duration_hours": "default 1 week", "conditions": "default normal"}
+        base = {"event_id": eid, "duration_hours": 168, "why": why}
+
+        def title(c: float | None, g: float | None) -> str:
+            return ", ".join(x for x in [f"CO2 at {c:g} EUR/t" if c is not None else "", f"gas x{g:g}" if g is not None else ""] if x)
+
+        if co2 is not None or gas is not None:  # the literal request first
+            out.append(base | {"type": "price_policy", "title": title(co2, gas), "params": {"co2_eur_t": co2, "gas_price_factor": gas, "legal_stage": stage}})
+        for v in (80.0, 130.0, 200.0):
+            if len(out) < 3 and v != co2:
+                out.append(base | {"type": "price_policy", "title": title(v, gas), "params": {"co2_eur_t": v, "gas_price_factor": gas, "legal_stage": stage}})
     elif kind == "project_delay":
         proj = next(p for p in grid_projects.PROJECTS if any(t.lower() in low for t in p["terms"]))
         for y in (1, 2, 3):
@@ -211,16 +278,16 @@ def _claude(text: str, ev: Event | None) -> list[dict] | None:
 
 def _card(sp: S.ScenarioSpec) -> dict:
     """One proposal for the UI: the spec plus its parameters in plain words, each with where it came from."""
-    rows = [{"key": "duration_hours", "label": "Duration", "value": sp.duration_hours, "unit": "h", "source": sp.why.get("duration_hours", "")},
-            {"key": "conditions", "label": "Conditions", "value": sp.conditions.replace("_", " "), "unit": None, "source": sp.why.get("conditions", "")}]
+    rows = [{"key": "duration_hours", "label": "Duration", "value": sp.duration_hours, "unit": "h", "source": sp.why.get("duration_hours", "default")},
+            {"key": "conditions", "label": "Conditions", "value": sp.conditions.replace("_", " "), "unit": None, "source": sp.why.get("conditions", "default")}]
     for k, v in sp.params.model_dump(exclude_none=True).items():
         if k == "sites":
             for s in v:
-                rows.append({"key": "site", "label": s["name"], "value": s["mw"], "unit": "MW", "source": sp.why.get("sites", "")})
+                rows.append({"key": "site", "label": s["name"], "value": s["mw"], "unit": "MW", "source": sp.why.get("sites", "default")})
             continue
         if v in ({}, []):
             continue
-        rows.append({"key": k, "label": k.replace("_", " ").capitalize(), "value": v, "unit": {"co2_eur_t": "EUR/t", "delay_years": "years", "mw": "MW"}.get(k), "source": sp.why.get(k, "")})
+        rows.append({"key": k, "label": k.replace("_", " ").capitalize(), "value": v, "unit": {"co2_eur_t": "EUR/t", "delay_years": "years", "mw": "MW"}.get(k), "source": sp.why.get(k, "default")})
     return {"type": sp.type, "type_label": S.TYPE_LABELS[sp.type], "title": sp.title, "summary": f"{S.TYPE_LABELS[sp.type]}: {sp.title}", "params": rows,
             "spec": sp.model_dump(mode="json")}
 
@@ -290,7 +357,14 @@ def _followup_rules(sp: S.ScenarioSpec, message: str) -> dict:
         if n and n != len(p["sites"]):
             ccs = _countries(low) or sorted({s["country"] for s in p["sites"]})
             each = mw or p["sites"][0]["mw"]
-            sites, how = _sites(" ".join(ccs).lower().replace("be", "belgium").replace("de", "germany").replace("fr", "france").replace("nl", "netherlands"), None, None, n, each)
+            same = len(p["sites"]) > 1 and len({(st["lat"], st["lon"]) for st in p["sites"]}) == 1 and not _countries(low)
+            place = _place(message)
+            if place:
+                sites, how = _sites("", place["lat"], place["lon"], n, each, where=f"named place: {place['name']}")
+            elif same:
+                sites, how = _sites("", p["sites"][0]["lat"], p["sites"][0]["lon"], n, each, where="same location as before")
+            else:
+                sites, how = _sites(" ".join(ccs).lower().replace("be", "belgium").replace("de", "germany").replace("fr", "france").replace("nl", "netherlands"), None, None, n, each)
             p["sites"], why["sites"] = sites or p["sites"], f"follow-up: {n} sites at {how}"
         elif mw:
             for s in p["sites"]:
@@ -301,12 +375,12 @@ def _followup_rules(sp: S.ScenarioSpec, message: str) -> dict:
                 s["mw"] = round(s["mw"] * scale, 1)
         d["title"] = f"{len(p['sites'])} new site{'s' if len(p['sites']) > 1 else ''}, {sum(s['mw'] for s in p['sites']):,.0f} MW"
     elif sp.type == "price_policy":
-        c = re.search(r"(\d{2,4})\s?(?:€|eur|euro)?\s?(?:/|per )\s?t", low)
-        if c:
-            p["co2_eur_t"] = float(c.group(1))
-        g = re.search(r"gas[^\d]*([+-]?\d{1,3})\s?%", low)
-        if g:
-            p["gas_price_factor"] = round(1 + float(g.group(1)) / 100, 3)
+        c = _co2(low)
+        if c is not None:
+            p["co2_eur_t"], why["co2_eur_t"] = c, f"follow-up: {c:g} EUR/t"
+        g = _gas(low)
+        if g is not None:
+            p["gas_price_factor"], why["gas_price_factor"] = g, f"follow-up: gas x{g:g}"
         for cc in _countries(low):
             gr = re.search(r"([+-]?\d{1,2}(?:[.,]\d)?)\s?%", low)
             if gr and "demand" in low:
