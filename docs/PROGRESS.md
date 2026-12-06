@@ -185,7 +185,7 @@ Steps 3 to 6 of the GRIDEYE workflow (event picker, AI scenario builder, simulat
 
 - **Spec** `scenario-spec-v2` for 7 scenario types; `GET /v1/scenarios/spec` serves types, output units and definitions, badges and the JSON Schema.
 - **Drafting** `POST /v1/scenarios/propose {event_id?, text?}`: three draft scenarios. Claude drafts inputs when `ANTHROPIC_API_KEY` is set; rules otherwise (e.g. "5 new datacenters in France and Germany" places 5 sites at the substations with the most spare capacity in FR and DE).
-- **Running** `POST /v1/scenarios/run {spec}` saves and returns the result card: Elia cost with formula and source per item (`elia-cost-v1`), newly overloaded lines (DC load flow), price change, curtailment, unserved energy, CO2, tariff effect, each with unit, definition and engine. Badge: estimate, precomputed (nightly library), confirmed (PyPSA run of this spec).
+- **Running** `POST /v1/scenarios/run {spec}` saves and returns the result card: Elia cost with formula and source per item (`elia-cost-v2`), newly overloaded lines (DC load flow), price change, curtailment, unserved energy, CO2, tariff effect, each with unit, definition and engine. Badge: estimate, precomputed (nightly library), confirmed (PyPSA run of this spec).
 - **Follow-ups** `POST /v1/scenarios/{id}/followup {message}` create a child scenario ("make it 5 data centres", "200 EUR/t for 2 weeks").
 - **Memory** `GET /v1/scenarios/history`, `GET /v1/scenarios/{id}`, `POST /v1/scenarios/{id}/share` (department).
 - **Confirmation** `POST /v1/scenarios/{id}/confirm` queues the zonal PyPSA run (max 5 per person per day) through the existing `sim_requests` queue; the zonal model now takes new large loads, a CO2 price and reports curtailment.

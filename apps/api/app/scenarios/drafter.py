@@ -87,7 +87,7 @@ def _gas(low: str) -> float | None:
     """Gas cost as a multiple of today's: '1.5x', '+50%', '50% higher', 'doubles', 'halves'."""
     if not re.search(r"\bgas\b|\bttf\b", low):
         return None
-    m = re.search(r"(?:gas|ttf)[^.;]*?(\d+(?:[.,]\d+)?)\s?(?:x\b|times)", low)
+    m = re.search(r"(?:gas|ttf)[^.;]*?(\d+(?:[.,]\d+)?)\s?(?:x\b|times)", low) or re.search(r"(?:gas|ttf)[^.;]*?(?:\bx|×)\s?(\d+(?:[.,]\d+)?)", low)
     if m:
         return float(m.group(1).replace(",", "."))
     m = re.search(r"(?:gas|ttf)[^.;]*?([+-]?\d{1,3})\s?%", low)

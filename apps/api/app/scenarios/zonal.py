@@ -7,6 +7,7 @@ dropped. Outages reuse the Scenario lab's mapping (``risk.zonal``, ``zonal-map-v
 
 from __future__ import annotations
 
+from ..infra.network import islanded, network, station_buses
 from ..risk import zonal as risk_zonal
 from ..risk.simulate import _plants
 from . import spec as S
@@ -42,11 +43,52 @@ def to_changes(spec: S.ScenarioSpec) -> tuple[list[dict], str]:
     return list(changes) + [dict(c) for c in extra], note
 
 
+def _offshore(cc: str) -> set[int]:
+    """Offshore wind landing buses of a zone in the grid model. Belgium only for now: BE buses in the North Sea
+    (north of 51.40 N, west of 3.4 E), without Borssele (Dutch wind farms, connected to the Dutch grid)."""
+    if cc != "BE":
+        return set()
+    net = network()
+    return {k for k, v in net.buses.items() if v.get("country") == "BE" and v["lat"] > 51.40 and v["lon"] < 3.4 and "borssele" not in (v["name"] or "").lower()}
+
+
+def _substation(params: dict) -> tuple[list[dict], str]:
+    """Whole substation out: its plants (risk.zonal) plus whatever it cuts off from the grid. Offshore wind landing
+    buses that end up islanded take that share of the zone's offshore wind out. Topology from the GridKit model."""
+    net = network()
+    bus = int(params["bus_id"])
+    site = station_buses(bus)
+    cut = islanded(site)
+    changes, parts = [], []
+    try:
+        ch, note = risk_zonal.to_zonal(params)
+        changes += ch
+        parts.append(note)
+    except NotZonal:
+        pass
+    cc = (net.buses.get(bus) or {}).get("country")
+    off = _offshore(cc or "")
+    lost_off = off & (cut | site)
+    if lost_off:
+        factor = round(1 - len(lost_off) / len(off), 3)
+        changes.append({"type": "renewables", "groups": ["wind_offshore"], "factor": factor, "zones": [cc]})
+        names = sorted(net.buses[b]["name"] for b in lost_off)
+        parts.append(f"{net.buses[bus]['name']} out (all {len(site)} voltage level{'s' if len(site) > 1 else ''}) cuts off "
+                     f"{len(lost_off)} of {len(off)} {cc} offshore wind connections ({', '.join(names)}): {cc} offshore wind x{factor:g} for the modelled week.")
+    if not changes:
+        raise NotZonal(f"No plant, offshore wind or interconnector depends on {net.buses.get(bus, {}).get('name', bus)} in the grid model, and its local load "
+                       "cannot be represented in a zonal model. The instant load flow covers it.")
+    return changes, " ".join(parts)
+
+
 def _type_changes(spec: S.ScenarioSpec) -> tuple[list[dict], str]:
     t = spec.type
     p = spec.params
     if t == "outage":
-        return risk_zonal.to_zonal(p.model_dump(exclude_none=True) | {"duration_hours": spec.duration_hours})
+        params = p.model_dump(exclude_none=True) | {"duration_hours": spec.duration_hours}
+        if p.disruption == "substation_outage" and p.bus_id is not None:
+            return _substation(params)
+        return risk_zonal.to_zonal(params)
     if t == "large_load":
         by_zone: dict[str, float] = {}
         dropped = []

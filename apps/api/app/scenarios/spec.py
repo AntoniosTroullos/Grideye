@@ -2,7 +2,7 @@
 
 Every scenario, whether Claude drafted it, the rules drafted it, or a person typed it, is one ``ScenarioSpec``. The
 spec holds *inputs only*. Numbers that come out of a scenario are produced by the engines (``dcflow-gridkit-v1``,
-``pypsa-zonal-v1``, ``surrogate-v1``, ``elia-cost-v1``) and returned in a ``ScenarioResult``; Claude never fills them.
+``pypsa-zonal-v1``, ``surrogate-v1``, ``elia-cost-v2``) and returned in a ``ScenarioResult``; Claude never fills them.
 
 Seven types, one parameter block each. ``why`` records where each field came from (the event, the text, a default),
 so the UI can show it and the user can correct it before running.
@@ -178,13 +178,13 @@ BADGES = {
 
 #: Every headline output: unit and definition. Values are null when no engine produced them for that scenario.
 OUTPUTS = {
-    "elia_cost_eur": ("EUR", "Cost for Elia from elia-cost-v1: redispatch + unserved energy at VoLL + reinforcement annuity over the scenario duration. Each item has its formula and source."),
+    "elia_cost_eur": ("EUR", "Operating cost for Elia from elia-cost-v2: redispatch + unserved energy at VoLL + grid-loss purchases, over the scenario duration (per year for price shocks). One-off capex (reinforcement, new connections) is shown next to it, never added. Each item has its formula and source."),
     "overloaded_lines": ("lines", "Lines above 100% of their typical thermal rating in the scenario that were not overloaded in the baseline (DC load flow)."),
     "curtailment_mwh": ("MWh", "Renewable energy that could not be used, over the scenario duration (zonal PyPSA or surrogate)."),
     "price_change_eur_mwh": ("EUR/MWh", "Change in the average zonal day-ahead price vs the base case (zonal PyPSA or surrogate). Model output, not a forecast."),
     "unserved_mwh": ("MWh", "Demand that cannot be supplied over the scenario duration."),
     "co2_t": ("t CO2", "Change in CO2 emissions from power generation vs the base case."),
-    "tariff_eur_mwh": ("EUR/MWh", "Effect on Belgian transmission tariffs: annuity of reinforcement capex / annual Belgian offtake (elia-cost-v1)."),
+    "tariff_eur_mwh": ("EUR/MWh", "Effect on Belgian transmission tariffs: annuity of one-off capex (reinforcement and new connections) / annual Belgian offtake (elia-cost-v2)."),
 }
 
 
