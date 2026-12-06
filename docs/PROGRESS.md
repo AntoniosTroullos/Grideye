@@ -181,3 +181,13 @@ Steps 3 to 6 of the GRIDEYE workflow (event picker, AI scenario builder, simulat
 - Impact map: amber more flow, cyan less, dashed out of service, red over typical rating.
 - **PyPSA confirmation behind the instant result:** `POST /v1/risk/scenario/pypsa` translates the node-level disruption to the zonal model (`zonal-map-v1`: cross-border line -> corridor capacity, substation -> its attached plants, plant -> plant, inverter trip -> `zone_generation_loss` for the stated hours; internal lines are refused with the reason) and queues it in `sim_requests` (migration 0005). `apps/sim/grideye_sim/requests.py` solves base and risk over the latest week and stores the difference (system cost, load shed, CO2, prices). It runs from `.github/workflows/risk-requests.yml` (dispatched by the API when `GITHUB_DISPATCH_TOKEN` is set, every 15 min on 7-8 Dec, and after the daily run). The Scenario lab polls and shows the result.
 - Next: cost of disruption (Narmin's models), decision step.
+
+## Global Intelligence Map: real, worldwide events with an event list (2026-12-06)
+
+First pass on the map so it shows real events from around the world, listed as well as plotted. Handoff notes for the data and integration owner are in `docs/GLOBAL_MAP.md`.
+
+- **Real only:** `GET /v1/map/layers` leaves out synthetic demo events (unless `SHOW_SYNTHETIC_EVENTS=true`) and merged duplicates; the model grid assets, model lines and demo projects layers start switched off.
+- **Event list:** a panel beside the map with one row per event, newest first: priority, evidence, type, headline, place (with "(country)" when only the country is known), age and the lead source's publisher linked to the article. A click flies the map to the event and rings it. "Only events in the current map view" filters the list to the map; events naming no place are listed underneath, not dropped.
+- **Global view:** the map opens on the whole world, with World / Europe / Belgium buttons and an event-type filter. Events sharing a country centre are fanned out around it so each can be clicked (the note says their spot inside the country means nothing).
+- **Worldwide places (`global-map-v1`):** the gazetteer grew from 29 countries and 30 cities to about 100 and 180 (Ukraine, Middle East, Africa, Americas, Asia), plus US states and islands at region precision. Every quality pass re-locates recent vague events with it, only ever more precisely.
+- **Worldwide sources:** three GDELT queries without a country filter: attacks/sabotage/drones/cyber on grids, blackouts and large outages, and extreme weather hitting grids. GDELT now looks back 3 days per call because queries rotate one per refresh. Live tenants get the new sources from `GET /v1/internal/bootstrap` (`sync_reference`).

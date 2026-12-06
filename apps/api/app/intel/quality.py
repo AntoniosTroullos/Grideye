@@ -271,9 +271,32 @@ RELIABILITY_DEFINITION = ("Source reliability (signal-quality-v1), 0-100: trust 
                           "Grades: A >= 70, B >= 55, C >= 40, else D. Demo (synthetic) sources are graded 'demo' and never count.")
 
 
+#: Order of location precision, vaguest first (same ranks as ingestion/pipeline.py).
+GEO_RANK = {"none": 0, "region": 1, "country": 2, "city": 3, "point": 4}
+
+
+def relocate(db: Session, org_id: int, days: int = 60) -> int:
+    """Re-run the gazetteer (global-map-v1) on recent live events that have no location or only a country/region one,
+    so a wider gazetteer places older items too. Only ever makes a location more precise; never invents one."""
+    from . import geo
+
+    n = 0
+    since = utcnow() - timedelta(days=days)
+    for e in db.scalars(select(Event).where(Event.org_id == org_id, Event.data_origin == "live", Event.geo_precision.in_(("none", "region", "country")),
+                                            Event.first_published_at >= since)):
+        loc = geo.locate(f"{e.title}. {e.summary or ''}")
+        if GEO_RANK.get(loc["geo_precision"], 0) > GEO_RANK.get(e.geo_precision or "none", 0) and loc["lat"] is not None:
+            e.country, e.region, e.lat, e.lon, e.geo_precision = loc["country"] or e.country, loc["region"], loc["lat"], loc["lon"], loc["geo_precision"]
+            n += 1
+    db.flush()
+    return n
+
+
 def run(db: Session, org_id: int) -> dict:
-    """The full quality pass: tidy titles, re-type 'general' items, merge duplicates. Hiding happens in ml/noise.py::score."""
+    """The full quality pass: tidy titles, re-type 'general' items, merge duplicates, re-locate vague events.
+    Hiding happens in ml/noise.py::score."""
     started = datetime.now(UTC)
-    out = {"version": VERSION, "titles_cleaned": tidy_titles(db, org_id), "retyped": reclassify_general(db, org_id), "merged": merge_duplicates(db, org_id)}
+    out = {"version": VERSION, "titles_cleaned": tidy_titles(db, org_id), "retyped": reclassify_general(db, org_id), "merged": merge_duplicates(db, org_id),
+           "relocated": relocate(db, org_id)}
     out["seconds"] = round((datetime.now(UTC) - started).total_seconds(), 2)
     return out

@@ -41,6 +41,79 @@ COUNTRIES: dict[str, tuple[str, float, float, list[str]]] = {
     "IN": ("India", 21.00, 78.00, ["indian"]),
     "AU": ("Australia", -25.00, 134.00, ["australian"]),
     "BR": ("Brazil", -10.00, -52.00, ["brazilian"]),
+    # Wider Europe and its neighbours (global-map-v1).
+    "UA": ("Ukraine", 49.00, 31.40, ["ukrainian"]),
+    "RU": ("Russia", 61.50, 90.00, ["russian", "russian federation"]),
+    "BY": ("Belarus", 53.70, 28.00, ["belarusian"]),
+    "MD": ("Moldova", 47.20, 28.50, ["moldovan"]),
+    "RO": ("Romania", 45.90, 24.90, ["romanian"]),
+    "BG": ("Bulgaria", 42.70, 25.30, ["bulgarian"]),
+    "HU": ("Hungary", 47.20, 19.50, ["hungarian"]),
+    "SK": ("Slovakia", 48.70, 19.70, ["slovak"]),
+    "SI": ("Slovenia", 46.10, 14.80, ["slovenian"]),
+    "HR": ("Croatia", 45.10, 15.20, ["croatian"]),
+    "RS": ("Serbia", 44.00, 20.90, ["serbian"]),
+    "BA": ("Bosnia and Herzegovina", 43.90, 17.70, ["bosnia"]),
+    "AL": ("Albania", 41.10, 20.00, ["albanian"]),
+    "XK": ("Kosovo", 42.60, 20.90, []),
+    "IS": ("Iceland", 64.90, -18.60, ["icelandic"]),
+    "MT": ("Malta", 35.90, 14.40, ["maltese"]),
+    "CY": ("Cyprus", 35.10, 33.40, ["cypriot"]),
+    "TR": ("Türkiye", 39.00, 35.20, ["turkey", "turkish", "turkiye"]),
+    # Middle East and Africa.
+    "IL": ("Israel", 31.00, 34.90, ["israeli"]),
+    "IR": ("Iran", 32.40, 53.70, ["iranian"]),
+    "IQ": ("Iraq", 33.20, 43.70, ["iraqi"]),
+    "SY": ("Syria", 34.80, 39.00, ["syrian"]),
+    "LB": ("Lebanon", 33.90, 35.90, ["lebanese"]),
+    "PS": ("Palestinian territories", 31.90, 35.20, ["gaza", "west bank", "palestinian"]),
+    "SA": ("Saudi Arabia", 23.90, 45.10, ["saudi"]),
+    "AE": ("United Arab Emirates", 23.40, 53.80, ["uae", "emirati"]),
+    "QA": ("Qatar", 25.30, 51.20, ["qatari"]),
+    "EG": ("Egypt", 26.80, 30.80, ["egyptian"]),
+    "LY": ("Libya", 26.30, 17.20, ["libyan"]),
+    "DZ": ("Algeria", 28.00, 1.70, ["algerian"]),
+    "MA": ("Morocco", 31.80, -7.10, ["moroccan"]),
+    "TN": ("Tunisia", 33.90, 9.50, ["tunisian"]),
+    "NG": ("Nigeria", 9.10, 8.70, ["nigerian"]),
+    "GH": ("Ghana", 7.90, -1.00, ["ghanaian"]),
+    "KE": ("Kenya", -0.20, 37.90, ["kenyan"]),
+    "ET": ("Ethiopia", 9.10, 40.50, ["ethiopian"]),
+    "ZA": ("South Africa", -30.60, 22.90, ["south african", "eskom"]),
+    "ZW": ("Zimbabwe", -19.00, 29.20, ["zimbabwean"]),
+    "ZM": ("Zambia", -13.10, 27.80, ["zambian"]),
+    # Americas.
+    "CA": ("Canada", 56.10, -106.30, ["canadian"]),
+    "MX": ("Mexico", 23.60, -102.50, ["mexican"]),
+    "CU": ("Cuba", 21.50, -77.80, ["cuban"]),
+    "PR": ("Puerto Rico", 18.20, -66.50, ["puerto rican"]),
+    "VE": ("Venezuela", 6.40, -66.60, ["venezuelan"]),
+    "CO": ("Colombia", 4.60, -74.30, ["colombian"]),
+    "EC": ("Ecuador", -1.80, -78.20, ["ecuadorian"]),
+    "PE": ("Peru", -9.20, -75.00, ["peruvian"]),
+    "CL": ("Chile", -35.70, -71.50, ["chilean"]),
+    "AR": ("Argentina", -38.40, -63.60, ["argentine", "argentinian"]),
+    "UY": ("Uruguay", -32.50, -55.80, ["uruguayan"]),
+    "CR": ("Costa Rica", 9.90, -84.10, ["costa rican"]),
+    "PA": ("Panama", 8.50, -80.00, ["panamanian"]),
+    "DO": ("Dominican Republic", 18.90, -70.40, []),
+    "JM": ("Jamaica", 18.10, -77.30, ["jamaican"]),
+    "BO": ("Bolivia", -16.30, -63.60, ["bolivian"]),
+    "PY": ("Paraguay", -23.40, -58.40, ["paraguayan"]),
+    # Asia and Oceania.
+    "PK": ("Pakistan", 30.40, 69.30, ["pakistani"]),
+    "BD": ("Bangladesh", 23.70, 90.40, ["bangladeshi"]),
+    "LK": ("Sri Lanka", 7.90, 80.80, ["sri lankan"]),
+    "KZ": ("Kazakhstan", 48.00, 66.90, ["kazakh"]),
+    "UZ": ("Uzbekistan", 41.40, 64.60, ["uzbek"]),
+    "TW": ("Taiwan", 23.70, 121.00, ["taiwanese"]),
+    "VN": ("Vietnam", 14.10, 108.30, ["vietnamese", "viet nam"]),
+    "TH": ("Thailand", 15.90, 100.90, ["thai"]),
+    "MY": ("Malaysia", 4.20, 102.00, ["malaysian"]),
+    "SG": ("Singapore", 1.35, 103.82, ["singaporean"]),
+    "ID": ("Indonesia", -0.80, 113.90, ["indonesian"]),
+    "PH": ("Philippines", 12.90, 121.80, ["philippine", "filipino"]),
+    "NZ": ("New Zealand", -40.90, 174.90, []),
 }
 
 REGIONS: dict[str, tuple[float, float]] = {
@@ -80,6 +153,58 @@ CITIES: dict[str, tuple[str, float, float]] = {
     "warsaw": ("PL", 52.23, 21.01),
     "ljubljana": ("SI", 46.05, 14.51),
     "luxembourg city": ("LU", 49.61, 6.13),
+    # Wider Europe (global-map-v1). Ambiguous names (Nice, Reading, Santiago, Georgia, Jordan, Perth, Essen, Doel, Chernobyl as a metaphor) are left out on purpose:
+    # they are also common words or other places, and a wrong city is worse than an honest country-level marker.
+    "bruges": ("BE", 51.21, 3.22), "mechelen": ("BE", 51.03, 4.48), "leuven": ("BE", 50.88, 4.70), "namur": ("BE", 50.47, 4.87), "mons": ("BE", 50.45, 3.95),
+    "tihange": ("BE", 50.53, 5.27), "frankfurt": ("DE", 50.11, 8.68), "cologne": ("DE", 50.94, 6.96), "köln": ("DE", 50.94, 6.96),
+    "düsseldorf": ("DE", 51.23, 6.78), "bremen": ("DE", 53.08, 8.80), "hanover": ("DE", 52.38, 9.73), "hannover": ("DE", 52.38, 9.73), "kiel": ("DE", 54.32, 10.14),
+    "dresden": ("DE", 51.05, 13.74), "nuremberg": ("DE", 49.45, 11.08), "the hague": ("NL", 52.08, 4.30), "utrecht": ("NL", 52.09, 5.12),
+    "groningen": ("NL", 53.22, 6.57), "eemshaven": ("NL", 53.44, 6.83), "lyon": ("FR", 45.76, 4.84), "marseille": ("FR", 43.30, 5.37), "bordeaux": ("FR", 44.84, -0.58),
+    "toulouse": ("FR", 43.60, 1.44), "strasbourg": ("FR", 48.57, 7.75), "dunkirk": ("FR", 51.03, 2.38), "edinburgh": ("GB", 55.95, -3.19), "glasgow": ("GB", 55.86, -4.25),
+    "manchester": ("GB", 53.48, -2.24), "birmingham": ("GB", 52.49, -1.89), "aberdeen": ("GB", 57.15, -2.09), "belfast": ("GB", 54.60, -5.93), "dublin": ("IE", 53.35, -6.26),
+    "bergen": ("NO", 60.39, 5.32), "gothenburg": ("SE", 57.71, 11.97), "malmö": ("SE", 55.60, 13.00), "malmo": ("SE", 55.60, 13.00), "aarhus": ("DK", 56.16, 10.20),
+    "esbjerg": ("DK", 55.47, 8.45), "helsinki": ("FI", 60.17, 24.94), "tallinn": ("EE", 59.44, 24.75), "riga": ("LV", 56.95, 24.11),
+    "vilnius": ("LT", 54.69, 25.28), "gdansk": ("PL", 54.35, 18.65), "krakow": ("PL", 50.06, 19.94), "prague": ("CZ", 50.08, 14.44), "bratislava": ("SK", 48.15, 17.11),
+    "budapest": ("HU", 47.50, 19.04), "bucharest": ("RO", 44.43, 26.10), "sofia": ("BG", 42.70, 23.32), "belgrade": ("RS", 44.79, 20.45), "zagreb": ("HR", 45.81, 15.98),
+    "rome": ("IT", 41.90, 12.50), "naples": ("IT", 40.85, 14.27), "turin": ("IT", 45.07, 7.69),
+    "barcelona": ("ES", 41.39, 2.17), "valencia": ("ES", 39.47, -0.38), "seville": ("ES", 37.39, -5.98), "bilbao": ("ES", 43.26, -2.93), "lisbon": ("PT", 38.72, -9.14),
+    "porto": ("PT", 41.15, -8.61), "athens": ("GR", 37.98, 23.73), "nicosia": ("CY", 35.17, 33.36), "geneva": ("CH", 46.20, 6.14),
+    "kyiv": ("UA", 50.45, 30.52), "kiev": ("UA", 50.45, 30.52), "kharkiv": ("UA", 49.99, 36.23), "odesa": ("UA", 46.48, 30.72), "odessa": ("UA", 46.48, 30.72),
+    "lviv": ("UA", 49.84, 24.03), "dnipro": ("UA", 48.46, 35.05), "zaporizhzhia": ("UA", 47.84, 35.14), "moscow": ("RU", 55.76, 37.62),
+    "st petersburg": ("RU", 59.93, 30.34), "kaliningrad": ("RU", 54.71, 20.51), "minsk": ("BY", 53.90, 27.56), "chisinau": ("MD", 47.01, 28.86), "istanbul": ("TR", 41.01, 28.98),
+    "ankara": ("TR", 39.93, 32.86),
+    # Rest of the world: capitals and grid hubs that recur in power news.
+    "tel aviv": ("IL", 32.09, 34.78), "jerusalem": ("IL", 31.77, 35.21), "tehran": ("IR", 35.69, 51.39), "baghdad": ("IQ", 33.31, 44.36), "beirut": ("LB", 33.89, 35.50),
+    "damascus": ("SY", 33.51, 36.28), "riyadh": ("SA", 24.71, 46.68), "dubai": ("AE", 25.20, 55.27), "abu dhabi": ("AE", 24.45, 54.38), "doha": ("QA", 25.29, 51.53),
+    "cairo": ("EG", 30.04, 31.24), "tripoli": ("LY", 32.89, 13.19), "algiers": ("DZ", 36.75, 3.06), "casablanca": ("MA", 33.57, -7.59), "lagos": ("NG", 6.52, 3.38),
+    "abuja": ("NG", 9.08, 7.40), "accra": ("GH", 5.60, -0.19), "nairobi": ("KE", -1.29, 36.82), "addis ababa": ("ET", 8.98, 38.76), "johannesburg": ("ZA", -26.20, 28.05),
+    "cape town": ("ZA", -33.92, 18.42), "pretoria": ("ZA", -25.75, 28.19), "harare": ("ZW", -17.83, 31.05), "new york": ("US", 40.71, -74.01), "washington": ("US", 38.90, -77.04),
+    "houston": ("US", 29.76, -95.37), "los angeles": ("US", 34.05, -118.24), "san francisco": ("US", 37.77, -122.42),
+    "chicago": ("US", 41.88, -87.63), "boston": ("US", 42.36, -71.06), "toronto": ("CA", 43.65, -79.38),
+    "montreal": ("CA", 45.50, -73.57), "vancouver": ("CA", 49.28, -123.12), "mexico city": ("MX", 19.43, -99.13),
+    "havana": ("CU", 23.11, -82.37), "san juan": ("PR", 18.47, -66.11), "caracas": ("VE", 10.48, -66.90), "bogota": ("CO", 4.71, -74.07), "quito": ("EC", -0.18, -78.47),
+    "lima": ("PE", -12.05, -77.04), "buenos aires": ("AR", -34.60, -58.38), "são paulo": ("BR", -23.55, -46.63), "sao paulo": ("BR", -23.55, -46.63), "rio de janeiro": ("BR", -22.91, -43.17),
+    "brasilia": ("BR", -15.79, -47.88), "karachi": ("PK", 24.86, 67.01), "lahore": ("PK", 31.55, 74.34), "islamabad": ("PK", 33.68, 73.05), "new delhi": ("IN", 28.61, 77.21),
+    "delhi": ("IN", 28.70, 77.10), "mumbai": ("IN", 19.08, 72.88), "bengaluru": ("IN", 12.97, 77.59), "chennai": ("IN", 13.08, 80.27), "dhaka": ("BD", 23.81, 90.41),
+    "colombo": ("LK", 6.93, 79.85), "beijing": ("CN", 39.90, 116.40), "shanghai": ("CN", 31.23, 121.47), "shenzhen": ("CN", 22.54, 114.06), "hong kong": ("CN", 22.32, 114.17),
+    "taipei": ("TW", 25.03, 121.57), "tokyo": ("JP", 35.68, 139.69), "osaka": ("JP", 34.69, 135.50), "fukushima": ("JP", 37.42, 141.03), "seoul": ("KR", 37.57, 126.98),
+    "hanoi": ("VN", 21.03, 105.85), "ho chi minh city": ("VN", 10.82, 106.63), "bangkok": ("TH", 13.76, 100.50), "kuala lumpur": ("MY", 3.14, 101.69), "jakarta": ("ID", -6.21, 106.85),
+    "manila": ("PH", 14.60, 120.98), "sydney": ("AU", -33.87, 151.21), "melbourne": ("AU", -37.81, 144.96), "brisbane": ("AU", -27.47, 153.03),
+    "adelaide": ("AU", -34.93, 138.60), "auckland": ("NZ", -36.85, 174.76), "wellington": ("NZ", -41.29, 174.78),
+}
+
+#: States, provinces and islands: placed at their centre with ``region`` precision (a wide marker), never as a city.
+SUBNATIONAL: dict[str, tuple[str, float, float]] = {
+    "texas": ("US", 31.00, -99.90),
+    "california": ("US", 36.80, -119.40),
+    "florida": ("US", 27.80, -81.70),
+    "north carolina": ("US", 35.60, -79.40),
+    "ontario": ("CA", 50.00, -85.00),
+    "quebec": ("CA", 52.90, -73.50),
+    "sicily": ("IT", 37.60, 14.02),
+    "sardinia": ("IT", 40.12, 9.01),
+    "crete": ("GR", 35.24, 24.81),
+    "bornholm": ("DK", 55.10, 14.92),
 }
 
 
@@ -103,9 +228,17 @@ def locate(text: str, fallback_country: str | None = None) -> dict:
             countries.append((min(positions), cc))
     countries.sort()
     mentioned = [cc for _, cc in countries]
+    # A city counts unless another country is named before it and the city's own country is never named
+    # ("Costa Rica study ... Barcelona workshop"): then the city is context, not the subject.
+    if best_city and countries and countries[0][0] < best_city[0] and best_city[2] not in mentioned:
+        best_city = None
     if best_city:
         _, city, cc, lat, lon = best_city
         return {"country": cc, "region": city.title(), "lat": lat, "lon": lon, "geo_precision": "city", "countries": sorted(set(mentioned) | {cc})}
+    sub = min(((p, n) for n in SUBNATIONAL if (p := _find(n, low)) >= 0), default=None)
+    if sub:
+        cc, lat, lon = SUBNATIONAL[sub[1]]
+        return {"country": cc, "region": sub[1].title(), "lat": lat, "lon": lon, "geo_precision": "region", "countries": sorted(set(mentioned) | {cc})}
     if mentioned:
         cc = mentioned[0]
         _, lat, lon, _ = COUNTRIES[cc]

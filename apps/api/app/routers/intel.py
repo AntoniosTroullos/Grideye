@@ -38,6 +38,8 @@ from ..core.models import (
     Watchlist,
     WatchlistItem,
 )
+from ..core.settings import get_settings
+from ..intel import geo
 from ..intel.classify import EVENT_TYPES
 from .common import company_summary, doc_summary, event_summary, iso, meeting_summary
 
@@ -182,19 +184,39 @@ def map_layers(layers: str = "events,companies,assets,projects", days: int = 30,
     want = set(layers.split(","))
     out: dict = {}
     if "events" in want:
-        stmt = select(Event).where(Event.org_id == p.org_id, Event.is_noise.is_(False), Event.lat.is_not(None), Event.first_published_at >= utcnow() - timedelta(days=days))
+        # Real items only: synthetic demo events stay off the map unless SHOW_SYNTHETIC_EVENTS=true (signal-quality-v1),
+        # and merged duplicates (status superseded) are shown once, through the event that kept the story.
+        stmt = select(Event).where(Event.org_id == p.org_id, Event.is_noise.is_(False), Event.status != "superseded",
+                                   Event.first_published_at >= utcnow() - timedelta(days=days))
+        if not get_settings().show_synthetic_events:
+            stmt = stmt.where(Event.data_origin != "synthetic")
         if priority:
             stmt = stmt.where(Event.priority.in_(priority.split(",")))
         if status:
             stmt = stmt.where(Event.status.in_(status.split(",")))
         if event_type:
             stmt = stmt.where(Event.event_type.in_(event_type.split(",")))
-        feats = []
-        for e in db.scalars(stmt).unique():
-            feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [e.lon, e.lat]}, "properties": {
-                "id": e.id, "title": e.title, "priority": e.priority, "status": e.status, "event_type": e.event_type, "geo_precision": e.geo_precision, "severity": e.severity,
-                "relevance": e.relevance, "data_origin": e.data_origin, "regulatory": e.event_type == "regulatory", "company_ids": [ec.company_id for ec in e.companies]}})
+        evs = list(db.scalars(stmt.order_by(Event.first_published_at.desc())).unique())
+        # One query for the lead source of every event: the earliest independent document (its publisher and link).
+        lead: dict[int, SourceDocument] = {}
+        if evs:
+            for d in db.scalars(select(SourceDocument).where(SourceDocument.event_id.in_([e.id for e in evs]), SourceDocument.is_independent.is_(True))
+                                .order_by(SourceDocument.published_at.asc().nulls_last())):
+                lead.setdefault(d.event_id, d)
+        feats, unlocated = [], []
+        for e in evs:
+            d = lead.get(e.id)
+            props = {"id": e.id, "title": e.title, "priority": e.priority, "status": e.status, "event_type": e.event_type, "geo_precision": e.geo_precision,
+                     "severity": e.severity, "relevance": e.relevance, "data_origin": e.data_origin, "regulatory": e.event_type == "regulatory",
+                     "company_ids": [ec.company_id for ec in e.companies], "country": e.country, "place": e.region or (geo.COUNTRIES.get(e.country or "", ("",))[0] or None),
+                     "published_at": iso(e.first_published_at), "sources": e.independent_source_count or e.document_count or (1 if d else 0),
+                     "publisher": d.publisher if d else None, "url": d.url if d else None}
+            if e.lat is None:
+                unlocated.append(props)
+            else:
+                feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [e.lon, e.lat]}, "properties": props})
         out["events"] = {"type": "FeatureCollection", "features": feats}
+        out["unlocated_events"] = unlocated
     if "companies" in want:
         feats = []
         for c in db.scalars(select(Company).where(Company.org_id == p.org_id, Company.lat.is_not(None))):

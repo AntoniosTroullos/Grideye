@@ -204,7 +204,9 @@ def parse_gdelt(payload: dict) -> list[RawItem]:
 class GdeltAdapter:
     """Queries the GDELT DOC 2.0 API (free, attribution to the GDELT Project). ``url`` holds the query string."""
 
-    def __init__(self, query: str, timespan: str = "1d", max_records: int = 75):
+    #: Each query runs every few hours at best (one GDELT call per refresh, rotating), so look back 3 days; URLs already
+    #: stored are skipped by the pipeline, so the overlap costs nothing.
+    def __init__(self, query: str, timespan: str = "3d", max_records: int = 75):
         self.query, self.timespan, self.max_records = query, timespan, max_records
 
     #: GDELT asks for at most one request every 5 seconds; consecutive sources wait their turn.
