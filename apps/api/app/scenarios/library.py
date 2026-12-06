@@ -230,6 +230,29 @@ def sample_specs(n: int = SAMPLES, seed: int = SEED) -> list[dict]:
     return out
 
 
+#: The demo stories, typed as an engineer would. The engine's drafter turns each into specs; queuing exactly those specs
+#: means the same request on demo day finds a precomputed PyPSA result (same spec hash).
+DEMO_PROMPTS = [
+    "Zeebrugge substation out 72 h in low wind", "Zeebrugge substation out 2 weeks",
+    "3 data centres of 300 MW near Antwerp by 2028", "5 data centres of 300 MW near Antwerp by 2028",
+    "CO2 at 130 EUR/t", "CO2 at 200 EUR/t", "CO2 at 200 EUR/t and gas x1.5", "Gas price +50%",
+]
+
+
+def demo_specs() -> list[dict]:
+    try:
+        from . import drafter  # workstream A
+    except ImportError:
+        return []
+    out = []
+    for text in DEMO_PROMPTS:
+        try:
+            out += [pr["spec"] for pr in drafter.propose(None, 0, text=text, n=3).get("proposals") or [] if pr.get("spec")]
+        except Exception:  # noqa: BLE001 - a failing prompt must not stop the library
+            log.exception("drafter failed for demo prompt %r", text)
+    return out
+
+
 def event_specs(db: Session, days: int = 14, limit: int = MAX_EVENTS) -> tuple[list[tuple[dict, int, int]], str]:
     """Specs Claude (or the rules) drafted for the most important recent events, via the engine's drafter. (spec, org_id, event_id)."""
     try:
@@ -260,7 +283,7 @@ def draft(db: Session, *, samples: int = SAMPLES, events: bool = True, runner: s
     db.add(run)
     db.flush()
     seen: set[str] = set()
-    items = [(s, "standard", "rules", None, None) for s in standard_specs()] + [(s, "event", drafted_by.split("+")[0], o, e) for s, o, e in ev] + \
+    items = [(s, "standard", "rules", None, None) for s in standard_specs() + demo_specs()] + [(s, "event", drafted_by.split("+")[0], o, e) for s, o, e in ev] + \
             [(s, "sample", "design", None, None) for s in sample_specs(samples)]
     for raw, origin, by, org_id, event_id in items:
         try:
