@@ -155,6 +155,12 @@ Every KPI tile shows its unit and this definition on hover. Window = the global 
 | `dcflow-gridkit-v1` | `risk/simulate.py` | baseline vs risk DC load flow on the GridKit 220-380 kV model: plants at typical fuel availability (changed by conditions), demand = national generation spread over onshore substations (live load for BE/DE/NL/FR when stored), disruptions: line/substation/plant outage, line derate, distributed generation trip checked against the 3,000 MW reference incident; islanded load = unserved MW x hours, valued at the official VoLL where one exists (BE EUR 16,033/MWh, Commission Decision (EU) 2022/639) |
 | `zonal-map-v1` | `risk/zonal.py` | node-level disruption to zonal PyPSA changes; what cannot be represented is refused or stated in `mapping_note` |
 | `scenario-builder-v1` | `risk/builder.py` | event exposure (assets within a radius, what-if proposals by risk category; exposure is not failure) and rule-based plain-language to scenario parameters, each with its reason |
+| `scenario-spec-v2` | `scenarios/spec.py` | the one contract for the 7 scenario types (outage, large_load, price_policy, project_delay, winter_stress, solar_surplus, asset_economics): inputs only, `why` per field, `spec_hash` over the physics inputs (title, why, event left out) |
+| `scenario-drafter-v1` | `scenarios/drafter.py` | Claude (tool use, inputs only, external text in `<untrusted_data>`) drafts 3 specs per event or request and edits a spec from a chat follow-up; every draft is validated against the spec and dropped if invalid; rules draft when no key is set |
+| `scenario-engine-v1` | `scenarios/engine.py` | result card per spec: PyPSA run of the same spec first (confirmed / precomputed), else instant engines (DC load flow, `surrogate-v1`, `merit-order-rule-v1`); every output has unit, definition and engine, null when no engine produced it |
+| `merit-order-rule-v1` | `scenarios/engine.py` | price shock without a surrogate: price change = (CO2 - 75 EUR/t) x 0.37 t/MWh + (gas factor - 1) x 57.25 EUR/MWh, assuming gas sets the price in every hour (an upper bound) |
+| `elia-cost-v1` | `scenarios/costs.py` | cost for Elia: redispatch = MW above typical rating on newly overloaded lines x hours x EUR 101/MWh (German 2025 congestion management average, until a Belgian figure is sourced) + unserved MWh x VoLL; reinforcement capex = straight-line km x ACER unit cost per km (one-off, never added to operating cost); tariff effect = annuity(capex, 7.2%, 40 y) / annual Belgian offtake |
+| `zonal-map-v2` | `scenarios/zonal.py` | spec -> zonal PyPSA changes: `zone_load_add`, `co2_price`, `fuel_cost`, `load`, `renewables`, `link_capacity`, `plant_outage`; outages reuse `zonal-map-v1` |
 | `siting-v1` | `risk/radar.py` | corridor screen: per waypoint, located risk signals within the radius (no recency decay), same 0-100 shape; Natura 2000 and flood layers not connected yet |
 
 
@@ -173,3 +179,7 @@ Every KPI tile shows its unit and this definition on hover. Window = the global 
 | `sim_scenarios` | Per scenario: kind (base / standard / news), triggering event and rule, changes, summary KPIs, hourly prices, dispatch, flows, unserved load |
 
 Simulation KPIs: *average price* = load-weighted mean of the zone's hourly marginal price (EUR/MWh, model output); *system cost* = optimizer objective incl. unserved energy at 3,000 EUR/MWh (M EUR); *CO2* = coal 0.95, gas 0.37, oil 0.75 t/MWh × modelled output (kt); *carbon intensity* = hourly CO2 / generation (gCO2/kWh); *unserved energy* = load the model could not serve (MWh); *congested hours* = hours with flow ≥ 99% of capacity.
+
+## Saved scenarios (`what_ifs`)
+
+One row per scenario run from the scenario engine: `spec` (scenario-spec-v2), `spec_hash`, `result` (the card), `badge` (estimate, precomputed, confirmed), `parent_id` (a follow-up is a child), `message` (the chat text that made it), `drafted_by` (claude, rules, user), `sim_request_id` (its PyPSA confirmation), `shared_department`. Readable by its author, and by the author's department once shared. `data_origin = model`.

@@ -214,8 +214,8 @@ def disruption_targets(params: dict) -> tuple[set[int], set[str], set[int], dict
             raise ValueError("Unknown substation, or it is not part of the modelled synchronous network.")
         lost_buses.add(bus)
         opened |= {k for k, br in enumerate(net.branches) if bus in (br[2], br[3])}
-    elif kind == "generation_trip":
-        pass  # handled in run(): distributed inverter-based generation lost in one country
+    elif kind in ("generation_trip", "none"):
+        pass  # generation_trip is handled in run(); "none" = no disruption (large loads and stress cases add their own changes)
     elif kind == "plant_outage":
         name = str(params.get("plant_name") or "")
         if not any(p.name == name for p in _plants()):
@@ -223,6 +223,9 @@ def disruption_targets(params: dict) -> tuple[set[int], set[str], set[int], dict
         lost_plants.add(name)
     else:
         raise ValueError(f"Unknown disruption type {kind}.")
+    for name in params.get("lost_plant_names") or []:  # extra plants out (winter stress)
+        if any(p.name == name for p in _plants()):
+            lost_plants.add(name)
     return opened, lost_plants, lost_buses, derate
 
 
@@ -251,6 +254,16 @@ def run(params: dict, db: Session | None = None, top: int = 15) -> dict:
         trip = {"country": cc, "mw": mw, "fuel": params.get("fuel", "solar and wind (inverter-based)"), "fcr_reference_mw": FCR_REFERENCE_MW,
                 "exceeds_reference_incident": mw > FCR_REFERENCE_MW,
                 "reason": f"{mw:,.0f} MW lost at once vs the {FCR_REFERENCE_MW:,.0f} MW reference incident Continental Europe's FCR is sized for"}
+    # New large loads (scenario engine): withdrawn at their substation, supplied pro rata by the running plants of their country.
+    for el in params.get("extra_loads") or []:
+        b, mw = int(el["bus_id"]), float(el["mw"])
+        if b not in net.idx or mw <= 0:
+            continue
+        inj1[net.idx[b]] -= mw
+        cc = net.buses[b].get("country") or ""
+        ps = [p for p in _plants() if p.country == cc and p.name not in lost_plants and p.bus not in lost_buses] or [p for p in _plants() if p.name not in lost_plants]
+        w = np.array([p.mw for p in ps])
+        np.add.at(inj1, np.array([net.idx[p.bus] for p in ps]), mw * w / w.sum())
     # A lost substation also loses its load: keep it out of the injection so the rest of the grid is balanced.
     f1, island = _solve(inj1, opened)
 

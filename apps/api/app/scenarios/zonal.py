@@ -1,0 +1,73 @@
+"""Scenario spec -> changes for the zonal PyPSA model (``zonal-map-v2``).
+
+The zonal model (apps/sim, ``pypsa-zonal-v1``) has one node per country (BE, DE, NL, FR, GB external) and the main
+interconnectors. Each translation returns the changes it can express and a note saying what it kept and what it
+dropped. Outages reuse the Scenario lab's mapping (``risk.zonal``, ``zonal-map-v1``).
+"""
+
+from __future__ import annotations
+
+from ..risk import zonal as risk_zonal
+from ..risk.simulate import _plants
+from . import spec as S
+
+VERSION = "zonal-map-v2"
+ZONES = risk_zonal.ZONES
+NotZonal = risk_zonal.NotZonal
+#: Interconnector keys of the zonal model (apps/sim/grideye_sim/config.py LINKS).
+LINK_KEYS = ("BE-NL", "BE-FR", "BE-DE", "BE-GB", "DE-NL", "DE-FR", "NL-GB", "FR-GB")
+
+
+def to_changes(spec: S.ScenarioSpec) -> tuple[list[dict], str]:
+    t = spec.type
+    p = spec.params
+    if t == "outage":
+        return risk_zonal.to_zonal(p.model_dump(exclude_none=True) | {"duration_hours": spec.duration_hours})
+    if t == "large_load":
+        by_zone: dict[str, float] = {}
+        dropped = []
+        for s in p.sites:
+            cc = s.country.upper()
+            if cc in ZONES:
+                by_zone[cc] = by_zone.get(cc, 0.0) + s.mw * p.load_factor
+            else:
+                dropped.append(f"{s.name} ({cc})")
+        if not by_zone:
+            raise NotZonal(f"None of the sites is in a zone of the PyPSA model ({', '.join(ZONES)}).")
+        changes = [{"type": "zone_load_add", "zone": z, "mw": round(mw, 1)} for z, mw in by_zone.items()]
+        note = "New constant demand per zone (connected MW x load factor " + f"{p.load_factor:g}): " + ", ".join(f"{z} +{mw:,.0f} MW" for z, mw in by_zone.items()) + "."
+        if dropped:
+            note += f" Outside the model's zones, left out: {', '.join(dropped)}."
+        return changes, note
+    if t == "price_policy":
+        changes, parts = [], []
+        if p.co2_eur_t is not None:
+            changes.append({"type": "co2_price", "eur_t": p.co2_eur_t})
+            parts.append(f"CO2 at {p.co2_eur_t:g} EUR/t")
+        if p.gas_price_factor is not None:
+            changes.append({"type": "fuel_cost", "fuel": "gas", "factor": p.gas_price_factor})
+            parts.append(f"gas cost x{p.gas_price_factor:g}")
+        for z, pct in p.demand_growth_pct.items():
+            if z.upper() in ZONES:
+                changes.append({"type": "load", "factor": round(1 + pct / 100, 4), "zones": [z.upper()]})
+                parts.append(f"{z.upper()} demand {pct:+g}%")
+        if p.tyndp_scenario:
+            parts.append(f"TYNDP preset '{p.tyndp_scenario}' is applied by the scenario library where its data is available")
+        if not changes:
+            raise NotZonal("No price, CO2 or demand change to model.")
+        return changes, "; ".join(parts) + ". Thermal costs move with the calibrated base case; GB stays an external market."
+    if t == "winter_stress":
+        names = set(p.plants_out)
+        ids = [pl.id for pl in _plants() if pl.name in names]
+        changes = [{"type": "load", "factor": p.demand_factor}, {"type": "renewables", "groups": ["wind_onshore", "wind_offshore"], "factor": p.wind_factor}]
+        if ids:
+            changes.append({"type": "plant_outage", "plant_ids": ids, "names": sorted(names)})
+        return changes, f"Demand x{p.demand_factor:g}, wind output x{p.wind_factor:g}" + (f", {len(ids)} plant(s) out" if ids else "") + " over the modelled week."
+    if t == "solar_surplus":
+        changes = [{"type": "renewables", "groups": ["solar"], "factor": p.solar_factor}, {"type": "load", "factor": p.demand_factor}]
+        if p.export_limit_factor != 1.0:
+            changes += [{"type": "link_capacity", "link": k, "factor": p.export_limit_factor} for k in LINK_KEYS]
+        return changes, f"Solar output x{p.solar_factor:g}, demand x{p.demand_factor:g}, interconnectors x{p.export_limit_factor:g}."
+    if t == "project_delay":
+        raise NotZonal("A delayed project adds no capacity the zonal model already has: its effect is shown with the grid load flow and the cost engine.")
+    raise NotZonal("Asset economics reuses the prices of a solved scenario; it needs no new PyPSA run.")

@@ -180,3 +180,13 @@ Steps 3 to 6 of the GRIDEYE workflow (event picker, AI scenario builder, simulat
 - Impact map: amber more flow, cyan less, dashed out of service, red over typical rating.
 - **PyPSA confirmation behind the instant result:** `POST /v1/risk/scenario/pypsa` translates the node-level disruption to the zonal model (`zonal-map-v1`: cross-border line -> corridor capacity, substation -> its attached plants, plant -> plant, inverter trip -> `zone_generation_loss` for the stated hours; internal lines are refused with the reason) and queues it in `sim_requests` (migration 0005). `apps/sim/grideye_sim/requests.py` solves base and risk over the latest week and stores the difference (system cost, load shed, CO2, prices). It runs from `.github/workflows/risk-requests.yml` (dispatched by the API when `GITHUB_DISPATCH_TOKEN` is set, every 15 min on 7-8 Dec, and after the daily run). The Scenario lab polls and shows the result.
 - Next: cost of disruption (Narmin's models), decision step.
+
+## Event-driven scenario engine (2026-12-06)
+
+- **Spec** `scenario-spec-v2` for 7 scenario types; `GET /v1/scenarios/spec` serves types, output units and definitions, badges and the JSON Schema.
+- **Drafting** `POST /v1/scenarios/propose {event_id?, text?}`: three draft scenarios. Claude drafts inputs when `ANTHROPIC_API_KEY` is set; rules otherwise (e.g. "5 new datacenters in France and Germany" places 5 sites at the substations with the most spare capacity in FR and DE).
+- **Running** `POST /v1/scenarios/run {spec}` saves and returns the result card: Elia cost with formula and source per item (`elia-cost-v1`), newly overloaded lines (DC load flow), price change, curtailment, unserved energy, CO2, tariff effect, each with unit, definition and engine. Badge: estimate, precomputed (nightly library), confirmed (PyPSA run of this spec).
+- **Follow-ups** `POST /v1/scenarios/{id}/followup {message}` create a child scenario ("make it 5 data centres", "200 EUR/t for 2 weeks").
+- **Memory** `GET /v1/scenarios/history`, `GET /v1/scenarios/{id}`, `POST /v1/scenarios/{id}/share` (department).
+- **Confirmation** `POST /v1/scenarios/{id}/confirm` queues the zonal PyPSA run (max 5 per person per day) through the existing `sim_requests` queue; the zonal model now takes new large loads, a CO2 price and reports curtailment.
+- Library lookups and the surrogate (`app/scenarios/library.py`, `surrogate.py`) and reference data (`reference/unit_costs.py`, `land.py`, `presets_2030.py`) come from the scenario-library workstream; until they are present the engine leaves those outputs null and says why.
