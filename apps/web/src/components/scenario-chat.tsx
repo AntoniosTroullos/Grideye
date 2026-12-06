@@ -275,8 +275,8 @@ function ParamList({ params }: { params: Proposal["params"] }) {
   if (!params.length) return null;
   return (
     <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 border-t border-line/70 pt-1.5 text-[11px]">
-      {params.map((x) => (
-        <div key={x.key} className="contents">
+      {params.map((x, i) => (
+        <div key={`${x.key}-${i}`} className="contents">
           <dt className="text-faint">{x.label}</dt>
           <dd className="min-w-0"><b className="text-fg">{x.value ?? "—"}{x.unit ? ` ${x.unit}` : ""}</b> {x.source ? <span className="text-faint">· {x.source}</span> : null}</dd>
         </div>
@@ -402,8 +402,8 @@ function ResultCard({ r, onChanged, onShowData }: { r: ScenarioResult; onChanged
           {showBreakdown && (
             <table className="w-full border-t border-line text-[11.5px]">
               <tbody>
-                {cost.breakdown.map((b) => (
-                  <tr key={b.item} className="border-b border-line/60 last:border-0 align-top">
+                {cost.breakdown.map((b, i) => (
+                  <tr key={`${b.item}-${i}`} className="border-b border-line/60 last:border-0 align-top">
                     <td className="px-2.5 py-1 font-medium">{b.item}</td>
                     <td className="py-1 text-right tabular-nums">{b.value != null ? eur(b.value) : "—"}</td>
                     <td className="px-2.5 py-1 text-muted">{b.formula}<span className="block text-[10.5px] text-faint">{b.source}</span></td>
@@ -444,11 +444,11 @@ function ResultCard({ r, onChanged, onShowData }: { r: ScenarioResult; onChanged
         <summary className="cursor-pointer text-muted">Scenario inputs and where they came from</summary>
         <ParamList params={paramsOf(r)} />
       </details>
-      {r.notes?.length ? <ul className="mt-2 list-disc space-y-0.5 pl-4 text-[11px] text-muted">{r.notes.map((n) => <li key={n}>{n}</li>)}</ul> : null}
+      {r.notes?.length ? <ul className="mt-2 list-disc space-y-0.5 pl-4 text-[11px] text-muted">{r.notes.map((n, i) => <li key={i}>{n}</li>)}</ul> : null}
       {(assumptions.length || limitations.length) ? (
         <details className="mt-1.5 text-[11px] text-faint">
           <summary className="cursor-pointer text-muted">Assumptions and limitations</summary>
-          <ul className="mt-1 list-disc space-y-0.5 pl-4">{[...assumptions, ...limitations].map((a) => <li key={a}>{a}</li>)}</ul>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4">{[...assumptions, ...limitations].map((a, i) => <li key={i}>{a}</li>)}</ul>
         </details>
       ) : null}
       <p className="mt-2 flex items-start gap-1 text-[10.5px] text-faint"><Info className="mt-px h-3 w-3 shrink-0" />Model output for screening, not an Elia measurement. Claude drafts and explains; every number comes from the engines named above.</p>
