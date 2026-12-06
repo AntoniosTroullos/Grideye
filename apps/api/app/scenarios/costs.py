@@ -84,7 +84,9 @@ def compute(dc: dict | None, hours: float, db: Session | None = None) -> dict:
         else:
             capex = 0.0
             for ln in lines:
-                a, b = net.buses[ln["from_bus"]], net.buses[ln["to_bus"]]
+                a, b = net.buses.get(ln.get("from_bus")), net.buses.get(ln.get("to_bus"))
+                if a is None or b is None:
+                    continue
                 km = _km(a["lat"], a["lon"], b["lat"], b["lon"])
                 km_total += km
                 c = uc.line_cost(km, ln["kv"], 1)
