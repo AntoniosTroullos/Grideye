@@ -51,7 +51,9 @@ export const BADGES: Record<string, { label: string; help: string; tone: "accent
 };
 
 export type Output<T = number> = { value: T | null; unit: string; definition: string; engine?: string | null } | null;
-export type CostItem = { item: string; value: number; formula: string; source: string };
+export type CostItem = { item: string; kind?: "operating" | "capex" | "tariff" | string; value: number | null; formula: string; source: string; url?: string | null };
+export type LoadSiteResult = { name: string; substation?: string | null; kv?: number | null; lat: number; lon: number; mw: number; drawn_mw?: number | null;
+  land?: { inside_natura2000?: boolean; flag?: string | null; note?: string | null; [k: string]: unknown } | string | null };
 export type OverloadedLine = { id?: number; name: string; kv?: number | null; loading_pct: number; base_loading_pct?: number | null; delta_mw?: number | null; out_of_service?: boolean; coords?: number[][] };
 
 export type ScenarioResult = {
@@ -60,22 +62,34 @@ export type ScenarioResult = {
   type: ScenarioType | string;
   title: string;
   message?: string | null;
-  params: ScenarioParam[];
+  /** Parameter rows; the engine returns the spec only, so the UI derives rows with `paramsOf`. */
+  params?: ScenarioParam[];
   spec: Record<string, unknown>;
+  drafted_by?: string | null;
   badge: Badge | string;
+  badge_text?: string | null;
   engines: string[];
   headline: string;
   explanation?: string | null;
   outputs: {
-    elia_cost_eur: (NonNullable<Output> & { breakdown?: CostItem[] | null }) | null;
+    elia_cost_eur: (NonNullable<Output> & { breakdown?: CostItem[] | null; reinforcement_capex_eur?: number | null }) | null;
     overloaded_lines: { value: OverloadedLine[] | null; unit?: string; baseline_count?: number | null; definition: string; engine?: string | null } | null;
     curtailment_mwh: Output;
-    price_change_eur_mwh: { value: Record<string, number> | null; unit: string; definition: string; engine?: string | null } | null;
+    price_change_eur_mwh: { value: Record<string, number> | null; unit: string; definition: string; engine?: string | null; formula?: string | null } | null;
     unserved_mwh: Output;
     co2_t: Output;
     tariff_eur_mwh?: Output;
   };
-  extra?: { label: string; value: string; unit: string; definition: string }[];
+  /** Engine extras, e.g. the large-load sites with their substation and land check. */
+  extra?: { sites?: LoadSiteResult[] | null; [k: string]: unknown } | null;
+  /** Extra KPI tiles from the Scenario lab fallback (value of lost load). */
+  extra_kpis?: { label: string; value: string; unit: string; definition: string }[];
+  zonal?: { changes: unknown; note: string | null; confirmable: boolean } | null;
+  load_flow?: { headline: string; assumptions: string[]; limitations: string[] } | null;
+  notes?: string[] | null;
+  pypsa_status?: string | null;
+  pypsa_error?: string | null;
+  surrogate?: { holdout_error?: unknown } | null;
   /** Lines with the largest flow change (for the map), when the engine returns them. */
   flow_changes?: OverloadedLine[];
   lost_points?: { lon: number; lat: number; label: string }[];
@@ -89,7 +103,39 @@ export type ScenarioResult = {
   data_origin: "model";
 };
 
-export type HistoryItem = Pick<ScenarioResult, "id" | "parent_id" | "type" | "title" | "badge" | "created_at" | "shared" | "message">;
+export type HistoryItem = Pick<ScenarioResult, "id" | "parent_id" | "type" | "title" | "badge" | "created_at" | "shared" | "message"> & { mine?: boolean; headline?: string | null };
+
+const FIELD_LABELS: Record<string, string> = {
+  disruption: "What fails", line_id: "Line", bus_id: "Substation", plant_name: "Plant", capacity_reduction_pct: "Capacity cut", country: "Country", mw: "MW",
+  kind: "Kind", sites: "Sites", load_factor: "Load factor", online_year: "Online from", co2_eur_t: "CO2 price", gas_price_factor: "Gas price", demand_growth_pct: "Demand change",
+  tyndp_scenario: "TYNDP scenario", target_year: "Year", legal_stage: "Legal stage", project_key: "Project", delay_years: "Delay", plants_out: "Plants out",
+  demand_factor: "Demand", wind_factor: "Wind", solar_factor: "Solar", export_limit_factor: "Export limit", asset_kind: "Asset", asset_ref: "Asset ref",
+  duration_hours: "Duration", conditions: "Conditions",
+};
+const FIELD_UNITS: Record<string, string> = { capacity_reduction_pct: "%", mw: "MW", co2_eur_t: "€/t", gas_price_factor: "× today", delay_years: "years", duration_hours: "h" };
+
+function show(v: unknown): string | number | null {
+  if (v == null) return null;
+  if (typeof v === "number" || typeof v === "string") return typeof v === "string" ? v.replace(/_/g, " ") : v;
+  if (typeof v === "boolean") return v ? "yes" : "no";
+  if (Array.isArray(v)) return v.map((x) => (x && typeof x === "object" && "name" in x ? `${(x as { name: string }).name}${"mw" in x ? ` (${(x as { mw: number }).mw} MW)` : ""}` : String(x))).join(", ") || null;
+  if (typeof v === "object") return Object.entries(v as Record<string, unknown>).map(([k, x]) => `${k} ${typeof x === "number" && x > 0 ? "+" : ""}${x}`).join(", ") || null;
+  return String(v);
+}
+
+/** Parameter rows of a scenario-spec-v2 spec, each with where it came from (`spec.why`). Display only. */
+export function paramsOf(r: { params?: ScenarioParam[]; spec: Record<string, unknown> }): ScenarioParam[] {
+  if (r.params?.length) return r.params;
+  const spec = r.spec as { params?: Record<string, unknown>; why?: Record<string, string>; duration_hours?: number; conditions?: string };
+  const why = spec.why ?? {};
+  const rows: ScenarioParam[] = [];
+  for (const [k, v] of Object.entries({ ...(spec.params ?? {}), duration_hours: spec.duration_hours, conditions: spec.conditions })) {
+    const val = show(v);
+    if (val == null) continue;
+    rows.push({ key: k, label: FIELD_LABELS[k] ?? k.replace(/_/g, " "), value: val, unit: FIELD_UNITS[k] ?? null, source: why[k] ?? why[`params.${k}`] ?? "" });
+  }
+  return rows;
+}
 
 /* ------------------------------------------------------------------ engine availability */
 
@@ -119,8 +165,9 @@ export async function propose(input: { event_id?: number; text?: string }): Prom
   return (await viaEngine<ProposeResult>("propose", input)) ?? fallback.propose(input);
 }
 
-export async function runScenario(p: Proposal, parent?: ScenarioResult | null, message?: string): Promise<ScenarioResult> {
-  const r = await viaEngine<ScenarioResult>("run", { spec: p.spec, parent_id: parent?.id ?? null, message: message ?? null });
+export async function runScenario(p: Proposal, parent?: ScenarioResult | null, message?: string, draftedBy?: string): Promise<ScenarioResult> {
+  const by = draftedBy === "claude" || draftedBy === "rules" ? draftedBy : "user";
+  const r = await viaEngine<ScenarioResult>("run", { spec: p.spec, parent_id: parent?.id ?? null, message: message ?? null, drafted_by: by });
   return r ?? fallback.run(p, parent ?? null, message);
 }
 
@@ -227,7 +274,7 @@ function resultFromLab(r: LabResult, p: Proposal, parent: ScenarioResult | null,
       unserved_mwh: { value: r.risk.unserved_mwh, unit: "MWh", definition: "Demand that cannot be supplied over the scenario duration: load at substations cut off from the main modelled grid, times the duration.", engine: r.engine },
       co2_t: null,
     },
-    extra: voll.map((v) => ({ label: `Value of lost load (${v.country})`, value: eur(v.eur), unit: `${v.unserved_mwh.toLocaleString()} MWh × €${v.voll_eur_mwh.toLocaleString()}/MWh`, definition: `${r.risk.value_of_lost_load_note} Source: ${v.source}.` })),
+    extra_kpis: voll.map((v) => ({ label: `Value of lost load (${v.country})`, value: eur(v.eur), unit: `${v.unserved_mwh.toLocaleString()} MWh × €${v.voll_eur_mwh.toLocaleString()}/MWh`, definition: `${r.risk.value_of_lost_load_note} Source: ${v.source}.` })),
     flow_changes: r.impact.largest_flow_changes.map((l) => ({ id: l.id, name: l.name, kv: l.kv, loading_pct: l.risk_loading_pct, base_loading_pct: l.base_loading_pct, delta_mw: l.delta_mw, out_of_service: l.out_of_service, coords: l.coords })),
     lost_points: r.disruption.lost_substations.map((s) => ({ lon: s.lon, lat: s.lat, label: `${s.name} out` })),
     assumptions: r.assumptions, limitations: r.limitations, created_at: new Date().toISOString(), data_origin: "model",
@@ -290,7 +337,7 @@ const fallback = {
       why[k] = `follow-up: ${reason}`;
     }
     if (!Object.keys(why).length) throw new Error("I could not find a change to make in that follow-up. Try a duration (\"for 2 weeks\"), conditions (\"in low wind\", \"cold spell\") or a percentage.");
-    const label = String(parent.params.find((x) => x.key === "disruption")?.value ?? "");
+    const label = String(paramsOf(parent).find((x) => x.key === "disruption")?.value ?? "");
     const p = proposalFromLab(merged, `${parent.title} · ${message.slice(0, 60)}`, why, label);
     return this.run(p, parent, message);
   },

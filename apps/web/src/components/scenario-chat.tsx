@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import { ago } from "@/lib/format";
 import type { EventSummary } from "@/lib/types";
 import {
-  BADGES, SCENARIO_TYPES, eur, followUp, getScenario, history as loadHistory, propose, runScenario, usingFallback,
+  BADGES, SCENARIO_TYPES, eur, followUp, getScenario, history as loadHistory, paramsOf, propose, runScenario, usingFallback,
   type HistoryItem, type OverloadedLine, type Proposal, type ProposeResult, type ScenarioResult,
 } from "@/lib/scenarios";
 import type { ImpactLine, ImpactPoint } from "./impact-map";
@@ -66,12 +66,12 @@ export function ScenarioStudio({ eventId, prompt }: { eventId?: number; prompt?:
     } finally { setBusy(false); }
   }, []);
 
-  const run = useCallback(async (p: Proposal, parent?: ScenarioResult | null) => {
+  const run = useCallback(async (p: Proposal, parent?: ScenarioResult | null, draftedBy?: string) => {
     setBusy(true);
     const pid = nextId();
     push({ id: pid, role: "assistant", kind: "pending", text: `Running “${p.title}”…` });
     try {
-      const r = await runScenario(p, parent ?? null);
+      const r = await runScenario(p, parent ?? null, undefined, draftedBy);
       replacePending(pid, { id: pid, role: "assistant", kind: "result", result: r });
       setSelected(r);
       void refreshHistory();
@@ -112,7 +112,7 @@ export function ScenarioStudio({ eventId, prompt }: { eventId?: number; prompt?:
   return (
     <div className="grid gap-3 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.25fr)]">
       <ChatPanel msgs={msgs} busy={busy} selected={selected} onAsk={(t) => void ask({ text: t })} onFollow={(p, t) => void follow(p, t)}
-        onRun={(p, parent) => void run(p, parent)} onSelect={setSelected} onEvent={(e) => void ask({ event_id: e.id, label: `Build scenarios for: ${e.title}` })} onClearSelection={() => setSelected(null)} />
+        onRun={(p, parent, by) => void run(p, parent, by)} onSelect={setSelected} onEvent={(e) => void ask({ event_id: e.id, label: `Build scenarios for: ${e.title}` })} onClearSelection={() => setSelected(null)} />
       <div className="min-w-0 space-y-3">
         <Tabs value={view} onChange={setView} tabs={[{ value: "result", label: "Result" }, { value: "data", label: "Data and forecasts" }]} />
         {view === "result" ? (<>
@@ -129,7 +129,7 @@ export function ScenarioStudio({ eventId, prompt }: { eventId?: number; prompt?:
 
 function ChatPanel({ msgs, busy, selected, onAsk, onFollow, onRun, onSelect, onEvent, onClearSelection }: {
   msgs: Msg[]; busy: boolean; selected: ScenarioResult | null;
-  onAsk: (t: string) => void; onFollow: (p: ScenarioResult, t: string) => void; onRun: (p: Proposal, parent?: ScenarioResult | null) => void;
+  onAsk: (t: string) => void; onFollow: (p: ScenarioResult, t: string) => void; onRun: (p: Proposal, parent?: ScenarioResult | null, draftedBy?: string) => void;
   onSelect: (r: ScenarioResult) => void; onEvent: (e: EventSummary) => void; onClearSelection: () => void;
 }) {
   const [text, setText] = useState("");
@@ -217,7 +217,7 @@ function Avatar({ bot }: { bot?: boolean }) {
   );
 }
 
-function Bubble({ m, selected, busy, onRun, onSelect }: { m: Msg; selected: ScenarioResult | null; busy: boolean; onRun: (p: Proposal, parent?: ScenarioResult | null) => void; onSelect: (r: ScenarioResult) => void }) {
+function Bubble({ m, selected, busy, onRun, onSelect }: { m: Msg; selected: ScenarioResult | null; busy: boolean; onRun: (p: Proposal, parent?: ScenarioResult | null, draftedBy?: string) => void; onSelect: (r: ScenarioResult) => void }) {
   if (m.role === "user") {
     return (
       <div className="flex justify-end gap-2.5">
@@ -235,7 +235,7 @@ function Bubble({ m, selected, busy, onRun, onSelect }: { m: Msg; selected: Scen
       <div className="min-w-0 flex-1">
         {m.kind === "pending" && <p className="animate-pulse text-[12.5px] text-muted">{m.text}</p>}
         {m.kind === "text" && <p className={cn("text-[12.5px]", m.tone === "warn" ? "text-warn" : "text-muted")}>{m.text}</p>}
-        {m.kind === "proposals" && <Proposals data={m.data} busy={busy} onRun={(p) => onRun(p, m.parent)} />}
+        {m.kind === "proposals" && <Proposals data={m.data} busy={busy} onRun={(p) => onRun(p, m.parent, m.data.drafted_by)} />}
         {m.kind === "result" && <ResultBubble r={m.result} active={selected?.id === m.result.id} onSelect={() => onSelect(m.result)} />}
       </div>
     </div>
@@ -278,7 +278,7 @@ function ParamList({ params }: { params: Proposal["params"] }) {
       {params.map((x) => (
         <div key={x.key} className="contents">
           <dt className="text-faint">{x.label}</dt>
-          <dd className="min-w-0"><b className="text-fg">{x.value ?? "—"}{x.unit ? ` ${x.unit}` : ""}</b> <span className="text-faint">· {x.source}</span></dd>
+          <dd className="min-w-0"><b className="text-fg">{x.value ?? "—"}{x.unit ? ` ${x.unit}` : ""}</b> {x.source ? <span className="text-faint">· {x.source}</span> : null}</dd>
         </div>
       ))}
     </dl>
@@ -291,9 +291,9 @@ export function TypeChip({ type }: { type: string }) {
   return <Badge tone={tone} className="shrink-0">{t?.short ?? type.replace(/_/g, " ")}</Badge>;
 }
 
-export function ScenarioBadge({ badge }: { badge: string }) {
+export function ScenarioBadge({ badge, text }: { badge: string; text?: string | null }) {
   const b = BADGES[badge];
-  return <Badge tone={b?.tone ?? "neutral"} title={b?.help}>{b?.label ?? badge}</Badge>;
+  return <Badge tone={b?.tone ?? "neutral"} title={text ?? b?.help}>{b?.label ?? badge}</Badge>;
 }
 
 function ResultBubble({ r, active, onSelect }: { r: ScenarioResult; active: boolean; onSelect: () => void }) {
@@ -329,6 +329,9 @@ function ResultPlaceholder() {
 
 function ResultCard({ r, onChanged, onShowData }: { r: ScenarioResult; onChanged: (r: ScenarioResult) => void; onShowData: () => void }) {
   const inputs = r.inputs_used ?? ((r.spec as { inputs_used?: string[] }).inputs_used ?? []);
+  const sites = r.extra?.sites ?? [];
+  const assumptions = r.assumptions ?? r.load_flow?.assumptions ?? [];
+  const limitations = r.limitations ?? r.load_flow?.limitations ?? [];
   const o = r.outputs;
   const cost = o.elia_cost_eur;
   const over = o.overloaded_lines;
@@ -338,7 +341,7 @@ function ResultCard({ r, onChanged, onShowData }: { r: ScenarioResult; onChanged
   return (
     <Card
       title="Result"
-      subtitle={<span className="flex flex-wrap items-center gap-1.5"><TypeChip type={r.type} /><ScenarioBadge badge={r.badge} /><OriginBadge o="model" />{r.parent_id != null && <Badge><GitBranch className="mr-0.5 inline h-3 w-3" />follow-up</Badge>}<span className="text-faint">{r.engines.join(" · ")}</span></span>}
+      subtitle={<span className="flex flex-wrap items-center gap-1.5"><TypeChip type={r.type} /><ScenarioBadge badge={r.badge} text={r.badge_text} /><OriginBadge o="model" />{r.pypsa_status && r.badge !== "confirmed" && <Badge tone="blue" title={r.pypsa_error ?? "Zonal PyPSA confirmation run"}>PyPSA {r.pypsa_status}</Badge>}{r.parent_id != null && <Badge><GitBranch className="mr-0.5 inline h-3 w-3" />follow-up</Badge>}<span className="text-faint">{r.engines.join(" · ")}</span></span>}
       actions={<ResultActions r={r} onChanged={onChanged} />}>
       <h3 className="text-[15px] font-semibold leading-snug">{r.title}</h3>
       <p className="mt-1 text-[13px] leading-snug">{r.headline}</p>
@@ -358,9 +361,32 @@ function ResultCard({ r, onChanged, onShowData }: { r: ScenarioResult; onChanged
           tone={o.unserved_mwh?.value ? "crit" : null} />
         <Kpi label="CO2" value={o.co2_t?.value != null ? signed(o.co2_t.value) : "—"} unit={o.co2_t?.value != null ? `${o.co2_t.unit} vs base` : "zonal PyPSA or surrogate"} definition={o.co2_t?.definition ?? `Change in power-sector CO2 vs the base case. ${missing}`} />
         {o.tariff_eur_mwh?.value != null && <Kpi label="Tariff effect" value={signed(o.tariff_eur_mwh.value, 2)} unit={o.tariff_eur_mwh.unit} definition={o.tariff_eur_mwh.definition} />}
-        {r.extra?.map((x) => <Kpi key={x.label} label={x.label} value={x.value} unit={x.unit} definition={x.definition} />)}
+        {o.elia_cost_eur?.reinforcement_capex_eur ? <Kpi label="Reinforcement capex" value={eur(o.elia_cost_eur.reinforcement_capex_eur)} unit="EUR, one-off investment" definition="Capital cost of upgrading the overloaded lines (elia-cost-v1, unit costs per km and voltage). Only its annuity over the scenario duration is in the cost for Elia." /> : null}
+        {r.extra_kpis?.map((x) => <Kpi key={x.label} label={x.label} value={x.value} unit={x.unit} definition={x.definition} />)}
       </div>
 
+      {o.price_change_eur_mwh?.formula && <p className="mt-1.5 text-[11px] text-faint">Price change: {o.price_change_eur_mwh.formula}</p>}
+      {sites.length > 0 && (
+        <div className="mt-3">
+          <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-faint">New load sites</p>
+          <table className="w-full text-[12px]">
+            <thead className="text-left text-[10.5px] text-faint"><tr><th className="py-0.5">Site</th><th>Connected to</th><th className="text-right">MW</th><th className="text-right">Drawn MW</th><th className="pl-3">Land check</th></tr></thead>
+            <tbody>
+              {sites.map((x, i) => {
+                const land = typeof x.land === "string" ? x.land : x.land?.flag ?? x.land?.note ?? (x.land?.inside_natura2000 ? "inside Natura 2000" : null);
+                const bad = typeof x.land === "object" && !!x.land?.inside_natura2000;
+                return (
+                  <tr key={`${x.name}-${i}`} className="border-t border-line/60 align-top">
+                    <td className="py-0.5 pr-2">{x.name}</td><td className="pr-2 text-muted">{x.substation ?? "—"}{x.kv ? ` (${x.kv} kV)` : ""}</td>
+                    <td className="text-right tabular-nums">{num(x.mw)}</td><td className="text-right tabular-nums">{x.drawn_mw != null ? num(x.drawn_mw) : "—"}</td>
+                    <td className={cn("pl-3", bad ? "text-warn" : "text-faint")}>{land ?? "not checked"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
       {prices && Object.keys(prices).length > 1 && (
         <div className="mt-2 flex flex-wrap gap-1.5 text-[11.5px]">
           <span className="text-faint">Price change per zone ({o.price_change_eur_mwh?.unit}):</span>
@@ -379,7 +405,7 @@ function ResultCard({ r, onChanged, onShowData }: { r: ScenarioResult; onChanged
                 {cost.breakdown.map((b) => (
                   <tr key={b.item} className="border-b border-line/60 last:border-0 align-top">
                     <td className="px-2.5 py-1 font-medium">{b.item}</td>
-                    <td className="py-1 text-right tabular-nums">{eur(b.value)}</td>
+                    <td className="py-1 text-right tabular-nums">{b.value != null ? eur(b.value) : "—"}</td>
                     <td className="px-2.5 py-1 text-muted">{b.formula}<span className="block text-[10.5px] text-faint">{b.source}</span></td>
                   </tr>
                 ))}
@@ -416,12 +442,13 @@ function ResultCard({ r, onChanged, onShowData }: { r: ScenarioResult; onChanged
       )}
       <details className="mt-3 text-[11.5px]">
         <summary className="cursor-pointer text-muted">Scenario inputs and where they came from</summary>
-        <ParamList params={r.params} />
+        <ParamList params={paramsOf(r)} />
       </details>
-      {(r.assumptions?.length || r.limitations?.length) ? (
+      {r.notes?.length ? <ul className="mt-2 list-disc space-y-0.5 pl-4 text-[11px] text-muted">{r.notes.map((n) => <li key={n}>{n}</li>)}</ul> : null}
+      {(assumptions.length || limitations.length) ? (
         <details className="mt-1.5 text-[11px] text-faint">
           <summary className="cursor-pointer text-muted">Assumptions and limitations</summary>
-          <ul className="mt-1 list-disc space-y-0.5 pl-4">{[...(r.assumptions ?? []), ...(r.limitations ?? [])].map((a) => <li key={a}>{a}</li>)}</ul>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4">{[...assumptions, ...limitations].map((a) => <li key={a}>{a}</li>)}</ul>
         </details>
       ) : null}
       <p className="mt-2 flex items-start gap-1 text-[10.5px] text-faint"><Info className="mt-px h-3 w-3 shrink-0" />Model output for screening, not an Elia measurement. Claude drafts and explains; every number comes from the engines named above.</p>
@@ -453,7 +480,7 @@ function ResultActions({ r, onChanged }: { r: ScenarioResult; onChanged: (r: Sce
   return (
     <div className="flex flex-col items-end gap-1">
       <div className="flex gap-1.5">
-        {r.badge !== "confirmed" && <Button size="sm" onClick={() => void confirm()} title="Run this exact scenario through the zonal PyPSA model (a few minutes on GitHub Actions)">Confirm with PyPSA</Button>}
+        {r.badge !== "confirmed" && r.zonal?.confirmable !== false && !r.pypsa_status && <Button size="sm" onClick={() => void confirm()} title="Run this exact scenario through the zonal PyPSA model (a few minutes on GitHub Actions)">Confirm with PyPSA</Button>}
         {!local && <Button size="sm" onClick={() => void share()} disabled={r.shared}><Share2 className="h-3.5 w-3.5" />{r.shared ? "Shared" : "Share"}</Button>}
       </div>
       {state && <span className="max-w-[260px] text-right text-[10.5px] text-muted">{state}</span>}
@@ -478,14 +505,17 @@ function ScenarioMap({ r }: { r: ScenarioResult | null }) {
       seen.add(k);
       return true;
     });
-    return { lines: ls, points: (r.lost_points ?? []).map((p) => ({ ...p, kind: "lost" as const })) };
+    const sites = (r.extra?.sites ?? []).map((x) => ({ lon: x.lon, lat: x.lat, label: `${x.name}: ${x.mw} MW`, kind: "event" as const }));
+    return { lines: ls, points: [...(r.lost_points ?? []).map((p) => ({ ...p, kind: "lost" as const })), ...sites] };
   }, [r]);
+  // Price and policy shocks are zonal: no line flows or sites to draw, so the map gives way to the result card.
+  if (r && !lines.length && !points.length) return null;
   return (
     <Card title="Grid impact" subtitle="Red = over its typical rating · amber = more flow · cyan = less flow · dashed = out of service. Click a line." bodyClass="p-0">
       <div className="relative h-[420px]">
         <ImpactMap grid={grid.data?.lines} lines={lines} points={points} />
         {r && !lines.length && (
-          <div className="pointer-events-none absolute inset-x-0 top-3 mx-auto w-fit rounded-md bg-panel/90 px-3 py-1.5 text-[11.5px] text-muted">This scenario changes no modelled line flow enough to draw (zonal result).</div>
+          <div className="pointer-events-none absolute inset-x-0 top-3 mx-auto w-fit rounded-md bg-panel/90 px-3 py-1.5 text-[11.5px] text-muted">No modelled line flow changes enough to draw for this scenario.</div>
         )}
       </div>
     </Card>
@@ -507,7 +537,7 @@ function HistoryPanel({ items, error, selectedId, onOpen }: { items: HistoryItem
   }, [items]);
   const render = (parent: string, depth: number): React.ReactNode => (tree.get(parent) ?? []).map((h) => (
     <div key={String(h.id)}>
-      <button onClick={() => onOpen(h)} style={{ paddingLeft: 8 + depth * 16 }}
+      <button onClick={() => onOpen(h)} style={{ paddingLeft: 8 + depth * 16 }} title={h.headline ?? undefined}
         className={cn("flex w-full items-center gap-1.5 rounded py-1 pr-2 text-left text-[12px] hover:bg-panel-2", String(selectedId) === String(h.id) && "bg-accent/10")}>
         {depth > 0 && <CornerDownRight className="h-3 w-3 shrink-0 text-faint" />}
         <TypeChip type={h.type} />
@@ -537,7 +567,7 @@ function signed(v: number | undefined | null, digits = 1) {
 }
 function fmtOut(o: { value: number | null } | null | undefined) { return o?.value != null ? num(o.value) : "—"; }
 function hours(r: ScenarioResult) {
-  const h = Number((r.spec as { duration_hours?: number }).duration_hours ?? r.params.find((p) => p.key === "duration_hours")?.value ?? 0);
+  const h = Number((r.spec as { duration_hours?: number }).duration_hours ?? 0);
   if (!h) return "the scenario";
   return h % 168 === 0 ? `${h / 168} week${h === 168 ? "" : "s"}` : h % 24 === 0 ? `${h / 24} day${h === 24 ? "" : "s"}` : `${h} h`;
 }
