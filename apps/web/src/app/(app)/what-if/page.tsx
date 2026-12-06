@@ -1,22 +1,9 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { Suspense } from "react";
-import { useSearchParams } from "next/navigation";
-import { Page } from "@/components/ui";
-import { ScenarioStudio } from "@/components/scenario-chat";
-
-function WhatIf() {
-  const sp = useSearchParams();
-  const eventId = Number(sp.get("event")) || undefined;
-  const prompt = sp.get("q") || undefined;
-  return (
-    <Page title="What-if Scenarios"
-      subtitle="Ask in plain words or start from an event. Claude drafts three scenarios; the grid load flow and the PyPSA market model compute the cost for Elia, overloads, prices and more. Model output, not Elia measurements.">
-      <ScenarioStudio key={`${eventId ?? ""}|${prompt ?? ""}`} eventId={eventId} prompt={prompt} />
-    </Page>
-  );
-}
-
-export default function WhatIfPage() {
-  return <Suspense><WhatIf /></Suspense>;
+/** Old address of the Scenario Builder, kept so shared links still work. */
+export default async function WhatIfRedirect({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(await searchParams)) if (typeof v === "string") sp.set(k, v);
+  const q = sp.toString();
+  redirect(`/scenario-builder${q ? `?${q}` : ""}`);
 }

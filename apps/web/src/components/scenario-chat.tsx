@@ -349,17 +349,17 @@ function ResultCard({ r, onChanged, onShowData }: { r: ScenarioResult; onChanged
         <p className="mt-1 text-[12px] text-muted"><Sparkles className="mr-1 inline h-3.5 w-3.5 text-accent" />{r.explanation}</p>
       )}
       <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-3">
-        <Kpi label="Cost for Elia" value={cost?.value != null ? eur(cost.value) : "—"} unit={cost?.value != null ? `${cost.unit} over ${hours(r)}` : "elia-cost-v1 not in this run"}
+        <Kpi label="Cost for Elia" value={cost?.value != null ? eur(cost.value) : "—"} unit={cost?.value != null ? (cost.value === 0 ? `no overloads or lost load over ${hours(r)}` : `${cost.unit} over ${hours(r)}`) : "needs a grid load flow (outages, large loads)"}
           definition={cost?.definition ?? "Redispatch + unserved energy at VoLL + reinforcement annuity over the scenario duration (elia-cost-v1). " + missing} tone={cost?.value ? "warn" : null} />
         <Kpi label="Overloaded lines" value={over?.value != null ? over.value.length : "—"} unit={over?.baseline_count != null ? `new, on top of ${over.baseline_count} in the baseline` : "new vs the baseline"}
           definition={over?.definition ?? missing} tone={over?.value?.length ? "warn" : null} />
-        <Kpi label="Curtailment" value={fmtOut(o.curtailment_mwh)} unit={o.curtailment_mwh?.value != null ? o.curtailment_mwh.unit : "zonal PyPSA or surrogate"} definition={o.curtailment_mwh?.definition ?? `Renewable energy that could not be used. ${missing}`} />
+        <Kpi label="Curtailment" value={fmtOut(o.curtailment_mwh)} unit={o.curtailment_mwh?.value != null ? o.curtailment_mwh.unit : "fills after the PyPSA run"} definition={o.curtailment_mwh?.definition ?? `Renewable energy that could not be used. ${missing}`} />
         <Kpi label="Price change" value={prices ? signed(prices.BE ?? Object.values(prices)[0]) : "—"}
-          unit={prices ? `${o.price_change_eur_mwh?.unit ?? "EUR/MWh"} in ${prices.BE != null ? "BE" : Object.keys(prices)[0]}` : "zonal PyPSA or surrogate"}
+          unit={prices ? `${o.price_change_eur_mwh?.unit ?? "EUR/MWh"} in ${prices.BE != null ? "BE" : Object.keys(prices)[0]}` : "fills after the PyPSA run"}
           definition={o.price_change_eur_mwh?.definition ?? `Change in the average zonal day-ahead price vs the base case. ${missing}`} />
         <Kpi label="Unserved energy" value={fmtOut(o.unserved_mwh)} unit={o.unserved_mwh?.value != null ? o.unserved_mwh.unit : "MWh"} definition={o.unserved_mwh?.definition ?? missing}
           tone={o.unserved_mwh?.value ? "crit" : null} />
-        <Kpi label="CO2" value={o.co2_t?.value != null ? signed(o.co2_t.value) : "—"} unit={o.co2_t?.value != null ? `${o.co2_t.unit} vs base` : "zonal PyPSA or surrogate"} definition={o.co2_t?.definition ?? `Change in power-sector CO2 vs the base case. ${missing}`} />
+        <Kpi label="CO2" value={o.co2_t?.value != null ? signed(o.co2_t.value) : "—"} unit={o.co2_t?.value != null ? `${o.co2_t.unit} vs base` : "fills after the PyPSA run"} definition={o.co2_t?.definition ?? `Change in power-sector CO2 vs the base case. ${missing}`} />
         {o.tariff_eur_mwh?.value != null && <Kpi label="Tariff effect" value={signed(o.tariff_eur_mwh.value, 2)} unit={o.tariff_eur_mwh.unit} definition={o.tariff_eur_mwh.definition} />}
         {o.elia_cost_eur?.reinforcement_capex_eur ? <Kpi label="Reinforcement capex" value={eur(o.elia_cost_eur.reinforcement_capex_eur)} unit="EUR, one-off investment" definition="Capital cost of upgrading the overloaded lines (elia-cost-v1, unit costs per km and voltage). Only its annuity over the scenario duration is in the cost for Elia." /> : null}
         {r.extra_kpis?.map((x) => <Kpi key={x.label} label={x.label} value={x.value} unit={x.unit} definition={x.definition} />)}
