@@ -31,7 +31,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from ..core.models import MarketObservation
-from ..infra.network import BASE_MVA, LIMITATIONS, _km, network
+from ..infra.network import BASE_MVA, LIMITATIONS, _km, network, station_buses
 from ..reference.plants import dataset as plant_dataset
 
 ENGINE = "dcflow-gridkit-v1"
@@ -212,8 +212,9 @@ def disruption_targets(params: dict) -> tuple[set[int], set[str], set[int], dict
         bus = int(params.get("bus_id") or -1)
         if bus not in net.idx:
             raise ValueError("Unknown substation, or it is not part of the modelled synchronous network.")
-        lost_buses.add(bus)
-        opened |= {k for k, br in enumerate(net.branches) if bus in (br[2], br[3])}
+        site = {b for b in station_buses(bus) if b in net.idx}  # every voltage level of the substation
+        lost_buses |= site
+        opened |= {k for k, br in enumerate(net.branches) if br[2] in site or br[3] in site}
     elif kind in ("generation_trip", "none"):
         pass  # generation_trip is handled in run(); "none" = no disruption (large loads and stress cases add their own changes)
     elif kind == "plant_outage":

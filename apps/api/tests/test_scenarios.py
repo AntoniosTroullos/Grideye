@@ -134,3 +134,14 @@ def test_price_shock_costs_grid_loss_purchases_per_year():
     assert ec["period_hours"] == 8760 and ec["value"] > 0
     loss = next(i for i in ec["breakdown"] if i["item"].startswith("Grid-loss"))
     assert loss["source"] and loss["url"] and loss["value"] == round(r["outputs"]["price_change_eur_mwh"]["value"]["BE"] * costs.LOSSES_MWH_YEAR)
+
+
+def test_zeebrugge_substation_outage_cuts_offshore_wind_in_the_zonal_model():
+    from app.infra.network import network
+    from app.scenarios import zonal
+
+    zee = next(k for k, v in network().buses.items() if v["name"] == "Zeebrugge" and v["kv"] == 380 and abs(v["lat"] - 51.3306) < 0.01)
+    sp = S.validate_spec({"type": "outage", "title": "t", "params": {"disruption": "substation_outage", "bus_id": zee}})
+    ch, note = zonal.to_changes(sp)
+    assert any(c["type"] == "renewables" and c["groups"] == ["wind_offshore"] and c["zones"] == ["BE"] and c["factor"] < 1 for c in ch), note
+    assert drafter._gas("co2 at 200 eur/t and gas x1.5") == 1.5
