@@ -27,6 +27,10 @@ type ForecastSeries = { key: string; label: string; unit: string; definition?: s
 type Forecasts = { zone?: string; series: ForecastSeries[]; reason?: string | null };
 
 const ZONES = ["BE", "NL", "DE", "FR"].map((z) => ({ value: z, label: z }));
+const WEATHER_ZONES = [...ZONES.slice(0, 1), { value: "BE_OFFSHORE", label: "BE offshore" }, ...ZONES.slice(1)];
+
+/** API-relative URLs (/v1/...) go through the same-origin proxy so the session cookie applies. */
+function layerUrl(u: string) { return u.startsWith("/v1/") ? `/api/gx/${u.slice(4)}` : u; }
 const VARS = [
   { value: "wind_100m", label: "Wind speed at 100 m" },
   { value: "solar_ghi", label: "Solar irradiance (GHI)" },
@@ -38,6 +42,7 @@ export function DataAndForecasts() {
   const layers = useApi<RefLayer[] | { layers: RefLayer[] }>("reference/layers", { staleTime: 3600_000, retry: false });
   const list = useMemo(() => { const d = layers.data; return d ? (Array.isArray(d) ? d : d.layers) : []; }, [layers.data]);
   const [on, setOn] = useState<Record<string, boolean>>({});
+  const [failed, setFailed] = useState<string[]>([]);
   const grid = useApi<{ lines?: GeoJSON.FeatureCollection }>("infra/grid", { staleTime: Infinity });
   return (
     <div className="space-y-3">
@@ -57,7 +62,14 @@ export function DataAndForecasts() {
               </label>
             )) : <p className="text-[12px] text-faint">No reference layers listed.</p>}
           </div>
-          <div className="h-[380px]"><LayersMap layers={list} on={on} grid={grid.data?.lines} /></div>
+          <div className="relative h-[380px]">
+            <LayersMap layers={list} on={on} grid={grid.data?.lines} onFail={(k) => setFailed((x) => (x.includes(k) ? x : [...x, k]))} />
+            {failed.filter((k) => on[k]).length > 0 && (
+              <div className="pointer-events-none absolute left-2 top-2 max-w-[70%] rounded-md bg-panel/90 px-2.5 py-1.5 text-[11px] text-warn">
+                Could not load {failed.filter((k) => on[k]).map((k) => list.find((l) => l.key === k)?.label ?? k).join(", ")}: the public map service did not answer. Try again later.
+              </div>
+            )}
+          </div>
         </div>
       </Card>
       <WeatherCard />
@@ -99,7 +111,7 @@ function WeatherCard() {
   const err = era5.error && fc.error ? era5.error : null;
   return (
     <Card title="Weather: reanalysis and forecast" subtitle={meta ? `${meta.definition} Unit: ${meta.unit}.` : "ERA5 reanalysis (past) and the latest weather forecast (ahead) for the zone, the weather the models run on."}
-      actions={<div className="flex gap-1.5"><Select value={zone} onChange={setZone} options={ZONES} /><Select value={v} onChange={setV} options={VARS} /></div>}>
+      actions={<div className="flex gap-1.5"><Select value={zone} onChange={setZone} options={WEATHER_ZONES} /><Select value={v} onChange={setV} options={VARS} /></div>}>
       {era5.isLoading || fc.isLoading ? <p className="text-[12px] text-faint">Loading weather…</p> : err ? (
         <p className="text-[12px] text-faint">{notYet(err, "Weather series (ERA5 and forecast) are not served by this API yet.")}</p>
       ) : data.length ? (
@@ -151,7 +163,9 @@ function ForecastCard() {
 
 /* ------------------------------------------------------------------ map */
 
-function LayersMap({ layers, on, grid }: { layers: RefLayer[]; on: Record<string, boolean>; grid?: GeoJSON.FeatureCollection }) {
+function LayersMap({ layers, on, grid, onFail }: { layers: RefLayer[]; on: Record<string, boolean>; grid?: GeoJSON.FeatureCollection; onFail: (key: string) => void }) {
+  const failRef = useRef(onFail);
+  useEffect(() => { failRef.current = onFail; });
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MLMap | null>(null);
   const [ready, setReady] = useState(false);
@@ -166,6 +180,11 @@ function LayersMap({ layers, on, grid }: { layers: RefLayer[]; on: Record<string
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: "Grid: GridKit / ENTSO-E map extract · Basemap: Natural Earth" }), "bottom-right");
     map.current = m;
+    // A public map service that is down or blocks the request: report the layer, keep the map usable.
+    m.on("error", (e) => {
+      const sid = (e as { sourceId?: string }).sourceId;
+      if (sid?.startsWith("ref-")) failRef.current(sid.slice(4));
+    });
     m.on("load", async () => {
       const world = (await import("world-atlas/countries-50m.json")).default as unknown as Topology<{ countries: GeometryCollection }>;
       m.addSource("countries", { type: "geojson", data: feature(world, world.objects.countries) as GeoJSON.FeatureCollection });
@@ -193,10 +212,10 @@ function LayersMap({ layers, on, grid }: { layers: RefLayer[]; on: Record<string
       if (want && !has) {
         const colour = LAYER_COLOURS[l.key] ?? C.cyan;
         if (l.kind === "raster") {
-          m.addSource(id, { type: "raster", tiles: [l.url], tileSize: 256, attribution: l.attribution ?? l.licence });
+          m.addSource(id, { type: "raster", tiles: [layerUrl(l.url)], tileSize: 256, attribution: l.attribution ?? l.licence });
           m.addLayer({ id, type: "raster", source: id, paint: { "raster-opacity": l.key === "gebco" ? 0.75 : 0.6 } }, "grid");
         } else {
-          m.addSource(id, { type: "geojson", data: l.url, attribution: l.attribution ?? l.licence });
+          m.addSource(id, { type: "geojson", data: layerUrl(l.url), attribution: l.attribution ?? l.licence });
           m.addLayer({ id: `${id}-fill`, type: "fill", source: id, paint: { "fill-color": colour, "fill-opacity": 0.12 } }, "grid");
           m.addLayer({ id: `${id}-line`, type: "line", source: id, paint: { "line-color": colour, "line-width": 0.9 } }, "grid");
         }
