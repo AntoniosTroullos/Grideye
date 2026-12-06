@@ -58,3 +58,23 @@ def test_threats_and_siting(db, client, as_user):
     s = client.post("/v1/risk/siting", json={"route": [{"lat": 51.21, "lon": 3.22}, {"lat": 50.5, "lon": 5.5}]}, headers=h).json()
     assert s["version"] == "siting-v1" and s["points"][0]["score"]["value"] > s["points"][1]["score"]["value"] >= 0
     assert s["layers"]["natura2000"] == "not connected yet"
+
+
+def test_reddit_keeps_community_not_user_and_social_never_corroborates(monkeypatch):
+    from app.ingestion.adapters import RedditAdapter, parse_reddit
+    from app.intel.scoring import EvidenceDoc, evidence
+
+    payload = {"data": {"children": [
+        {"data": {"title": "Protest tonight against the new high-voltage line", "permalink": "/r/belgium/comments/x/", "subreddit": "belgium", "author": "someone",
+                  "created_utc": 1764950400, "selftext": "", "score": 12, "num_comments": 4}},
+        {"data": {"title": "nsfw", "permalink": "/r/x/", "over_18": True}},
+    ]}}
+    items = parse_reddit(payload)
+    assert len(items) == 1 and items[0].publisher == "r/belgium" and items[0].author is None and "someone" not in repr(items[0])
+    log: list = []
+    monkeypatch.setattr("app.ingestion.adapters.get_settings", lambda: type("S", (), {"reddit_client_id": None, "reddit_client_secret": None})())
+    assert RedditAdapter("belgium|Elia").fetch(log) == [] and "Not connected" in log[0]["note"]
+
+    social = [EvidenceDoc(publisher=f"r/{s}", trust_tier=4, category="social", is_independent=True, publisher_is_subject=False) for s in ("belgium", "brussels", "Flanders")]
+    status, _, n, expl = evidence(social, ["assert"] * 3)
+    assert status == "unverified" and n == 0 and "never corroborate" in expl["social"]["reason"]

@@ -33,7 +33,7 @@ from ..intel import classify as C
 from ..intel import geo, implications, scoring
 from ..intel.entities import EntityLinker
 from ..intel.text import canonical_url, content_hash, minhash, minhash_similarity, token_jaccard
-from .adapters import FetchError, GdeltAdapter, PressPageAdapter, RawItem, ReplayAdapter, RssAdapter, TedAdapter
+from .adapters import FetchError, GdeltAdapter, NotConnectedAdapter, PressPageAdapter, RawItem, RedditAdapter, ReplayAdapter, RssAdapter, TedAdapter, XAdapter
 
 SYNDICATION_THRESHOLD = 0.55  # MinHash similarity above which a document is a copy/rewrite
 EVENT_MATCH_THRESHOLD = 0.55
@@ -55,6 +55,12 @@ def adapter_for(source: Source, max_stage: int | None = None):
         return PressPageAdapter(source.url or "")
     if source.adapter == "ted":
         return TedAdapter(source.url or "")
+    if source.adapter == "reddit":
+        return RedditAdapter(source.url or "")
+    if source.adapter == "x_api":
+        return XAdapter(source.url or "")
+    if source.adapter == "not_connected":
+        return NotConnectedAdapter(source.terms_note or "licence needed")
     if source.adapter == "replay":
         return ReplayAdapter(source.url or "", max_stage=max_stage, source_key=source.key)
     raise ValueError(f"Unknown adapter {source.adapter}")
@@ -337,7 +343,7 @@ def recompute_event(db: Session, event: Event) -> None:
     prio, prio_reason = scoring.priority(sev, rel, urg)
     event.severity, event.relevance, event.urgency, event.priority = sev, rel, urg, prio
     event.scoring = {
-        "version": "scoring-v1",
+        "version": "scoring-v2",
         "severity": sev_expl,
         "evidence": ev_expl,
         "relevance": rel_expl,

@@ -137,7 +137,7 @@ Every KPI tile shows its unit and this definition on hover. Window = the global 
 
 | Name | Where | Purpose |
 |---|---|---|
-| `scoring-v1` | `intel/scoring.py` | evidence, severity, relevance, urgency, priority |
+| `scoring-v2` | `intel/scoring.py` | evidence, severity, relevance, urgency, priority. v2 (2026-12-06): documents from `social` sources never count as independent publishers, so social posts alone stay *unverified* |
 | `rules-v1` | `intel/implications.py`, `knowledge/extract.py`, `briefings/service.py` | role implications, note extraction, briefs |
 | `finance-v1` | `finance/engine.py` | NPV, IRR, payback, sensitivity |
 | `dcpf-synthetic-v1` | `engineering/dcpf.py` | network scenarios |

@@ -191,6 +191,23 @@ CATALOGUE_SOURCES = [
      '(Elia OR Fluvius OR CREG OR Ventilus OR "Boucle du Hainaut" OR "Princess Elisabeth" OR Nautilus OR TritonLink OR Doel OR Tihange) sourcecountry:belgium', 3, GDELT_INTERVAL, GDELT_TERMS),
 ]
 
+SOCIAL_TERMS = ("Social listening, institutions and communities only: posts are attributed to the community (r/<name>) or the institution's account, "
+                "user names are never stored, and social posts never corroborate an event (scoring-v2).")
+#: Social sources (Dec 2026): Reddit live through its official Data API (free, non-commercial, key needed); X and Meta are designed connectors
+#: that stay off until a paid licence is added. The X query must name institution accounts (from:...).
+SOCIAL_SOURCES = [
+    ("reddit-belgium", "Reddit: Belgian communities on grid projects", "Reddit (communities)", "social", "reddit",
+     'belgium+belgium2+brussels+Flanders+wallonia+Gent+antwerpen|Elia OR Ventilus OR "Boucle du Hainaut" OR hoogspanning OR "haute tension" OR pylon OR substation OR hoogspanningslijn',
+     4, 180, SOCIAL_TERMS),
+    ("reddit-germany", "Reddit: German communities on 50Hertz projects", "Reddit (communities)", "social", "reddit",
+     "de+germany+berlin+brandenburg|50Hertz OR SuedOstLink OR Stromtrasse OR Strommast OR Umspannwerk OR Stromausfall", 4, 180, SOCIAL_TERMS),
+    ("x-institutions", "X: institutions' accounts (paid API)", "X (institution accounts)", "social", "x_api", "", 4, 180,
+     SOCIAL_TERMS + " Needs a paid X API plan and a query naming institution accounts (from:...)."),
+    ("meta-institutions", "Facebook / Instagram: institutions' pages (Meta)", "Meta (institution pages)", "social", "not_connected", "", 4, 1440,
+     "Meta Content Library or Graph API access for public institution pages is required; designed, not connected."),
+]
+CATALOGUE_SOURCES += SOCIAL_SOURCES
+
 # Relationships stated in the organization's strategy brief (Dec 2026): (from, to, type, description).
 STRATEGY_RELATIONSHIPS = [
     ("Elia Group", "WindGrid", "owns", "International growth arm (M&A vehicle)"),

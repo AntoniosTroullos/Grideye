@@ -68,10 +68,12 @@ def evidence(docs: list[EvidenceDoc], polarities: list[str], superseded: bool = 
                    company itself) reports it
       corroborated two or more independent publishers report it
       unverified   otherwise
+    Social posts (category ``social``) never count as independent publishers (scoring-v2).
     Syndicated/near-duplicate copies (is_independent=False) never count as corroboration,
     and multiple documents from the same publisher count once.
     """
-    independent = {d.publisher.lower(): d for d in docs if d.is_independent}
+    # Social posts (category "social") show what communities say; they never count as corroboration or confirmation.
+    independent = {d.publisher.lower(): d for d in docs if d.is_independent and d.category != "social"}
     n_ind = len(independent)
     best_tier = min((d.trust_tier for d in independent.values()), default=3)
     conf = TIER_CONFIDENCE.get(best_tier, 0.3)
@@ -80,6 +82,9 @@ def evidence(docs: list[EvidenceDoc], polarities: list[str], superseded: bool = 
     if extra:
         conf += extra
         expl["corroboration"] = {"value": extra, "reason": f"{n_ind} independent publishers (+0.1 each beyond the first, max +0.2)"}
+    social = {d.publisher.lower() for d in docs if d.category == "social"}
+    if social:
+        expl["social"] = {"value": 0, "reason": f"{len(social)} social communities discuss it; social posts never corroborate"}
     syndicated = sum(1 for d in docs if not d.is_independent)
     if syndicated:
         expl["syndication"] = {"value": 0, "reason": f"{syndicated} syndicated/duplicate copies ignored for corroboration"}
