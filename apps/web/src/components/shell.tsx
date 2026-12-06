@@ -19,6 +19,7 @@ import { SearchPalette } from "./search-palette";
 
 export const NAV = [
   { href: "/", label: "Home", icon: LayoutDashboard },
+  { href: "/risk", label: "Project Risk Radar", icon: Gauge },
   { href: "/market", label: "Market Intelligence", icon: Radar },
   { href: "/map", label: "Global Intelligence Map", icon: Globe2 },
   { href: "/companies", label: "Companies & Partners", icon: Building2 },

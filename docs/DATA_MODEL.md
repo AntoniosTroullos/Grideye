@@ -137,7 +137,7 @@ Every KPI tile shows its unit and this definition on hover. Window = the global 
 
 | Name | Where | Purpose |
 |---|---|---|
-| `scoring-v1` | `intel/scoring.py` | evidence, severity, relevance, urgency, priority |
+| `scoring-v2` | `intel/scoring.py` | evidence, severity, relevance, urgency, priority. v2 (2026-12-06): documents from `social` sources never count as independent publishers, so social posts alone stay *unverified* |
 | `rules-v1` | `intel/implications.py`, `knowledge/extract.py`, `briefings/service.py` | role implications, note extraction, briefs |
 | `finance-v1` | `finance/engine.py` | NPV, IRR, payback, sensitivity |
 | `dcpf-synthetic-v1` | `engineering/dcpf.py` | network scenarios |
@@ -147,9 +147,15 @@ Every KPI tile shows its unit and this definition on hover. Window = the global 
 | `grid-carbon-v1` | `market/grid.py` | live carbon intensity: IPCC AR5 lifecycle factors, one-step import adjustment, partial-hour rule |
 | `dept-insights-v1` | `dashboards/insights.py` | department AI view: events ranked by relevance, the department's focus types, priority and its partner/supplier/competitor companies; "so what" and "next step" are stored role implications; counts against the previous window |
 | `outages-v1` | `market/outages.py` | out of service now = nominal minus available block at that moment, summed per zone; forced = A54, planned = A53 |
-| `grid-projects-v1` | `reference/grid_projects.py` | public reference list of planned Belgian grid projects; events counted when title or summary names the project (90 days) |
+| `grid-projects-v1` | `reference/grid_projects.py` | public reference list of planned Elia Group grid projects (Belgium and 50Hertz); events counted when title or summary names the project (90 days) |
 | `validation-v1` | `market/validation.py` | cross-source agreement (Elia vs ENTSO-E load, wind, solar; verified < 5 %, conflict > 15 % mean difference over 48 h), freshness per feed, physical ranges, duplicate outages/documents; stored as `market_ingest_runs` source `validation`, shown on Live Grid, dashboard tiles and via the assistant tool `get_data_validation` |
 | `strategy-profile-v1` | `strategy/profile.py` | competitors, partnership pillars, M&A segments and their keyword/company matching |
+| `risk-taxonomy-v1` | `risk/taxonomy.py` | multilingual (EN/NL/FR/DE) risk categories (permits and courts, opposition, environment, sabotage/theft, cyber/hybrid, weather, contractors, cost/schedule) with weights 1-5, and the permit ladder (public inquiry, granted, appeal filed, appeal rejected, suspended, annulled), separate from regulatory legal stages |
+| `risk-radar-v1` | `risk/radar.py` | project risk index 0-100 = 100(1 - exp(-W/8)); W = sum over signals of (category weight + permit-stage bonus) x evidence weight (confirmed 1, corroborated 0.8, unverified 0.4, disputed 0.2) x recency (half-life 60 d), plus an undecayed standing term for the latest permit stage (suspended 4, annulled 5, appeal 2) x its evidence weight. Not a probability. Threat list: security-tagged items with nearest project and substation |
+| `dcflow-gridkit-v1` | `risk/simulate.py` | baseline vs risk DC load flow on the GridKit 220-380 kV model: plants at typical fuel availability (changed by conditions), demand = national generation spread over onshore substations (live load for BE/DE/NL/FR when stored), disruptions: line/substation/plant outage, line derate, distributed generation trip checked against the 3,000 MW reference incident; islanded load = unserved MW x hours, valued at the official VoLL where one exists (BE EUR 16,033/MWh, Commission Decision (EU) 2022/639) |
+| `zonal-map-v1` | `risk/zonal.py` | node-level disruption to zonal PyPSA changes; what cannot be represented is refused or stated in `mapping_note` |
+| `scenario-builder-v1` | `risk/builder.py` | event exposure (assets within a radius, what-if proposals by risk category; exposure is not failure) and rule-based plain-language to scenario parameters, each with its reason |
+| `siting-v1` | `risk/radar.py` | corridor screen: per waypoint, located risk signals within the radius (no recency decay), same 0-100 shape; Natura 2000 and flood layers not connected yet |
 
 
 ## Live grid series

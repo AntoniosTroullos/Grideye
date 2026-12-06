@@ -34,6 +34,15 @@ class Settings(BaseSettings):
     # Free ENTSO-E Transparency Platform token (outages). Without it, outages are reported as not configured.
     #: Accepts ENTSOE_API_TOKEN or ENTSOE_API_KEY.
     entsoe_api_token: str | None = Field(default=None, validation_alias=AliasChoices("ENTSOE_API_TOKEN", "ENTSOE_API_KEY", "entsoe_api_token"))
+    # Social listening (institutions only; no user names are stored). Reddit's official Data API (free, non-commercial):
+    # create a "script" app at reddit.com/prefs/apps. X API v2 recent search needs a paid plan; Meta has no key path here yet.
+    reddit_client_id: str | None = None
+    reddit_client_secret: str | None = None
+    x_bearer_token: str | None = None
+    # Optional: GitHub token (fine-grained, Actions: write on this repository only) to start the PyPSA confirmation run
+    # right away. Without it, queued risk scenarios run with the next scheduled simulation.
+    github_dispatch_token: str | None = None
+    github_repo: str = "AntoniosTroullos/Grideye"
     # Protects /internal/* cron endpoints (Vercel Cron or an external scheduler).
     cron_secret: str | None = None
 

@@ -174,16 +174,19 @@ GDELT = {"articles": [
     {"url": "https://www.example-energy-news.com/a1", "title": "TenneT awards HVDC cable contract for North Sea grid link", "seendate": "20261201T080000Z", "domain": "example-energy-news.com", "language": "English", "sourcecountry": "Netherlands"},
     {"url": "https://www.another-outlet.de/b2", "title": "TenneT awards HVDC cable contract for North Sea link", "seendate": "20261201T090000Z", "domain": "another-outlet.de", "language": "English", "sourcecountry": "Germany"},
     {"url": "https://www.lemonde.fr/x", "title": "Réseau électrique", "seendate": "20261201T090000Z", "domain": "lemonde.fr", "language": "French"},
+    {"url": "https://www.elpais.es/y", "title": "Red eléctrica", "seendate": "20261201T090000Z", "domain": "elpais.es", "language": "Spanish"},
     {"url": "", "title": "no url"},
 ]}
 
 
 def test_gdelt_items_flow_through_the_pipeline(db):
     items = parse_gdelt(GDELT)
-    assert [i.publisher for i in items] == ["example-energy-news.com", "another-outlet.de"]
+    # English plus Belgium's and Germany's languages are kept (risk-taxonomy-v1 reads them); others are dropped.
+    assert [i.publisher for i in items] == ["example-energy-news.com", "another-outlet.de", "lemonde.fr"]
+    assert [i.language for i in items] == ["en", "en", "fr"]
     assert items[0].published_at.hour == 8
     src = db.query(Source).filter(Source.key == "gdelt-grid-news").one()
-    run = run_source(db, src, items=items)
+    run = run_source(db, src, items=items[:2])
     assert run.status == "success" and run.new_documents == 2
 
 

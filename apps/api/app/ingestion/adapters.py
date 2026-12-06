@@ -173,6 +173,10 @@ class ReplayAdapter:
 GDELT_DOC_API = "https://api.gdeltproject.org/api/v2/doc/doc"
 
 
+#: Languages kept from GDELT: English plus Belgium's and Germany's languages (risk-taxonomy-v1 reads NL, FR and DE).
+GDELT_LANGS = {"english": "en", "en": "en", "dutch": "nl", "french": "fr", "german": "de"}
+
+
 def parse_gdelt(payload: dict) -> list[RawItem]:
     """GDELT DOC 2.0 ``artlist`` JSON -> RawItems. GDELT gives headlines, not article bodies,
     so classification works on the title; each article keeps its own domain as publisher so
@@ -182,8 +186,8 @@ def parse_gdelt(payload: dict) -> list[RawItem]:
         url, title = a.get("url"), strip_html(a.get("title") or "").strip()
         if not url or not title:
             continue
-        lang = (a.get("language") or "English").lower()
-        if lang not in ("english", "en"):
+        lang = GDELT_LANGS.get((a.get("language") or "English").lower())
+        if lang is None:
             continue
         published = None
         seen = a.get("seendate")
@@ -192,7 +196,7 @@ def parse_gdelt(payload: dict) -> list[RawItem]:
                 published = datetime.strptime(seen, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
             except ValueError:
                 published = None
-        items.append(RawItem(url=url, title=title, summary=title, content=title, published_at=published, publisher=a.get("domain") or None,
+        items.append(RawItem(url=url, title=title, summary=title, content=title, published_at=published, publisher=a.get("domain") or None, language=lang,
                              extra={"gdelt_country": a.get("sourcecountry"), "via": "GDELT"}))
     return items
 
@@ -411,3 +415,111 @@ class TedAdapter:
         items = parse_ted(r.json())
         log.append({"ok": True, "items": len(items)})
         return items
+
+
+# --- Social listening: communities and institutions, never individuals ---
+
+REDDIT_TOKEN = "https://www.reddit.com/api/v1/access_token"
+REDDIT_API = "https://oauth.reddit.com"
+X_SEARCH = "https://api.x.com/2/tweets/search/recent"
+
+
+def parse_reddit(payload: dict) -> list[RawItem]:
+    """Reddit listing JSON -> RawItems. Only the community (r/<name>) is kept as publisher; user names are never stored."""
+    items = []
+    for child in (payload.get("data") or {}).get("children") or []:
+        d = child.get("data") or {}
+        title, link = strip_html(d.get("title") or "").strip(), d.get("permalink")
+        if not title or not link or d.get("over_18"):
+            continue
+        created = d.get("created_utc")
+        items.append(RawItem(url=f"https://www.reddit.com{link}", title=title, summary=strip_html(d.get("selftext") or "")[:600], content=title,
+                             published_at=datetime.fromtimestamp(created, UTC) if created else None, author=None, publisher=f"r/{d.get('subreddit') or 'unknown'}",
+                             language="en", extra={"via": "Reddit", "community": d.get("subreddit"), "score": d.get("score"), "comments": d.get("num_comments")}))
+    return items
+
+
+class RedditAdapter:
+    """Reddit's official Data API (application-only OAuth). ``url`` = ``<sub+sub+...>|<search query>``.
+
+    Without REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET it returns nothing and says it is not connected.
+    """
+
+    def __init__(self, spec: str, limit: int = 50):
+        subs, _, query = (spec or "").partition("|")
+        self.subs, self.query, self.limit = subs.strip(), query.strip(), limit
+
+    def fetch(self, log: list) -> list[RawItem]:
+        s = get_settings()
+        if not (s.reddit_client_id and s.reddit_client_secret):
+            log.append({"ok": True, "items": 0, "note": "Not connected: set REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET (free Reddit script app)."})
+            return []
+        headers = {"User-Agent": s.ingestion_user_agent}
+        try:
+            with httpx.Client(timeout=s.ingestion_timeout_seconds, headers=headers) as client:
+                t = client.post(REDDIT_TOKEN, data={"grant_type": "client_credentials"}, auth=(s.reddit_client_id, s.reddit_client_secret))
+                if t.status_code >= 400:
+                    raise FetchError(f"Reddit token: HTTP {t.status_code}")
+                token = t.json().get("access_token")
+                r = client.get(f"{REDDIT_API}/r/{self.subs}/search", params={"q": self.query, "restrict_sr": "1", "sort": "new", "t": "month", "limit": str(self.limit)},
+                               headers={"Authorization": f"Bearer {token}", **headers})
+        except httpx.HTTPError as e:
+            raise FetchError(f"{type(e).__name__}: {e}") from e
+        if r.status_code >= 400:
+            raise FetchError(f"HTTP {r.status_code}")
+        items = parse_reddit(r.json())
+        log.append({"ok": True, "items": len(items)})
+        return items
+
+
+def parse_x(payload: dict) -> list[RawItem]:
+    """X API v2 recent-search JSON -> RawItems, attributed to the institution's account only."""
+    users = {u["id"]: u for u in (payload.get("includes") or {}).get("users") or []}
+    items = []
+    for t in payload.get("data") or []:
+        u = users.get(t.get("author_id")) or {}
+        handle = u.get("username")
+        if not handle:
+            continue
+        created = t.get("created_at")
+        items.append(RawItem(url=f"https://x.com/{handle}/status/{t['id']}", title=strip_html(t.get("text") or "")[:280], summary="", content=t.get("text") or "",
+                             published_at=datetime.fromisoformat(created.replace("Z", "+00:00")) if created else None, publisher=f"@{handle}", language=t.get("lang") or "en",
+                             extra={"via": "X API v2"}))
+    return items
+
+
+class XAdapter:
+    """X API v2 recent search (paid plan). ``url`` holds a query that must name institution accounts (``from:...``)."""
+
+    def __init__(self, query: str):
+        self.query = query
+
+    def fetch(self, log: list) -> list[RawItem]:
+        s = get_settings()
+        if not s.x_bearer_token:
+            log.append({"ok": True, "items": 0, "note": "Not connected: the X API needs a paid plan (X_BEARER_TOKEN)."})
+            return []
+        if "from:" not in self.query:
+            log.append({"ok": True, "items": 0, "note": "Not run: the query must name institution accounts (from:...); individuals are not followed."})
+            return []
+        try:
+            with httpx.Client(timeout=s.ingestion_timeout_seconds, headers={"Authorization": f"Bearer {s.x_bearer_token}", "User-Agent": s.ingestion_user_agent}) as client:
+                r = client.get(X_SEARCH, params={"query": self.query, "max_results": "50", "tweet.fields": "created_at,lang,author_id", "expansions": "author_id", "user.fields": "username"})
+        except httpx.HTTPError as e:
+            raise FetchError(f"{type(e).__name__}: {e}") from e
+        if r.status_code >= 400:
+            raise FetchError(f"HTTP {r.status_code}")
+        items = parse_x(r.json())
+        log.append({"ok": True, "items": len(items)})
+        return items
+
+
+class NotConnectedAdapter:
+    """A designed connector without a licence yet (e.g. Meta): fetches nothing and says why."""
+
+    def __init__(self, why: str):
+        self.why = why
+
+    def fetch(self, log: list) -> list[RawItem]:
+        log.append({"ok": True, "items": 0, "note": f"Not connected: {self.why}"})
+        return []

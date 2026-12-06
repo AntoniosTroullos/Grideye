@@ -135,12 +135,20 @@ def _public_company_fields(name: str, aliases: list[str], ctype: str, city: str,
 # GDELT DOC 2.0 query for news on the strategy profile's partner and target segments.
 GDELT_STRATEGY_QUERY = ('("Grid Innovation Alliance" OR HansaLink OR Tarchon OR "offshore transmission" OR "multi-purpose interconnector" '
                         'OR DERMS OR "infrastructure fund" OR "subsea cable" OR "demand response" OR WindGrid) sourcelang:english')
+# Security Risk Intelligence (risk-taxonomy-v1): threats to grid assets and permit risk on tracked projects, in EN, NL, FR and DE.
+GDELT_SECURITY_QUERY = ('(sabotage OR arson OR Brandanschlag OR brandstichting OR "copper theft" OR koperdiefstal OR drones OR cyberattack OR "subsea cable") '
+                        '(substation OR pylon OR "power line" OR "power grid" OR Umspannwerk OR Strommast OR Stromnetz OR hoogspanning OR "haute tension") '
+                        '(sourcecountry:belgium OR sourcecountry:germany OR sourcecountry:netherlands OR sourcecountry:france)')
+GDELT_PERMITS_QUERY = ('(Ventilus OR "Boucle du Hainaut" OR "Princess Elisabeth" OR "Prinses Elisabeth" OR SuedOstLink OR Gezelle OR 50Hertz OR Elia) '
+                       '(appeal OR beroep OR recours OR Klage OR protest OR vergunning OR permis OR permit OR Genehmigung OR schorsing)')
 GDELT_TERMS = "GDELT DOC 2.0 API: free and open; cite the GDELT Project. Headlines and links only; each outlet's own terms apply to the article."
 #: GDELT rate-limits shared cloud IPs (HTTP 429 seen on 2026-12-05): each query runs every 3 h, one query per refresh.
 GDELT_INTERVAL = 180
 GDELT_SOURCES = [
     ("gdelt-grid-news", "GDELT: European grid and power news", GDELT_GRID_QUERY),
     ("gdelt-strategy", "GDELT: partner and M&A target segments", GDELT_STRATEGY_QUERY),
+    ("gdelt-grid-security", "GDELT: sabotage, theft, drone and cyber threats to grid assets (BE, NL, DE, FR)", GDELT_SECURITY_QUERY),
+    ("gdelt-project-permits", "GDELT: permits, appeals and opposition on Elia Group projects (all languages)", GDELT_PERMITS_QUERY),
 ]
 
 EU_REUSE = ("EU institution website: reuse authorised provided the source is acknowledged (Commission Decision 2011/833/EU). "
@@ -182,6 +190,23 @@ CATALOGUE_SOURCES = [
     ("gdelt-belgium", "GDELT: Belgian grid and energy news (all languages)", "GDELT Project (aggregated outlets)", "news", "gdelt",
      '(Elia OR Fluvius OR CREG OR Ventilus OR "Boucle du Hainaut" OR "Princess Elisabeth" OR Nautilus OR TritonLink OR Doel OR Tihange) sourcecountry:belgium', 3, GDELT_INTERVAL, GDELT_TERMS),
 ]
+
+SOCIAL_TERMS = ("Social listening, institutions and communities only: posts are attributed to the community (r/<name>) or the institution's account, "
+                "user names are never stored, and social posts never corroborate an event (scoring-v2).")
+#: Social sources (Dec 2026): Reddit live through its official Data API (free, non-commercial, key needed); X and Meta are designed connectors
+#: that stay off until a paid licence is added. The X query must name institution accounts (from:...).
+SOCIAL_SOURCES = [
+    ("reddit-belgium", "Reddit: Belgian communities on grid projects", "Reddit (communities)", "social", "reddit",
+     'belgium+belgium2+brussels+Flanders+wallonia+Gent+antwerpen|Elia OR Ventilus OR "Boucle du Hainaut" OR hoogspanning OR "haute tension" OR pylon OR substation OR hoogspanningslijn',
+     4, 180, SOCIAL_TERMS),
+    ("reddit-germany", "Reddit: German communities on 50Hertz projects", "Reddit (communities)", "social", "reddit",
+     "de+germany+berlin+brandenburg|50Hertz OR SuedOstLink OR Stromtrasse OR Strommast OR Umspannwerk OR Stromausfall", 4, 180, SOCIAL_TERMS),
+    ("x-institutions", "X: institutions' accounts (paid API)", "X (institution accounts)", "social", "x_api", "", 4, 180,
+     SOCIAL_TERMS + " Needs a paid X API plan and a query naming institution accounts (from:...)."),
+    ("meta-institutions", "Facebook / Instagram: institutions' pages (Meta)", "Meta (institution pages)", "social", "not_connected", "", 4, 1440,
+     "Meta Content Library or Graph API access for public institution pages is required; designed, not connected."),
+]
+CATALOGUE_SOURCES += SOCIAL_SOURCES
 
 # Relationships stated in the organization's strategy brief (Dec 2026): (from, to, type, description).
 STRATEGY_RELATIONSHIPS = [

@@ -1,4 +1,4 @@
-"""Planned Belgian grid infrastructure that GRIDEYE tracks (``grid-projects-v1``).
+"""Planned Elia Group grid infrastructure (Belgium and 50Hertz) that GRIDEYE tracks (``grid-projects-v1``).
 
 Public reference only: names, a short public description, the stage as publicly reported and where
 to check it. No budgets, dates or progress figures are stated here, because they change and must
@@ -20,6 +20,7 @@ AS_OF = "2026-12-05"
 
 ELIA_PROJECTS = "https://www.elia.be/en/infrastructure-and-projects"
 TYNDP = "https://tyndp.entsoe.eu/"
+FIFTYHERTZ_PROJECTS = "https://www.50hertz.com/en/"
 PCI = "https://energy.ec.europa.eu/topics/infrastructure/projects-common-interest-and-projects-mutual-interest_en"
 
 #: key, name, kind, stage (as publicly reported), description, search terms, lat, lon, references
@@ -31,7 +32,7 @@ PROJECTS = [
      "terms": ["Princess Elisabeth", "Prinses Elisabeth", "Princesse Elisabeth", "energy island"], "lat": 51.60, "lon": 2.55, "refs": [ELIA_PROJECTS, TYNDP, PCI]},
     {"key": "ventilus", "name": "Ventilus", "kind": "onshore_line", "stage": "permitting",
      "description": "New 380 kV connection through West Flanders to carry offshore wind power from the coast inland. Permits and appeals are the items to watch.",
-     "terms": ["Ventilus"], "lat": 51.0, "lon": 3.1, "refs": [ELIA_PROJECTS, TYNDP]},
+     "terms": ["Ventilus", "hoogspanningsstation Gezelle", "station Gezelle", "Gezelle substation"], "lat": 51.0, "lon": 3.1, "refs": [ELIA_PROJECTS, TYNDP]},
     {"key": "boucle-du-hainaut", "name": "Boucle du Hainaut", "kind": "onshore_line", "stage": "permitting",
      "description": "New 380 kV line across Hainaut (Avelgem to Courcelles) to close the high-voltage loop in Wallonia and take more renewable power. "
                     "Walloon permit decisions and local opposition are the items to watch.",
@@ -42,6 +43,10 @@ PROJECTS = [
     {"key": "tritonlink", "name": "TritonLink", "kind": "interconnector", "stage": "planning",
      "description": "Proposed hybrid interconnector between Belgium and Denmark with Energinet, linking the Princess Elisabeth Island to Danish offshore wind.",
      "terms": ["TritonLink", "Triton Link"], "lat": 51.7, "lon": 2.7, "refs": [ELIA_PROJECTS, TYNDP, PCI]},
+    {"key": "suedostlink", "name": "SuedOstLink", "kind": "onshore_hvdc", "stage": "construction", "operator": "50Hertz / TenneT",
+     "description": "Underground HVDC link from Wolmirstedt (Saxony-Anhalt) to Isar (Bavaria), built by 50Hertz and TenneT to carry northern wind power south. "
+                    "Land access, landowner agreements and court cases along the route are the items to watch.",
+     "terms": ["SuedOstLink", "SüdOstLink", "Südostlink"], "lat": 51.0, "lon": 12.1, "refs": [FIFTYHERTZ_PROJECTS, TYNDP, PCI]},
 ]
 
 STAGES = ("planning", "permitting", "procurement", "construction", "commissioning", "operational")

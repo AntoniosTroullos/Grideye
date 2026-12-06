@@ -1,0 +1,47 @@
+name: Risk scenario PyPSA runs
+
+# Confirms risk scenarios queued from the Scenario lab (table sim_requests) with the zonal PyPSA model.
+# Started by the API right after a request when GITHUB_DISPATCH_TOKEN is set on grideye-api; otherwise the
+# schedule below picks requests up during the hackathon rehearsal and demo days (7-8 Dec 2026, every 15 min),
+# and the daily simulation processes any that are left.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/15 7-20 7,8 12 *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: risk-requests
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/sim
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/sim/requirements.txt
+      - name: Anything queued?
+        id: queue
+        env:
+          GRIDEYE_DATABASE_URL: ${{ secrets.GRIDEYE_DATABASE_URL }}
+        run: |
+          pip install -q "psycopg[binary]"
+          n=$(python -c "import os, psycopg; c = psycopg.connect(os.environ['GRIDEYE_DATABASE_URL'].replace('postgresql+psycopg://', 'postgresql://')); print(c.execute(\"select count(*) from sim_requests where status='queued'\").fetchone()[0])")
+          echo "queued=$n" >> "$GITHUB_OUTPUT"
+          echo "$n queued request(s)"
+      - if: steps.queue.outputs.queued != '0'
+        run: pip install -r requirements.txt
+      - if: steps.queue.outputs.queued != '0'
+        env:
+          GRIDEYE_DATABASE_URL: ${{ secrets.GRIDEYE_DATABASE_URL }}
+        run: python -m grideye_sim.requests
