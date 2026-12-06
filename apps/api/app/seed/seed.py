@@ -135,12 +135,20 @@ def _public_company_fields(name: str, aliases: list[str], ctype: str, city: str,
 # GDELT DOC 2.0 query for news on the strategy profile's partner and target segments.
 GDELT_STRATEGY_QUERY = ('("Grid Innovation Alliance" OR HansaLink OR Tarchon OR "offshore transmission" OR "multi-purpose interconnector" '
                         'OR DERMS OR "infrastructure fund" OR "subsea cable" OR "demand response" OR WindGrid) sourcelang:english')
+# Security Risk Intelligence (risk-taxonomy-v1): threats to grid assets and permit risk on tracked projects, in EN, NL, FR and DE.
+GDELT_SECURITY_QUERY = ('(sabotage OR arson OR Brandanschlag OR brandstichting OR "copper theft" OR koperdiefstal OR drones OR cyberattack OR "subsea cable") '
+                        '(substation OR pylon OR "power line" OR "power grid" OR Umspannwerk OR Strommast OR Stromnetz OR hoogspanning OR "haute tension") '
+                        '(sourcecountry:belgium OR sourcecountry:germany OR sourcecountry:netherlands OR sourcecountry:france)')
+GDELT_PERMITS_QUERY = ('(Ventilus OR "Boucle du Hainaut" OR "Princess Elisabeth" OR "Prinses Elisabeth" OR SuedOstLink OR Gezelle OR 50Hertz OR Elia) '
+                       '(appeal OR beroep OR recours OR Klage OR protest OR vergunning OR permis OR permit OR Genehmigung OR schorsing)')
 GDELT_TERMS = "GDELT DOC 2.0 API: free and open; cite the GDELT Project. Headlines and links only; each outlet's own terms apply to the article."
 #: GDELT rate-limits shared cloud IPs (HTTP 429 seen on 2026-12-05): each query runs every 3 h, one query per refresh.
 GDELT_INTERVAL = 180
 GDELT_SOURCES = [
     ("gdelt-grid-news", "GDELT: European grid and power news", GDELT_GRID_QUERY),
     ("gdelt-strategy", "GDELT: partner and M&A target segments", GDELT_STRATEGY_QUERY),
+    ("gdelt-grid-security", "GDELT: sabotage, theft, drone and cyber threats to grid assets (BE, NL, DE, FR)", GDELT_SECURITY_QUERY),
+    ("gdelt-project-permits", "GDELT: permits, appeals and opposition on Elia Group projects (all languages)", GDELT_PERMITS_QUERY),
 ]
 
 EU_REUSE = ("EU institution website: reuse authorised provided the source is acknowledged (Commission Decision 2011/833/EU). "
