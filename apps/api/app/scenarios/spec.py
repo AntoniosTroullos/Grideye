@@ -186,3 +186,13 @@ OUTPUTS = {
     "co2_t": ("t CO2", "Change in CO2 emissions from power generation vs the base case."),
     "tariff_eur_mwh": ("EUR/MWh", "Effect on Belgian transmission tariffs: annuity of reinforcement capex / annual Belgian offtake (elia-cost-v1)."),
 }
+
+
+def spec_hash(spec: ScenarioSpec) -> str:
+    """Stable SHA-256 of the inputs that change physics (title, why and event are left out), so the same scenario finds its
+    precomputed library run whoever drafted it."""
+    import hashlib
+    import json
+
+    d = spec.model_dump(mode="json", exclude={"title", "why", "event_id"})
+    return hashlib.sha256(json.dumps(d, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
