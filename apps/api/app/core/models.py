@@ -880,3 +880,31 @@ class SimScenario(Base):
     summary: Mapped[dict] = mapped_column(JSONB, default=dict)
     hourly: Mapped[dict] = mapped_column(JSONB, default=dict)
     __table_args__ = (UniqueConstraint("run_id", "key"),)
+
+
+class WhatIf(Base):
+    """A saved scenario from the event-driven scenario engine (``scenario-spec-v2``): its spec, its result and the chat that made it.
+
+    Scenarios form a tree: a follow-up ("make it 5 data centres") is a child of the scenario it changes. Personal by default;
+    ``shared_department`` makes it readable to everyone in the author's department.
+    """
+
+    __tablename__ = "what_ifs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), index=True)
+    author_id: Mapped[int | None] = mapped_column(ForeignKey("employees.id", ondelete="SET NULL"), index=True)
+    department: Mapped[str] = mapped_column(String(40), default="")
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("what_ifs.id", ondelete="SET NULL"), index=True)
+    event_id: Mapped[int | None] = mapped_column(ForeignKey("events.id", ondelete="SET NULL"))
+    type: Mapped[str] = mapped_column(String(30))
+    title: Mapped[str] = mapped_column(String(300))
+    spec: Mapped[dict] = mapped_column(JSONB, default=dict)
+    spec_hash: Mapped[str] = mapped_column(String(64), index=True)
+    message: Mapped[str] = mapped_column(Text, default="")  # the chat message that created it, if any
+    drafted_by: Mapped[str] = mapped_column(String(40), default="user")  # claude, rules, user
+    badge: Mapped[str] = mapped_column(String(20), default="estimate")  # estimate, precomputed, confirmed
+    result: Mapped[dict] = mapped_column(JSONB, default=dict)
+    sim_request_id: Mapped[int | None] = mapped_column(ForeignKey("sim_requests.id", ondelete="SET NULL"))
+    shared_department: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=_now())
+    data_origin: Mapped[str] = mapped_column(String(24), default="model")
