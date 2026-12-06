@@ -239,7 +239,8 @@ type ChangeRow = ImpactLine & { kv: number; base_mw: number; risk_mw: number; ba
 type SimResult = {
   engine: string; params: Params; definition: string; assumptions: string[]; limitations: string[];
   disruption: { open_branches: { name: string }[]; lost_plants: string[]; lost_substations: { name: string; kv: number; lat: number; lon: number }[]; derated: { name: string; remaining_rating_pct: number }[] };
-  baseline: { overloaded_lines: number }; risk: { overloaded_lines: number; islanded_substations: number; unserved_mw: number; unserved_mwh: number };
+  baseline: { overloaded_lines: number }; risk: { overloaded_lines: number; islanded_substations: number; unserved_mw: number; unserved_mwh: number;
+    value_of_lost_load: { country: string; unserved_mwh: number; voll_eur_mwh: number; eur: number; source: string; url: string }[]; value_of_lost_load_note: string };
   generation_trip: { country: string; mw: number; exceeds_reference_incident: boolean; reason: string } | null;
   impact: { headline: string; new_overloads: ChangeRow[]; largest_flow_changes: ChangeRow[]; flow_change_by_country_mw: Record<string, number> };
 };
@@ -346,6 +347,10 @@ function ImpactSummary({ r }: { r: SimResult }) {
         <Kpi label="Unserved load" value={r.risk.unserved_mw.toLocaleString()} unit={`MW · ${r.risk.unserved_mwh.toLocaleString()} MWh over ${r.params.duration_hours} h`} tone={r.risk.unserved_mw > 0 ? "crit" : null} definition="Load at substations cut off from the main modelled grid (equal share of national demand per substation), times the duration." />
         <Kpi label="Lines over typical rating" value={`${r.baseline.overloaded_lines} → ${r.risk.overloaded_lines}`} unit="baseline → risk scenario" tone={r.risk.overloaded_lines > r.baseline.overloaded_lines ? "warn" : null} definition="Modelled lines whose |flow| exceeds the typical thermal rating for their voltage level. The base case is a stylised average hour, so some baseline overloads are model artefacts." />
         {t && <Kpi label="Generation lost at once" value={t.mw.toLocaleString()} unit={`MW in ${t.country} vs 3,000 MW reference incident`} tone={t.exceeds_reference_incident ? "crit" : null} definition="Continental Europe sizes its frequency containment reserve for a 3,000 MW reference incident. Above it, frequency stability is at risk; dynamics are not modelled here." />}
+        {r.risk.value_of_lost_load.map((v) => (
+          <Kpi key={v.country} label={`Value of lost load (${v.country})`} value={`€${(v.eur / 1e6).toLocaleString(undefined, { maximumFractionDigits: 0 })}M`} unit={`${v.unserved_mwh.toLocaleString()} MWh × €${v.voll_eur_mwh.toLocaleString()}/MWh`} tone="crit"
+            definition={`${r.risk.value_of_lost_load_note} Source: ${v.source}.`} />
+        ))}
         <Kpi label="Islanded substations" value={r.risk.islanded_substations} unit="cut off from the main grid" definition="Modelled buses with no path to the main synchronous network after the disruption." />
       </div>
       <p className="mt-2 text-[11px] text-faint">7 · Next: compare a second contingency (e.g. same event with low wind) and add the cost of delay or disruption from the finance models.</p>

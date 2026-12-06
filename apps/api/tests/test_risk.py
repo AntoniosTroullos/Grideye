@@ -88,6 +88,7 @@ def test_scenario_builder_and_baseline_vs_risk_run(db, client, as_user):
     run = client.post("/v1/risk/scenario/run", json=parsed["params"], headers=h).json()
     assert run["engine"] == "dcflow-gridkit-v1" and run["data_origin"] == "model" and run["assumptions"] and run["limitations"]
     assert run["disruption"]["lost_substations"][0]["name"] == "Zeebrugge" and abs(run["risk"]["unserved_mwh"] - run["risk"]["unserved_mw"] * 72) < 10
+    assert run["risk"]["value_of_lost_load"][0]["voll_eur_mwh"] == 16033.0 and "2022/639" in run["risk"]["value_of_lost_load"][0]["source"]
     assert run["impact"]["headline"] and all("coords" in r for r in run["impact"]["largest_flow_changes"])
 
     trip = client.post("/v1/risk/scenario/parse", json={"text": "Cyber attack trips 3.5 GW of solar inverters in Germany"}, headers=h).json()["params"]

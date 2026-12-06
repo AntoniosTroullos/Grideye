@@ -50,6 +50,9 @@ CONDITIONS = {
 LIVE_LOAD = ("BE", "DE", "NL", "FR")
 PLANT_MAX_KM = 60.0
 OVERLOAD_PCT = 100.0
+#: Value of lost load (EUR/MWh) where an official figure exists: Belgium's VoLL in the draft Royal Decree assessed in
+#: Commission Decision (EU) 2022/639 (https://eur-lex.europa.eu/eli/dec/2022/639/oj). Other countries: not set, no value shown.
+VOLL_EUR_MWH = {"BE": {"value": 16033.0, "source": "Belgian VoLL, Commission Decision (EU) 2022/639", "url": "https://eur-lex.europa.eu/eli/dec/2022/639/oj"}}
 #: Continental Europe dimensions its frequency containment reserve (FCR) for a 3,000 MW reference incident.
 FCR_REFERENCE_MW = 3000.0
 
@@ -260,6 +263,13 @@ def run(params: dict, db: Session | None = None, top: int = 15) -> dict:
     load1 = np.abs(f1) / rating1 * 100
 
     unserved = float(-np.minimum(inj1, 0)[island].sum()) if island.any() else 0.0
+    # Unserved energy valued at the official VoLL of the country it is in (only where one is published).
+    lost_by_cc: dict[str, float] = {}
+    for i in np.where(island)[0]:
+        cc = net.buses[net.bus_ids[i]].get("country") or ""
+        lost_by_cc[cc] = lost_by_cc.get(cc, 0.0) + float(max(0.0, -inj1[i]))
+    value_at_risk = [{"country": cc, "unserved_mwh": round(mw * hours, 1), "voll_eur_mwh": VOLL_EUR_MWH[cc]["value"], "eur": round(mw * hours * VOLL_EUR_MWH[cc]["value"]),
+                      "source": VOLL_EUR_MWH[cc]["source"], "url": VOLL_EUR_MWH[cc]["url"]} for cc, mw in lost_by_cc.items() if cc in VOLL_EUR_MWH and mw > 0]
     delta = np.abs(f1) - np.abs(f0)
     order = lines[np.argsort(-np.abs(delta[lines]))][:top]
 
@@ -284,7 +294,9 @@ def run(params: dict, db: Session | None = None, top: int = 15) -> dict:
         "baseline": {"overloaded_lines": len(over0), "countries": summ0},
         "generation_trip": trip,
         "risk": {"overloaded_lines": len(over1), "countries": summ1, "islanded_substations": int(island.sum()), "unserved_mw": round(unserved, 1),
-                 "unserved_mwh": round(unserved * hours, 1)},
+                 "unserved_mwh": round(unserved * hours, 1),
+                 "value_of_lost_load": value_at_risk,
+                 "value_of_lost_load_note": "Unserved energy x the official value of lost load (EUR/MWh) of its country, where one is published. A societal cost estimate, not a forecast of Elia's costs."},
         "impact": {
             "new_overloads": [row(k) for k in new_over[:top]],
             "largest_flow_changes": [row(k) for k in order],
