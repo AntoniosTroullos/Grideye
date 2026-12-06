@@ -161,6 +161,12 @@ Every KPI tile shows its unit and this definition on hover. Window = the global 
 | `merit-order-rule-v1` | `scenarios/engine.py` | price shock without a surrogate: price change = (CO2 - 75 EUR/t) x 0.37 t/MWh + (gas factor - 1) x 57.25 EUR/MWh, assuming gas sets the price in every hour (an upper bound) |
 | `elia-cost-v1` | `scenarios/costs.py` | cost for Elia: redispatch = MW above typical rating on newly overloaded lines x hours x EUR 101/MWh (German 2025 congestion management average, until a Belgian figure is sourced) + unserved MWh x VoLL; reinforcement capex = straight-line km x ACER unit cost per km (one-off, never added to operating cost); tariff effect = annuity(capex, 7.2%, 40 y) / annual Belgian offtake |
 | `zonal-map-v2` | `scenarios/zonal.py` | spec -> zonal PyPSA changes: `zone_load_add`, `co2_price`, `fuel_cost`, `load`, `renewables`, `link_capacity`, `plant_outage`; outages reuse `zonal-map-v1` |
+| `scenario-library-v1` | `scenarios/library.py`, `apps/sim/grideye_sim/library.py` | nightly library: curated scenarios for the top 3 types + Claude/rules drafts from recent events + a seeded training design, validated against `scenario-spec-v2`, translated by `zonal-map-v2`, solved in `pypsa-zonal-v1` over the latest observed week; per entry the differences vs base normalised to 168 h; `lookup` scales energy, cost and CO2 to the spec's duration (x duration / 168 h, except generation trips that carry their own hours) |
+| `surrogate-v1` | `scenarios/surrogate.py` | gradient-boosted depth-3 trees (numpy) per output, trained on the solved library; inputs = Belgian corridor factors, other corridors, extra load per zone (% of base-week load), CO2, gas factor, wind, solar, BE/FR nuclear availability; 5-fold holdout MAE and naive MAE in the card; refuses (None) outside the training range, beyond the most simultaneous changes seen, or far from every training run |
+| `event-type-v1` | `scenarios/classify.py` | multinomial logistic regression on hashed word n-grams and character 4-grams over hand-written seed headlines (EN/NL/FR/DE) for the 7 types; 5-fold accuracy in the card; below p = 0.35 the engine's rules decide |
+| `unit-costs-v1` | `reference/unit_costs.py` | ACER UIC 2023 indicators (MEUR/km by voltage and circuits, average and median, sample size) and DEA/PyPSA technology-data per-MW costs; read from search extracts (PDF not opened), ACER's 2026 update likely higher |
+| `presets-2030-v1` | `reference/presets_2030.py` | national 2030 targets as a labelled proxy for TYNDP 2024 NT+ (`verified` per value); Distributed Energy and Global Ambition not loaded |
+| `land-v1` | `reference/land.py` | Natura 2000 (inside / nearest within 10 km) and CORINE 2018 class at a point, live from EEA map services; `inside = None` when unreachable |
 | `siting-v1` | `risk/radar.py` | corridor screen: per waypoint, located risk signals within the radius (no recency decay), same 0-100 shape; Natura 2000 and flood layers not connected yet |
 
 
@@ -179,6 +185,10 @@ Every KPI tile shows its unit and this definition on hover. Window = the global 
 | `sim_scenarios` | Per scenario: kind (base / standard / news), triggering event and rule, changes, summary KPIs, hourly prices, dispatch, flows, unserved load |
 
 Simulation KPIs: *average price* = load-weighted mean of the zone's hourly marginal price (EUR/MWh, model output); *system cost* = optimizer objective incl. unserved energy at 3,000 EUR/MWh (M EUR); *CO2* = coal 0.95, gas 0.37, oil 0.75 t/MWh × modelled output (kt); *carbon intensity* = hourly CO2 / generation (gCO2/kWh); *unserved energy* = load the model could not serve (MWh); *congested hours* = hours with flow ≥ 99% of capacity.
+
+## Scenario library (`scenario_library_runs`, `scenario_library`)
+
+`scenario_library_runs`: one nightly build (status queued -> running -> solved -> success, base week period, `base` = base-case summary, average load per zone and price calibration, `surrogate` = the trained surrogate-v1, `surrogate_card` = holdout errors). `scenario_library`: one row per scenario: `spec` and `spec_hash`, `origin` (standard, event, sample), `drafted_by` (rules, claude, design), `org_id`/`event_id` when drafted from an organization's event (listing is filtered by organization; lookups by hash are physics only), `changes` and `mapping_note`, `features` (surrogate inputs), `inputs_used` (data layers and series behind the run), `result.targets` (weekly differences vs base). `data_origin = model`.
 
 ## Saved scenarios (`what_ifs`)
 

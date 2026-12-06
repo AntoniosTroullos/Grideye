@@ -113,3 +113,19 @@ def test_new_large_load_and_co2_price_change_the_outcome():
     load, co2 = done
     assert load["vs_base"]["system_cost_meur"] > 0 and load["vs_base"]["avg_price"]["BE"] >= 0
     assert co2["vs_base"]["system_cost_meur"] > 0 and "curtailment_mwh" in co2["vs_base"]
+
+
+def test_library_solves_queued_entries_and_reports_weekly_targets():
+    from grideye_sim.library import solve_entries
+    from grideye_sim.model import prepare
+    from grideye_sim.run import calibrate
+
+    inp = _inputs()
+    pr = prepare(inp)
+    saved = {}
+    done, _base = solve_entries(pr, calibrate(pr, inp)["factor"], [(1, [{"type": "co2_price", "eur_t": 200}]), (2, [{"type": "zone_load_add", "zone": "BE", "mw": 800}]),
+                                                                  (3, [{"type": "nope"}])], deadline=1e18, on_result=lambda i, s, r, e: saved.__setitem__(i, (s, r, e)))
+    assert done == 3 and saved[1][0] == "success" and saved[2][0] == "success"
+    t1, t2 = saved[1][1]["targets"], saved[2][1]["targets"]
+    assert t1["price_change_BE"] > 0 and t1["system_cost_eur"] > 0 and saved[1][1]["hours"] == 48
+    assert t2["system_cost_eur"] > 0 and set(t2) >= {"curtailment_mwh", "unserved_mwh", "co2_t"}
