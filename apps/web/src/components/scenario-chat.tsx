@@ -12,9 +12,10 @@ import {
   type HistoryItem, type OverloadedLine, type Proposal, type ProposeResult, type ScenarioResult,
 } from "@/lib/scenarios";
 import type { ImpactLine, ImpactPoint } from "./impact-map";
-import { Badge, Button, Card, Empty, Kpi, OriginBadge, StatusBadge } from "./ui";
+import { Badge, Button, Card, Empty, Kpi, OriginBadge, StatusBadge, Tabs } from "./ui";
 
 const ImpactMap = dynamic(() => import("./impact-map").then((m) => m.ImpactMap), { ssr: false });
+const DataAndForecasts = dynamic(() => import("./scenario-data").then((m) => m.DataAndForecasts), { ssr: false });
 
 /** One starter per demo scenario type. They are prompts, not results. */
 export const STARTERS: { type: keyof typeof SCENARIO_TYPES; text: string }[] = [
@@ -40,6 +41,7 @@ export function ScenarioStudio({ eventId, prompt }: { eventId?: number; prompt?:
   const [selected, setSelected] = useState<ScenarioResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [hist, setHist] = useState<HistoryItem[] | null>(null);
+  const [view, setView] = useState<"result" | "data">("result");
   const [histErr, setHistErr] = useState<string | null>(null);
   const started = useRef(false);
 
@@ -111,10 +113,13 @@ export function ScenarioStudio({ eventId, prompt }: { eventId?: number; prompt?:
     <div className="grid gap-3 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.25fr)]">
       <ChatPanel msgs={msgs} busy={busy} selected={selected} onAsk={(t) => void ask({ text: t })} onFollow={(p, t) => void follow(p, t)}
         onRun={(p, parent) => void run(p, parent)} onSelect={setSelected} onEvent={(e) => void ask({ event_id: e.id, label: `Build scenarios for: ${e.title}` })} onClearSelection={() => setSelected(null)} />
-      <div className="space-y-3">
-        {selected ? <ResultCard r={selected} onChanged={(r) => { setSelected(r); void refreshHistory(); }} /> : <ResultPlaceholder />}
-        <ScenarioMap r={selected} />
-        <HistoryPanel items={hist} error={histErr} selectedId={selected?.id ?? null} onOpen={(h) => void openFromHistory(h)} />
+      <div className="min-w-0 space-y-3">
+        <Tabs value={view} onChange={setView} tabs={[{ value: "result", label: "Result" }, { value: "data", label: "Data and forecasts" }]} />
+        {view === "result" ? (<>
+          {selected ? <ResultCard r={selected} onChanged={(r) => { setSelected(r); void refreshHistory(); }} onShowData={() => setView("data")} /> : <ResultPlaceholder />}
+          <ScenarioMap r={selected} />
+          <HistoryPanel items={hist} error={histErr} selectedId={selected?.id ?? null} onOpen={(h) => { setView("result"); void openFromHistory(h); }} />
+        </>) : <DataAndForecasts />}
       </div>
     </div>
   );
@@ -322,7 +327,8 @@ function ResultPlaceholder() {
   );
 }
 
-function ResultCard({ r, onChanged }: { r: ScenarioResult; onChanged: (r: ScenarioResult) => void }) {
+function ResultCard({ r, onChanged, onShowData }: { r: ScenarioResult; onChanged: (r: ScenarioResult) => void; onShowData: () => void }) {
+  const inputs = r.inputs_used ?? ((r.spec as { inputs_used?: string[] }).inputs_used ?? []);
   const o = r.outputs;
   const cost = o.elia_cost_eur;
   const over = o.overloaded_lines;
@@ -401,6 +407,13 @@ function ResultCard({ r, onChanged }: { r: ScenarioResult; onChanged: (r: Scenar
         </div>
       ) : null}
 
+      {inputs.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-1 text-[11px]">
+          <span className="text-faint">Reference data used:</span>
+          {inputs.map((k) => <Badge key={k}>{k.replace(/_/g, " ")}</Badge>)}
+          <button className="ml-1 text-accent hover:underline" onClick={onShowData}>See the data →</button>
+        </div>
+      )}
       <details className="mt-3 text-[11.5px]">
         <summary className="cursor-pointer text-muted">Scenario inputs and where they came from</summary>
         <ParamList params={r.params} />

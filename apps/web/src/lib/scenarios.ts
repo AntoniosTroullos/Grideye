@@ -82,6 +82,8 @@ export type ScenarioResult = {
   assumptions?: string[];
   limitations?: string[];
   pypsa_request_id?: number | null;
+  /** Reference inputs the run used (layer or series keys from `/v1/reference/*`, e.g. natura2000, era5_wind_100m). */
+  inputs_used?: string[] | null;
   created_at: string;
   shared?: boolean;
   data_origin: "model";
