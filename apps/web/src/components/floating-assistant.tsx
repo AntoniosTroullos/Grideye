@@ -212,10 +212,10 @@ export function ChatDock({ open, ctx, navWidth, onOpen, onClose }: {
 function topicFor(path: string, ctx: AssistantCtx): string {
   if (ctx?.type === "company") return ` about ${ctx.label ?? "this company"}`;
   if (ctx?.type === "event") return " about this event";
-  const t: [string, string][] = [["/infrastructure", " about the grid"], ["/live-grid", " about the live grid"], ["/simulation", " about the market simulation"],
-    ["/market", " about the market"], ["/regulatory", " about regulation and policy"], ["/projects", " about our projects"], ["/companies", " about companies and partners"],
-    ["/strategy", " about our strategy"], ["/innovation", " about innovation and technology"], ["/alerts", " about risks and alerts"], ["/knowledge", " from our internal knowledge"],
-    ["/map", " about what is happening where"], ["/scenarios", " about our scenarios"]];
+  const t: [string, string][] = [["/infrastructure", " about the grid"],
+    ["/risk", " about project and asset risk"], ["/market", " about risk signals"], ["/regulatory", " about regulation and policy"], ["/projects", " about our projects"], ["/companies", " about companies and partners"],
+    ["/alerts", " about risks and alerts"],
+    ["/map", " about what is happening where"]];
   return t.find(([p]) => path.startsWith(p))?.[1] ?? "";
 }
 

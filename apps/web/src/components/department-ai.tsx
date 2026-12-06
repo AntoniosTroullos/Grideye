@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Globe2, Landmark, Lightbulb, Minus, Radar, Sparkles, Building2, Zap } from "lucide-react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Globe2, Landmark, Minus, Radar, Sparkles, Building2, Gauge } from "lucide-react";
 import { Badge, OriginBadge, PriorityBadge, StatusBadge } from "./ui";
 import { useShell } from "./shell-context";
 import { CheckBadge } from "./data-validation";
@@ -82,12 +82,11 @@ export function DepartmentAI({ ai }: { ai: DeptAI }) {
 }
 
 const ALL_MI = [
-  { href: "/market", label: "Market feed", icon: Radar },
+  { href: "/risk", label: "Risk radar", icon: Gauge },
+  { href: "/market", label: "Risk signals", icon: Radar },
   { href: "/map", label: "Global map", icon: Globe2 },
   { href: "/companies", label: "Companies & partners", icon: Building2 },
-  { href: "/live-grid", label: "Live grid", icon: Zap },
   { href: "/regulatory", label: "Regulation", icon: Landmark },
-  { href: "/innovation", label: "Technology", icon: Lightbulb },
 ];
 
 /** Every team keeps the whole market intelligence one click away. */

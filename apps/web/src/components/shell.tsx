@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity, Bell, BookOpen, Building2, CalendarDays, ChevronsLeft, ChevronsRight, FileText, Gauge, Globe2, Landmark, LayoutDashboard,
-  Lightbulb, LogOut, Network, Radar, Search, Settings, ShieldAlert, Sparkles, Target, TrendingUp, Users, FolderKanban, Zap,
+  Bell, Building2, ChevronsLeft, ChevronsRight, FileText, Gauge, Globe2, Landmark, LayoutDashboard,
+  LogOut, Network, Radar, Search, Settings, ShieldAlert, Sparkles, FolderKanban,
 } from "lucide-react";
 import { api, useAction, useApi } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -20,21 +20,13 @@ import { SearchPalette } from "./search-palette";
 export const NAV = [
   { href: "/", label: "Home", icon: LayoutDashboard },
   { href: "/risk", label: "Project Risk Radar", icon: Gauge },
-  { href: "/market", label: "Market Intelligence", icon: Radar },
+  { href: "/market", label: "Risk Signals", icon: Radar },
   { href: "/map", label: "Global Intelligence Map", icon: Globe2 },
-  { href: "/companies", label: "Companies & Partners", icon: Building2 },
-  { href: "/strategy", label: "Strategy Profile", icon: Target },
+  { href: "/companies", label: "Companies & Contractors", icon: Building2 },
   { href: "/research", label: "AI Research", icon: Sparkles },
-  { href: "/scenarios", label: "Strategic Scenarios", icon: TrendingUp },
-  { href: "/live-grid", label: "Live Grid", icon: Zap },
-  { href: "/simulation", label: "Market Simulation", icon: Activity },
   { href: "/infrastructure", label: "Infrastructure & Grid", icon: Network },
   { href: "/regulatory", label: "Regulatory & Policy", icon: Landmark },
   { href: "/projects", label: "Projects & Portfolio", icon: FolderKanban },
-  { href: "/innovation", label: "Innovation & Technology", icon: Lightbulb },
-  { href: "/knowledge", label: "Organizational Knowledge", icon: BookOpen },
-  { href: "/meetings", label: "Meetings & Calendar", icon: CalendarDays },
-  { href: "/team", label: "Team & Resources", icon: Users },
   { href: "/alerts", label: "Risks & Alerts", icon: ShieldAlert },
   { href: "/reports", label: "Reports", icon: FileText },
   { href: "/settings", label: "Settings", icon: Settings },

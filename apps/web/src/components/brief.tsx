@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarDays, CheckSquare, HelpCircle, Inbox, Lightbulb, Search } from "lucide-react";
+import { HelpCircle, Lightbulb, Search } from "lucide-react";
 import { useApi } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
-import { Badge, Card, Q, PriorityBadge, StatusBadge } from "./ui";
+import { Card, Q, PriorityBadge, StatusBadge } from "./ui";
 
 type Brief = {
   role: string; role_label: string; generated_at: string; generated_by: string;
@@ -46,9 +46,6 @@ export function DailyBrief() {
               </section>
             )}
             <div className="grid grid-cols-2 gap-3">
-              <Mini icon={<CalendarDays className="h-3 w-3" />} title="Upcoming meetings" items={b.upcoming_meetings.map((m) => ({ k: m.id, node: <Link href={`/meetings?m=${m.id}`} className="hover:text-blue">{m.title} <span className="text-faint">· {fmtDate(m.starts_at, true)}</span></Link> }))} />
-              <Mini icon={<CheckSquare className="h-3 w-3" />} title="Follow-ups" items={b.follow_ups.map((t) => ({ k: t.id, node: <Link href="/knowledge?tab=followups" className="hover:text-blue">{t.title} {t.due && <span className="text-faint">· due {fmtDate(t.due)}</span>}</Link> }))} />
-              <Mini icon={<Inbox className="h-3 w-3" />} title="Knowledge requests" items={b.knowledge_requests.map((k) => ({ k: k.id, node: <Link href={`/knowledge?request=${k.id}`} className="hover:text-blue"><Badge>{k.direction}</Badge> {k.question.slice(0, 80)} <span className="text-faint">· {k.status}</span></Link> }))} />
               <Mini icon={<Lightbulb className="h-3 w-3" />} title="Opportunities" items={b.opportunities.map((o) => ({ k: o.id, node: <span>{o.title} <span className="tabular-nums text-cyan">{o.score}</span></span> }))} />
             </div>
             {b.new_internal_knowledge.length > 0 && (

@@ -73,9 +73,9 @@ export function Panel({ k, v, extra }: { k: string; v: unknown; extra?: Record<s
       body = (v as unknown[]).length ? <HBar data={v as Record<string, unknown>[]} x="amount_m_eur" y="technology" unit="EUR m" color={C.blue} /> : <Empty>No disclosed amounts.</Empty>; break;
     case "scenario": {
       const s = v as Scenario;
-      body = !s?.results ? <Empty>No scenario has been run yet. <Link href="/scenarios" className="text-blue">Run one</Link>.</Empty> : (
+      body = !s?.results ? <Empty>No scenario has been run yet.</Empty> : (
         <div>
-          <Link href="/scenarios" className="text-[12.5px] font-medium hover:text-blue">{s.name}</Link>
+          <span className="text-[12.5px] font-medium">{s.name}</span>
           <table className="mt-2 w-full text-[12.5px]"><thead className="text-[11px] text-faint"><tr><th className="text-left font-medium">Metric</th><th className="text-right font-medium">Scenario</th><th className="text-right font-medium">Baseline</th></tr></thead>
             <tbody className="tabular-nums">
               <tr><td>NPV (EUR m)</td><td className="text-right">{num(s.results.npv_m_eur, 1)}</td><td className="text-right text-muted">{num(s.results.baseline.npv_m_eur, 1)}</td></tr>
