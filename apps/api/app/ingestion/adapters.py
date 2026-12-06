@@ -245,7 +245,8 @@ _DATE_PATTERNS = (
     (re.compile(r"(20\d{2})-(\d{2})-(\d{2})"), lambda m: (int(m[1]), int(m[2]), int(m[3]))),
 )
 _MONTHS = {m: i for i, m in enumerate(["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"], 1)}
-_TEXT_DATE = re.compile(r"(\d{1,2})\s+(" + "|".join(_MONTHS) + r")\s+(20\d{2})", re.I)
+_MONTHS |= {m[:3]: i for m, i in list(_MONTHS.items())} | {"sept": 9}
+_TEXT_DATE = re.compile(r"(\d{1,2})\s+(" + "|".join(sorted(_MONTHS, key=len, reverse=True)) + r")\.?\s+(20\d{2})", re.I)
 
 
 def _guess_date(*texts: str) -> datetime | None:
@@ -312,7 +313,10 @@ def parse_press_page(html: str, page_url: str, max_items: int = 30) -> list[RawI
         if u.path.rstrip("/") == listing or "/page/" in path or not (under_listing or any(k in path for k in PRESS_PATH_WORDS) or path.endswith(".pdf")):
             continue
         seen.add(url)
-        out.append(RawItem(url=url, title=strip_html(text), summary=strip_html(text), content=strip_html(text), published_at=_guess_date(url, around, text)))
+        from ..intel.quality import clean_title
+
+        title, _ = clean_title(strip_html(text))
+        out.append(RawItem(url=url, title=title, summary=strip_html(text), content=strip_html(text), published_at=_guess_date(url, text, around)))
         if len(out) >= max_items:
             break
     return out

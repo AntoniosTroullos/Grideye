@@ -10,6 +10,7 @@ import os
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "postgresql+psycopg://grideye:grideye@localhost:5432/grideye_test")
 os.environ["LLM_PROVIDER"] = "extractive"
 os.environ["NOTIFICATION_MODE"] = "sandbox"
+os.environ["SHOW_SYNTHETIC_EVENTS"] = "true"  # the demo-flow tests run on the synthetic replay
 os.environ.pop("ANTHROPIC_API_KEY", None)
 
 import pytest  # noqa: E402

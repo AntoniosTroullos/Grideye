@@ -13,6 +13,19 @@ from dataclasses import dataclass, field
 from .text import sentences
 
 EVENT_TYPES: dict[str, dict] = {
+    # Risk types first (scoring-v3, 2026-12-06): security, weather and permit signals for the risk radar.
+    "security_threat": {"label": "Security threat (sabotage, theft, cyber, drones)", "patterns": [
+        r"\bsabot", r"\barson\b", r"brandstichting", r"incendie criminel", r"brandanschlag", r"\banschlag", r"\bvandal", r"\bexplosives?\b",
+        r"copper theft", r"cable theft", r"koperdiefstal", r"kabeldiefstal", r"vol de c[âa]bles?", r"vol de cuivre", r"metal theft", r"\bkupferdiebstahl",
+        r"\bcyber", r"ransomware", r"\bhack(ed|ers?|ing)?\b", r"\bdrones? (over|above|sighted|spotted)", r"\bdrohnen?\b", r"hybrid (threat|attack|warfare)",
+        r"espionage", r"spionage", r"spy ship", r"shadow fleet", r"schaduwvloot", r"anchor drag", r"(sub ?sea|undersea|onderzee|seabed) (cable|infrastructure)"]},
+    "extreme_weather": {"label": "Extreme weather", "patterns": [
+        r"\bstorms?\b", r"temp[êe]te", r"\bsturm", r"\bfloods?\b", r"flooding", r"overstroming", r"inondation", r"hochwasser", r"heat ?wave",
+        r"hittegolf", r"canicule", r"lightning", r"bliksem", r"\bice load", r"wildfire", r"\bdrought\b", r"weather warning", r"code (orange|red|rood|rouge)"]},
+    "permit_decision": {"label": "Permit or court decision", "patterns": [
+        r"council of state", r"raad van state", r"conseil d.[ée]tat", r"vergunningsbetwisting", r"permits? (granted|approved|issued|refused|annulled|suspended)",
+        r"\bvergunning", r"\bpermis (unique|d.environnement|d.urbanisme)", r"public inquiry", r"enqu[êe]te publique", r"openbaar onderzoek", r"planfeststellung",
+        r"\bappeals? (against|filed|lodged|rejected)", r"\bberoep\b", r"\brecours\b", r"\bschorsing", r"\bannul(led|ment)\b"]},
     "grid_incident": {"label": "Grid incident", "patterns": [r"\boutage", r"\bblackout", r"\bgrid fault", r"\btripped\b", r"\bcyber ?attack", r"\bincident\b", r"\bfire at\b", r"\bdamaged?\b.*\bcable"]},
     "supply_disruption": {"label": "Supply-chain disruption", "patterns": [r"\bshortage", r"\bdelay(s|ed)?\b", r"\bdisruption", r"\binsolven", r"\bbankrupt", r"\bforce majeure", r"\blead times?\b", r"\bstrike\b", r"\bfactory (fire|closure)"]},
     "acquisition": {"label": "Acquisition / M&A", "patterns": [r"\bacquir", r"\bacquisition", r"\btakeover", r"\bmerger\b", r"\bto buy\b", r"\bbuys\b", r"\bstake in\b", r"\bdivest"]},
@@ -25,11 +38,14 @@ EVENT_TYPES: dict[str, dict] = {
     "project_milestone": {"label": "Project milestone", "patterns": [r"\bcommission(ed|ing)\b", r"\benergi[sz]ed\b", r"\binaugurat", r"\bconstruction (start|begins|started)", r"\bgrid connection\b", r"\bcompleted\b", r"\bfirst power\b", r"\bpermit (granted|approved)"]},
     "technology": {"label": "Technology development", "patterns": [r"\bbreakthrough", r"\bpilot\b", r"\bdemonstrat", r"\bprototype", r"\bworld first", r"\brecord\b", r"\bunveil", r"\blaunch(es|ed)?\b", r"\btrial\b"]},
     "leadership": {"label": "Leadership change", "patterns": [r"\bappoint", r"\bnew ceo\b", r"\bsteps? down\b", r"\bresign"]},
+    "publication": {"label": "Report or study", "patterns": [
+        r"\bstud(y|ies)\b", r"\breport\b", r"\boutlook\b", r"\bten year statement\b", r"\bmonitoring\b", r"\broadmap\b", r"\bwhite paper\b",
+        r"\bstudie\b", r"\brapport\b", r"\bpublication\b", r"\bscenarios\b", r"\bnewsletter\b", r"\bexplained\b", r"\bcomparison\b"]},
 }
 
 TYPE_ORDER = [
-    "grid_incident", "supply_disruption", "acquisition", "capital_markets", "regulatory", "investment",
-    "contract_award", "partnership", "market_entry", "project_milestone", "technology", "leadership",
+    "security_threat", "grid_incident", "extreme_weather", "permit_decision", "supply_disruption", "acquisition", "capital_markets", "regulatory", "investment",
+    "contract_award", "partnership", "market_entry", "project_milestone", "technology", "leadership", "publication",
 ]
 
 TECHNOLOGIES: dict[str, list[str]] = {
