@@ -46,12 +46,17 @@ def test_price_shock_uses_stated_rule_without_surrogate():
 
 
 def test_cost_engine_shows_formula_and_source_for_every_item():
-    dc = {"impact": {"new_overloads": [{"risk_mw": 1200.0, "risk_loading_pct": 120.0, "from_bus": 0, "to_bus": 0, "kv": 380}]},
+    from app.infra.network import network
+
+    a, b = list(network().buses)[:2]
+    dc = {"impact": {"new_overloads": [{"risk_mw": 1200.0, "risk_loading_pct": 120.0, "from_bus": a, "to_bus": b, "kv": 380}]},
           "risk": {"value_of_lost_load": [{"country": "BE", "unserved_mwh": 10, "voll_eur_mwh": 16033, "eur": 160330, "source": "s", "url": "u"}]}}
     c = costs.compute(dc, 10)
     red = c["breakdown"][0]
     assert red["item"] == "Redispatch" and red["value"] == round(200 * 10 * costs.REDISPATCH_EUR_MWH) and red["source"]
     assert c["elia_cost_eur"] == red["value"] + 160330
+    assert all(i.get("source") and i.get("formula") for i in c["breakdown"])
+    assert costs.compute({"impact": {"new_overloads": [{"risk_mw": 1200.0, "risk_loading_pct": 120.0, "from_bus": -1, "to_bus": -2, "kv": 380}]}}, 10)
     assert round(costs.annuity(1e9)) == round(1e9 * 0.072 / (1 - 1.072 ** -40))
 
 
@@ -108,3 +113,14 @@ def test_rule_drafter_reads_count_place_year_and_prices():
     sp = S.validate_spec(D._rules("CO2 price rises to €130/t", None, None)[0])
     assert D._followup_rules(sp, "what if CO2 goes to 200?")["params"]["co2_eur_t"] == 200
     assert all(r["source"] for r in D._card(sp)["params"])
+
+
+def test_zonal_changes_carry_conditions_once():
+    from app.scenarios import zonal
+
+    sp = S.validate_spec({"type": "price_policy", "title": "t", "conditions": "low_wind", "params": {"co2_eur_t": 130}})
+    ch, _ = zonal.to_changes(sp)
+    assert [c for c in ch if c.get("source") == "conditions"] == zonal.CONDITION_CHANGES["low_wind"]
+    sp = S.validate_spec({"type": "winter_stress", "title": "t", "conditions": "high_demand", "params": {}})
+    ch, _ = zonal.to_changes(sp)
+    assert sum(1 for c in ch if c["type"] == "load") == 1 and all(c.get("source") == "conditions" for c in ch if c["type"] in ("load", "renewables"))

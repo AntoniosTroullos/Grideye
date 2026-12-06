@@ -18,7 +18,31 @@ NotZonal = risk_zonal.NotZonal
 LINK_KEYS = ("BE-NL", "BE-FR", "BE-DE", "BE-GB", "DE-NL", "DE-FR", "NL-GB", "FR-GB")
 
 
+#: Weather/demand conditions as zonal changes. Same values as the scenario library (workstream C) so that confirmations
+#: and precomputed results agree. Marked ``source: conditions`` so nothing adds them twice.
+CONDITION_CHANGES: dict[str, list[dict]] = {
+    "normal": [],
+    "low_wind": [{"type": "renewables", "groups": ["wind_onshore", "wind_offshore"], "factor": 0.3, "source": "conditions"}],
+    "high_wind": [{"type": "renewables", "groups": ["wind_onshore", "wind_offshore"], "factor": 1.6, "source": "conditions"}],
+    "high_solar": [{"type": "renewables", "groups": ["solar"], "factor": 1.6, "source": "conditions"}],
+    "high_demand": [{"type": "load", "factor": 1.1, "source": "conditions"}],
+    "low_demand": [{"type": "load", "factor": 0.85, "source": "conditions"}],
+}
+
+
 def to_changes(spec: S.ScenarioSpec) -> tuple[list[dict], str]:
+    """Changes for the spec, with its weather/demand condition. Winter stress and solar surplus carry the condition in
+    their own parameters (demand, wind and solar factors), so those changes are the condition and are marked as such."""
+    changes, note = _type_changes(spec)
+    if spec.type in ("winter_stress", "solar_surplus"):
+        return [c | {"source": "conditions"} if c["type"] in ("load", "renewables") else c for c in changes], note
+    extra = CONDITION_CHANGES.get(spec.conditions, [])
+    if extra:
+        note += f" Conditions '{spec.conditions.replace('_', ' ')}' applied to the whole model."
+    return list(changes) + [dict(c) for c in extra], note
+
+
+def _type_changes(spec: S.ScenarioSpec) -> tuple[list[dict], str]:
     t = spec.type
     p = spec.params
     if t == "outage":
