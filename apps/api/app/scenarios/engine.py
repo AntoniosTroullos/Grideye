@@ -6,7 +6,7 @@ Order of sources for each output, the first that has it wins:
    (``surrogate-v1``, workstream C), and a stated merit-order rule for price shocks when no surrogate is available;
 3. otherwise the output is null and the card says why.
 
-Costs come from ``elia-cost-v1``. Every output carries its unit, definition and the engine that produced it.
+Costs come from ``elia-cost-v2``. Every output carries its unit, definition and the engine that produced it.
 """
 
 from __future__ import annotations
@@ -138,7 +138,14 @@ def run(spec: S.ScenarioSpec, db: Session | None = None, pypsa_result: dict | No
             notes.append(rule["note"])
     zonal_out = zonal_out or {}
 
-    cost = costs.compute(dc, spec.duration_hours, db)
+    pc = zonal_out.get("price_change_eur_mwh")
+    pc_be = pc.get("BE") if isinstance(pc, dict) else pc if isinstance(pc, (int, float)) else None
+    period = 8760.0 if spec.type == "price_policy" else spec.duration_hours
+    cost = costs.compute(dc, period, db, connections=[s.model_dump() for s in spec.params.sites] if spec.type == "large_load" else None,
+                         price_change_be=pc_be if spec.type == "price_policy" else None)
+    if spec.type == "price_policy":
+        notes.append("A price change lasts, so its cost for Elia is shown per year (grid-loss purchases). Redispatch at the new price is left out "
+                     "until Elia's yearly redispatch volume is sourced.")
     engines.append(costs.VERSION)
     notes += cost["notes"]
     if spec.type == "project_delay":
@@ -151,7 +158,8 @@ def run(spec: S.ScenarioSpec, db: Session | None = None, pypsa_result: dict | No
     over = (dc or {}).get("impact", {}).get("new_overloads", [])
     unserved = (dc or {}).get("risk", {}).get("unserved_mwh") if dc else zonal_out.get("unserved_mwh")
     outputs = {
-        "elia_cost_eur": _out("elia_cost_eur", cost["elia_cost_eur"], costs.VERSION, breakdown=cost["breakdown"], reinforcement_capex_eur=cost["reinforcement_capex_eur"]),
+        "elia_cost_eur": _out("elia_cost_eur", cost["elia_cost_eur"], costs.VERSION, breakdown=cost["breakdown"], reinforcement_capex_eur=cost["reinforcement_capex_eur"],
+                              period_hours=cost["period_hours"]),
         "overloaded_lines": _out("overloaded_lines", [{"name": r["name"], "kv": r["kv"], "loading_pct": r["risk_loading_pct"], "base_loading_pct": r["base_loading_pct"],
                                                       "coords": r["coords"]} for r in over] if dc is not None else None, simulate.ENGINE),
         "curtailment_mwh": _out("curtailment_mwh", zonal_out.get("curtailment_mwh"), zonal_engine),
@@ -178,9 +186,14 @@ def _headline(spec: S.ScenarioSpec, o: dict, dc: dict | None) -> str:
     lines = o["overloaded_lines"]["value"]
     if lines is not None:
         parts.append(f"{len(lines)} line{'s' if len(lines) != 1 else ''} newly overloaded")
-    if o["elia_cost_eur"]["value"] is not None:
-        v = o["elia_cost_eur"]["value"]
-        parts.append(f"about EUR {v / 1e6:,.1f}m for Elia over {spec.duration_hours:g} h" if v >= 50_000 else "no measurable redispatch or unserved-energy cost for Elia")
+    ec = o["elia_cost_eur"]
+    period = "a year" if ec.get("period_hours") == 8760 else f"{spec.duration_hours:g} h"
+    if ec["value"] is not None:
+        v = ec["value"]
+        parts.append(f"about EUR {v / 1e6:,.1f}m for Elia over {period}" if abs(v) >= 50_000 else "no measurable operating cost for Elia")
+    capex = ec.get("reinforcement_capex_eur")
+    if capex:
+        parts.append(f"EUR {capex / 1e6:,.0f}m one-off grid capex")
     pc = o["price_change_eur_mwh"]["value"]
     if isinstance(pc, dict) and "BE" in pc and pc["BE"] is not None:
         parts.append(f"Belgian price {pc['BE']:+.1f} EUR/MWh")

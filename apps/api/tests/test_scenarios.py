@@ -124,3 +124,13 @@ def test_zonal_changes_carry_conditions_once():
     sp = S.validate_spec({"type": "winter_stress", "title": "t", "conditions": "high_demand", "params": {}})
     ch, _ = zonal.to_changes(sp)
     assert sum(1 for c in ch if c["type"] == "load") == 1 and all(c.get("source") == "conditions" for c in ch if c["type"] in ("load", "renewables"))
+
+
+def test_price_shock_costs_grid_loss_purchases_per_year():
+    from app.scenarios import engine
+
+    r = engine.run(S.validate_spec({"type": "price_policy", "title": "t", "params": {"co2_eur_t": 130}}))
+    ec = r["outputs"]["elia_cost_eur"]
+    assert ec["period_hours"] == 8760 and ec["value"] > 0
+    loss = next(i for i in ec["breakdown"] if i["item"].startswith("Grid-loss"))
+    assert loss["source"] and loss["url"] and loss["value"] == round(r["outputs"]["price_change_eur_mwh"]["value"]["BE"] * costs.LOSSES_MWH_YEAR)
