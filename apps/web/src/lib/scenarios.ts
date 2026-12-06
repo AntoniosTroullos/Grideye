@@ -72,7 +72,7 @@ export type ScenarioResult = {
   headline: string;
   explanation?: string | null;
   outputs: {
-    elia_cost_eur: (NonNullable<Output> & { breakdown?: CostItem[] | null; reinforcement_capex_eur?: number | null }) | null;
+    elia_cost_eur: (NonNullable<Output> & { breakdown?: CostItem[] | null; reinforcement_capex_eur?: number | null; period_hours?: number | null }) | null;
     overloaded_lines: { value: OverloadedLine[] | null; unit?: string; baseline_count?: number | null; definition: string; engine?: string | null } | null;
     curtailment_mwh: Output;
     price_change_eur_mwh: { value: Record<string, number> | null; unit: string; definition: string; engine?: string | null; formula?: string | null } | null;

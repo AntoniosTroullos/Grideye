@@ -338,6 +338,9 @@ function ResultCard({ r, onChanged, onShowData }: { r: ScenarioResult; onChanged
   const prices = o.price_change_eur_mwh?.value;
   const [showBreakdown, setShowBreakdown] = useState(false);
   const missing = "Not produced for this scenario: the engine that computes it is not part of this run.";
+  const canConfirm = r.badge !== "confirmed" && r.zonal?.confirmable !== false;
+  const pending = r.pypsa_status && r.pypsa_status !== "done" && r.pypsa_status !== "failed";
+  const zonalHint = pending ? "PyPSA run in progress" : canConfirm ? "Confirm with PyPSA to get this" : "not in the zonal model for this scenario";
   return (
     <Card
       title="Result"
@@ -349,19 +352,19 @@ function ResultCard({ r, onChanged, onShowData }: { r: ScenarioResult; onChanged
         <p className="mt-1 text-[12px] text-muted"><Sparkles className="mr-1 inline h-3.5 w-3.5 text-accent" />{r.explanation}</p>
       )}
       <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-3">
-        <Kpi label="Cost for Elia" value={cost?.value != null ? eur(cost.value) : "—"} unit={cost?.value != null ? (cost.value === 0 ? `no overloads or lost load over ${hours(r)}` : `${cost.unit} over ${hours(r)}`) : "needs a grid load flow (outages, large loads)"}
-          definition={cost?.definition ?? "Redispatch + unserved energy at VoLL + reinforcement annuity over the scenario duration (elia-cost-v1). " + missing} tone={cost?.value ? "warn" : null} />
+        <Kpi label="Cost for Elia" value={cost?.value != null ? eur(cost.value) : "—"} unit={cost?.value != null ? (cost.value === 0 ? `no operating cost over ${hours(r)}` : `${cost.unit} over ${hours(r)}`) : "needs a grid load flow (outages, large loads)"}
+          definition={cost?.definition ?? "Redispatch + unserved energy at VoLL + reinforcement annuity over the scenario duration (elia-cost). " + missing} tone={cost?.value ? "warn" : null} />
         <Kpi label="Overloaded lines" value={over?.value != null ? over.value.length : "—"} unit={over?.baseline_count != null ? `new, on top of ${over.baseline_count} in the baseline` : "new vs the baseline"}
           definition={over?.definition ?? missing} tone={over?.value?.length ? "warn" : null} />
-        <Kpi label="Curtailment" value={fmtOut(o.curtailment_mwh)} unit={o.curtailment_mwh?.value != null ? o.curtailment_mwh.unit : "fills after the PyPSA run"} definition={o.curtailment_mwh?.definition ?? `Renewable energy that could not be used. ${missing}`} />
+        <Kpi label="Curtailment" value={fmtOut(o.curtailment_mwh)} unit={o.curtailment_mwh?.value != null ? o.curtailment_mwh.unit : zonalHint} definition={o.curtailment_mwh?.definition ?? `Renewable energy that could not be used. ${missing}`} />
         <Kpi label="Price change" value={prices ? signed(prices.BE ?? Object.values(prices)[0]) : "—"}
-          unit={prices ? `${o.price_change_eur_mwh?.unit ?? "EUR/MWh"} in ${prices.BE != null ? "BE" : Object.keys(prices)[0]}` : "fills after the PyPSA run"}
+          unit={prices ? `${o.price_change_eur_mwh?.unit ?? "EUR/MWh"} in ${prices.BE != null ? "BE" : Object.keys(prices)[0]}` : zonalHint}
           definition={o.price_change_eur_mwh?.definition ?? `Change in the average zonal day-ahead price vs the base case. ${missing}`} />
         <Kpi label="Unserved energy" value={fmtOut(o.unserved_mwh)} unit={o.unserved_mwh?.value != null ? o.unserved_mwh.unit : "MWh"} definition={o.unserved_mwh?.definition ?? missing}
           tone={o.unserved_mwh?.value ? "crit" : null} />
-        <Kpi label="CO2" value={o.co2_t?.value != null ? signed(o.co2_t.value) : "—"} unit={o.co2_t?.value != null ? `${o.co2_t.unit} vs base` : "fills after the PyPSA run"} definition={o.co2_t?.definition ?? `Change in power-sector CO2 vs the base case. ${missing}`} />
+        <Kpi label="CO2" value={o.co2_t?.value != null ? signed(o.co2_t.value) : "—"} unit={o.co2_t?.value != null ? `${o.co2_t.unit} vs base` : zonalHint} definition={o.co2_t?.definition ?? `Change in power-sector CO2 vs the base case. ${missing}`} />
         {o.tariff_eur_mwh?.value != null && <Kpi label="Tariff effect" value={signed(o.tariff_eur_mwh.value, 2)} unit={o.tariff_eur_mwh.unit} definition={o.tariff_eur_mwh.definition} />}
-        {o.elia_cost_eur?.reinforcement_capex_eur ? <Kpi label="Reinforcement capex" value={eur(o.elia_cost_eur.reinforcement_capex_eur)} unit="EUR, one-off investment" definition="Capital cost of upgrading the overloaded lines (elia-cost-v1, unit costs per km and voltage). Only its annuity over the scenario duration is in the cost for Elia." /> : null}
+        {o.elia_cost_eur?.reinforcement_capex_eur ? <Kpi label="One-off grid capex" value={eur(o.elia_cost_eur.reinforcement_capex_eur)} unit="EUR, one-off investment" definition="Capital cost of grid works this scenario triggers: new connection substations for large loads and upgrades of overloaded lines (ACER unit costs). It is not in the operating cost for Elia; it reaches customers through the tariff effect." /> : null}
         {r.extra_kpis?.map((x) => <Kpi key={x.label} label={x.label} value={x.value} unit={x.unit} definition={x.definition} />)}
       </div>
 
@@ -397,7 +400,7 @@ function ResultCard({ r, onChanged, onShowData }: { r: ScenarioResult; onChanged
       {cost?.breakdown?.length ? (
         <div className="mt-3 rounded-md border border-line">
           <button className="flex w-full items-center justify-between px-2.5 py-1.5 text-[12px] font-medium" onClick={() => setShowBreakdown((x) => !x)}>
-            How the cost for Elia is built (elia-cost-v1)<span className="text-faint">{showBreakdown ? "Hide" : "Show"}</span>
+            How the cost for Elia is built ({r.engines.find((e) => e.startsWith("elia-cost")) ?? "elia-cost"})<span className="text-faint">{showBreakdown ? "Hide" : "Show"}</span>
           </button>
           {showBreakdown && (
             <table className="w-full border-t border-line text-[11.5px]">
@@ -567,7 +570,9 @@ function signed(v: number | undefined | null, digits = 1) {
 }
 function fmtOut(o: { value: number | null } | null | undefined) { return o?.value != null ? num(o.value) : "—"; }
 function hours(r: ScenarioResult) {
-  const h = Number((r.spec as { duration_hours?: number }).duration_hours ?? 0);
+  const ph = r.outputs.elia_cost_eur?.period_hours;
+  if (ph === 8760) return "a year";
+  const h = Number(ph ?? (r.spec as { duration_hours?: number }).duration_hours ?? 0);
   if (!h) return "the scenario";
   return h % 168 === 0 ? `${h / 168} week${h === 168 ? "" : "s"}` : h % 24 === 0 ? `${h / 24} day${h === 24 ? "" : "s"}` : `${h} h`;
 }
