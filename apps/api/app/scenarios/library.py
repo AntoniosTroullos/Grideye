@@ -32,6 +32,7 @@ from ..core.clock import utcnow
 from ..core.models import Event, ScenarioLibraryEntry, ScenarioLibraryRun
 from . import surrogate
 from .spec import spec_hash, validate_spec
+from .zonal import CONDITION_CHANGES  # weather/demand conditions -> zonal changes, one source of truth
 
 VERSION = "scenario-library-v1"
 log = logging.getLogger(__name__)
@@ -40,15 +41,6 @@ SAMPLES = 160
 MAX_EVENTS = 12
 SEED = 20261208
 BASE_INPUTS = ["entsoe_load", "entsoe_wind", "entsoe_solar", "day_ahead_prices", "wri_plants"]
-#: How each spec field's condition becomes zonal changes (also used by the engine's fallback, see to_changes).
-CONDITION_CHANGES = {
-    "normal": [],
-    "low_wind": [{"type": "renewables", "groups": ["wind_onshore", "wind_offshore"], "factor": 0.3, "source": "conditions"}],
-    "high_wind": [{"type": "renewables", "groups": ["wind_onshore", "wind_offshore"], "factor": 1.6, "source": "conditions"}],
-    "high_solar": [{"type": "renewables", "groups": ["solar"], "factor": 1.6, "source": "conditions"}],
-    "high_demand": [{"type": "load", "factor": 1.1, "source": "conditions"}],
-    "low_demand": [{"type": "load", "factor": 0.85, "source": "conditions"}],
-}
 
 
 # --------------------------------------------------------------------------- spec -> zonal changes
