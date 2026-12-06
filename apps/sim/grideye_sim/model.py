@@ -70,6 +70,7 @@ def build(pr: Prepared, changes: list[dict], cost_scale: float = 1.0) -> pypsa.N
     fuel_cap: dict[tuple[str, str], float] = {}
     link_f: dict[str, float] = {}
     out_plants: set[str] = set()
+    gen_loss: dict[str, list[tuple[float, float]]] = {}  # zone -> [(MW, hours)] lost from the start of the period
     for c in changes:
         t = c["type"]
         zs = c.get("zones") or pr.zones
@@ -88,6 +89,8 @@ def build(pr: Prepared, changes: list[dict], cost_scale: float = 1.0) -> pypsa.N
             link_f[c["link"]] = c["factor"]
         elif t == "plant_outage":
             out_plants |= set(c["plant_ids"])
+        elif t == "zone_generation_loss":
+            gen_loss.setdefault(c["zone"], []).append((float(c["mw"]), float(c.get("hours", 24))))
 
     for c in ("AC", "HVDC", "shed", "external", *VARIABLE, *DISPATCHABLE):
         n.add("Carrier", c)
@@ -95,6 +98,11 @@ def build(pr: Prepared, changes: list[dict], cost_scale: float = 1.0) -> pypsa.N
         n.add("Bus", z, carrier="AC")
         s = pr.series[z]
         n.add("Load", f"{z} load", bus=z, p_set=s["load"] * load_f[z])
+        if z in gen_loss:  # lost distributed generation = extra net demand for the stated hours
+            extra = pd.Series(0.0, index=pr.snapshots)
+            for mw, hours in gen_loss[z]:
+                extra.iloc[: max(1, int(round(hours)))] += mw
+            n.add("Load", f"{z} lost generation", bus=z, p_set=extra)
         n.add("Generator", f"{z} load shedding", bus=z, carrier="shed", p_nom=float(s["load"].max() * 2), marginal_cost=VOLL)
         for g in VARIABLE:
             if g in s and s[g].max() > 1:

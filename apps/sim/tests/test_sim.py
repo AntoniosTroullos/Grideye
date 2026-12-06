@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 
 import numpy as np
 import pandas as pd
-
 from grideye_sim import news
 from grideye_sim.data import Inputs, calibrate_fleet, hourly_frame, load_plants
 from grideye_sim.run import simulate
@@ -77,3 +77,27 @@ def test_simulate_end_to_end_with_news_scenario():
     off = next(s for s in res["scenarios"] if s["key"] == "be-nuclear-off")["summary"]
     assert off["zones"]["BE"]["mix_gwh"].get("nuclear", 0) == 0 and off["vs_base"]["system_cost_meur"] >= 0
     assert res["inputs"]["fleet"]["DE"]["nuclear"]["model_mw"] == 0  # German nuclear: no output, treated as retired
+
+
+class _FakeConn:
+    """Just enough of a psycopg connection for requests.process."""
+
+    def __init__(self, rows):
+        self.rows, self.updates = rows, []
+
+    def execute(self, sql, params=()):
+        if sql.startswith("select"):
+            return type("R", (), {"fetchall": lambda _s: self.rows})()
+        self.updates.append((sql, params))
+        return None
+
+
+def test_queued_risk_scenario_is_confirmed_against_the_base_case():
+    from grideye_sim.requests import process
+
+    conn = _FakeConn([(7, [{"type": "zone_generation_loss", "zone": "BE", "mw": 3000, "hours": 12}]), (8, [{"type": "link_capacity", "link": "BE-NL", "factor": 0.3}])])
+    assert process(conn, _inputs()) == 2
+    done = [p for sql, p in conn.updates if "status='success'" in sql]
+    assert len(done) == 2
+    res = json.loads(done[0][0])
+    assert res["vs_base"]["system_cost_meur"] > 0 and set(res["base"]["zones"]) == {"BE", "DE", "NL", "FR"}

@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     reddit_client_id: str | None = None
     reddit_client_secret: str | None = None
     x_bearer_token: str | None = None
+    # Optional: GitHub token (fine-grained, Actions: write on this repository only) to start the PyPSA confirmation run
+    # right away. Without it, queued risk scenarios run with the next scheduled simulation.
+    github_dispatch_token: str | None = None
+    github_repo: str = "AntoniosTroullos/Grideye"
     # Protects /internal/* cron endpoints (Vercel Cron or an external scheduler).
     cron_secret: str | None = None
 

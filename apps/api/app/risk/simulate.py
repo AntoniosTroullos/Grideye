@@ -71,6 +71,7 @@ ASSUMPTIONS = [
 
 @dataclass
 class Plant:
+    id: str
     name: str
     fuel: str
     mw: float
@@ -94,7 +95,7 @@ def _plants() -> list[Plant]:
             if d < best_d:
                 best, best_d = b, d
         if best is not None:
-            out.append(Plant(p["name"], p["fuel"], float(p["capacity_mw"]), best, p["country"]))
+            out.append(Plant(p["id"], p["name"], p["fuel"], float(p["capacity_mw"]), best, p["country"]))
     return out
 
 

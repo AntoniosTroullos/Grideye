@@ -131,6 +131,12 @@ def main(argv: list[str] | None = None) -> int:
         if conn:
             with conn.transaction():
                 store(conn, res, a.runner, run_id)
+            from .requests import process  # queued risk scenarios ride along with the daily run
+
+            try:
+                process(conn, inp)
+            except Exception:  # noqa: BLE001 - the daily run stays a success; requests keep their own status
+                traceback.print_exc()
         for sc in res["scenarios"]:
             s = sc["summary"]
             print(f"{sc['key']:<40} cost {s['system_cost_meur']:>8} MEUR  BE {s['zones'].get('BE', {}).get('avg_price')}  shed {s['shed_mwh']} MWh  {s['solve_seconds']}s")

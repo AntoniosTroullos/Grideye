@@ -104,3 +104,20 @@ def test_exposure_proposes_what_if_scenarios_for_a_located_event(db, client, as_
     assert x["proposals"][0]["disruption"] == "substation_outage" and "sabotage_physical" in x["event"]["categories"]
     hyp = client.get("/v1/risk/exposure?lat=50.5&lon=4.4&radius_km=30", headers=as_user("pieter.claes")).json()
     assert hyp["event"]["title"] == "Hypothetical point"
+
+
+def test_pypsa_confirmation_is_queued_with_a_zonal_translation(db, client, as_user):
+    from app.core.models import SimRequest
+    from app.infra.network import network
+
+    h = as_user("pieter.claes")
+    r = client.post("/v1/risk/scenario/pypsa", json={"disruption": "generation_trip", "country": "DE", "mw": 3500, "duration_hours": 6, "title": "Inverter trip DE"}, headers=h)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] == "queued" and body["changes"] == [{"type": "zone_generation_loss", "zone": "DE", "mw": 3500.0, "hours": 6.0}] and body["dispatch"].startswith("queued")
+    assert client.get(f"/v1/risk/scenario/pypsa/{body['id']}", headers=h).json()["mapping_note"]
+    assert db.get(SimRequest, body["id"]).org_id
+
+    net = network()
+    inner = next(br[1] for br in net.branches if br[0] == "line" and len(net.branch_info(net.line_pos[br[1]])["countries"]) == 1)
+    assert client.post("/v1/risk/scenario/pypsa", json={"disruption": "line_outage", "line_id": inner}, headers=h).status_code == 422

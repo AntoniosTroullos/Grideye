@@ -847,6 +847,24 @@ class SimRun(Base):
     error: Mapped[str | None] = mapped_column(Text)
 
 
+class SimRequest(Base):
+    """A risk scenario queued for a full PyPSA confirmation run (apps/sim/grideye_sim/requests.py, GitHub Actions)."""
+
+    __tablename__ = "sim_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    params: Mapped[dict] = mapped_column(JSONB, default=dict)  # scenario-builder parameters (node level)
+    changes: Mapped[list] = mapped_column(JSONB, default=list)  # zonal changes the PyPSA model applies
+    mapping_note: Mapped[str] = mapped_column(Text, default="")  # how the node-level disruption was translated to zones
+    status: Mapped[str] = mapped_column(String(20), default="queued", index=True)  # queued, running, success, failed
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=_now())
+    started_at: Mapped[datetime | None] = mapped_column(TS)
+    finished_at: Mapped[datetime | None] = mapped_column(TS)
+    result: Mapped[dict] = mapped_column(JSONB, default=dict)  # base and risk summaries and the difference
+    error: Mapped[str | None] = mapped_column(Text)
+
+
 class SimScenario(Base):
     """Results of one scenario in a simulation run: summary KPIs plus hourly prices, dispatch and flows."""
 

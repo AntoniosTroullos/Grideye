@@ -331,6 +331,7 @@ function ScenarioLab() {
           <div className="h-[560px]"><ImpactMap grid={grid.data?.lines} lines={lines} points={points} center={exp ? [exp.center.lon, exp.center.lat] : undefined} /></div>
         </Card>
       </div>
+      {res && <PypsaConfirm params={res.params} title={text || "Risk scenario"} />}
       {res && <ChangesTable r={res} />}
     </div>
   );
@@ -347,7 +348,7 @@ function ImpactSummary({ r }: { r: SimResult }) {
         {t && <Kpi label="Generation lost at once" value={t.mw.toLocaleString()} unit={`MW in ${t.country} vs 3,000 MW reference incident`} tone={t.exceeds_reference_incident ? "crit" : null} definition="Continental Europe sizes its frequency containment reserve for a 3,000 MW reference incident. Above it, frequency stability is at risk; dynamics are not modelled here." />}
         <Kpi label="Islanded substations" value={r.risk.islanded_substations} unit="cut off from the main grid" definition="Modelled buses with no path to the main synchronous network after the disruption." />
       </div>
-      <p className="mt-2 text-[11px] text-faint">7 · Next: compare a second contingency (e.g. same event with low wind) and add the cost of delay or disruption from the finance models. Full PyPSA confirmation run: coming next.</p>
+      <p className="mt-2 text-[11px] text-faint">7 · Next: compare a second contingency (e.g. same event with low wind) and add the cost of delay or disruption from the finance models.</p>
     </Card>
   );
 }
@@ -374,6 +375,45 @@ function ChangesTable({ r }: { r: SimResult }) {
         <div><b className="text-muted">Assumptions</b><ul className="list-disc pl-4">{r.assumptions.map((a) => <li key={a}>{a}</li>)}</ul></div>
         <div><b className="text-muted">Limitations</b><ul className="list-disc pl-4">{r.limitations.map((a) => <li key={a}>{a}</li>)}</ul></div>
       </div>
+    </Card>
+  );
+}
+
+type PypsaReq = { id: number; status: string; mapping_note: string; dispatch?: string; error: string | null;
+  result: { vs_base?: { system_cost_meur: number; co2_kt: number; shed_mwh: number; avg_price: Record<string, number> }; period?: string[]; note?: string } };
+
+function PypsaConfirm({ params, title }: { params: Params; title: string }) {
+  const [id, setId] = useState<number | null>(null);
+  const [first, setFirst] = useState<PypsaReq | null>(null);
+  const queue = useAction((p: Params) => api<PypsaReq>("risk/scenario/pypsa", { body: { ...p, title: title.slice(0, 300) } }), []);
+  const q = useApi<PypsaReq>(id ? `risk/scenario/pypsa/${id}` : null, { refetchInterval: (qq) => (["queued", "running"].includes(qq.state.data?.status ?? "queued") ? 15000 : false) });
+  const r = q.data ?? first;
+  const d = r?.result?.vs_base;
+  return (
+    <Card title="5b · PyPSA confirmation (zonal market model)" actions={<OriginBadge o="model" />}>
+      {!id && (
+        <div className="flex flex-wrap items-center gap-2 text-[12px]">
+          <Button size="sm" onClick={async () => { const x = await queue.mutateAsync(params); setFirst(x); setId(x.id); }} loading={queue.isPending}>Confirm with PyPSA</Button>
+          <span className="text-faint">Runs the same disruption through the calibrated PyPSA model of BE, DE, NL, FR and GB over the latest week (a few minutes, on GitHub Actions).</span>
+        </div>
+      )}
+      {queue.error ? <p className="text-[12px] text-warn">{(queue.error as Error).message}</p> : null}
+      {r && (
+        <div className="space-y-1 text-[12px]">
+          <p><Badge tone={r.status === "success" ? "ok" : r.status === "failed" ? "crit" : "blue"}>{r.status}</Badge> <span className="text-faint">{r.dispatch ?? ""}</span></p>
+          <p className="text-[11.5px] text-muted">{r.mapping_note}</p>
+          {d && (
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+              <Kpi label="System cost change" value={`${d.system_cost_meur > 0 ? "+" : ""}${d.system_cost_meur}`} unit="M EUR over the modelled week" definition="Risk scenario minus base case total generation and load-shedding cost in the zonal PyPSA model (pypsa-zonal-v1)." />
+              <Kpi label="Load shed change" value={d.shed_mwh.toLocaleString()} unit="MWh" definition="Extra demand the market model could not serve (valued at VOLL)." />
+              <Kpi label="CO2 change" value={d.co2_kt} unit="kt" definition="Emissions of the replacement dispatch, risk minus base." />
+              <Kpi label="Belgian price change" value={d.avg_price?.BE ?? "—"} unit="EUR/MWh, weekly average" definition="Average model price in Belgium, risk minus base." />
+            </div>
+          )}
+          {r.result?.note && <p className="text-[10.5px] text-faint">{r.result.note}</p>}
+          {r.error && <p className="text-[11.5px] text-crit">{r.error}</p>}
+        </div>
+      )}
     </Card>
   );
 }

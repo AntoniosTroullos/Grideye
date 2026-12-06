@@ -9,7 +9,10 @@ from sqlalchemy.orm import Session
 from ..auth.access import Principal
 from ..auth.service import get_principal
 from ..core.db import get_db
-from ..risk import builder, radar, simulate
+from ..core.models import SimRequest
+from ..core.settings import get_settings
+from ..risk import builder, radar, simulate, zonal
+from .common import iso
 
 router = APIRouter(tags=["risk"])
 
@@ -90,3 +93,51 @@ def risk_scenario_run(body: ScenarioIn, p: Principal = Depends(get_principal), d
         return simulate.run(body.model_dump(exclude_none=True), db)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
+
+
+class PypsaIn(ScenarioIn):
+    title: str = Field(default="Risk scenario", max_length=300)
+
+
+def _dispatch() -> str:
+    """Start the PyPSA workflow now when a token is configured (our own repository only); otherwise it waits for the next scheduled run."""
+    s = get_settings()
+    if not s.github_dispatch_token:
+        return "queued: runs with the next scheduled simulation (no GitHub dispatch token set)"
+    import httpx
+
+    try:
+        r = httpx.post(f"https://api.github.com/repos/{s.github_repo}/actions/workflows/risk-requests.yml/dispatches", json={"ref": "main"}, timeout=10,
+                       headers={"Authorization": f"Bearer {s.github_dispatch_token}", "Accept": "application/vnd.github+json"})
+        return "started" if r.status_code == 204 else f"queued: dispatch answered HTTP {r.status_code}"
+    except httpx.HTTPError as e:
+        return f"queued: dispatch failed ({type(e).__name__})"
+
+
+def _req(r: SimRequest) -> dict:
+    return {"id": r.id, "title": r.title, "status": r.status, "params": r.params, "changes": r.changes, "mapping_note": r.mapping_note, "created_at": iso(r.created_at),
+            "started_at": iso(r.started_at), "finished_at": iso(r.finished_at), "result": r.result, "error": r.error, "data_origin": "model", "engine": "pypsa-zonal-v1"}
+
+
+@router.post("/risk/scenario/pypsa")
+def risk_scenario_pypsa(body: PypsaIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Queue the full PyPSA (zonal) confirmation run for a scenario; the instant load flow answers first."""
+    p.require("events:read")
+    params = body.model_dump(exclude_none=True, exclude={"title"})
+    try:
+        changes, note = zonal.to_zonal(params)
+    except zonal.NotZonal as e:
+        raise HTTPException(422, str(e)) from e
+    r = SimRequest(org_id=p.org_id, title=body.title, params=params, changes=changes, mapping_note=note)
+    db.add(r)
+    db.commit()
+    return _req(r) | {"dispatch": _dispatch()}
+
+
+@router.get("/risk/scenario/pypsa/{request_id}")
+def risk_scenario_pypsa_get(request_id: int, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    p.require("events:read")
+    r = db.get(SimRequest, request_id)
+    if r is None or r.org_id != p.org_id:
+        raise HTTPException(404, "Not found")
+    return _req(r)
