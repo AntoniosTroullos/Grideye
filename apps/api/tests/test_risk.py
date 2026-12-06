@@ -78,3 +78,29 @@ def test_reddit_keeps_community_not_user_and_social_never_corroborates(monkeypat
     social = [EvidenceDoc(publisher=f"r/{s}", trust_tier=4, category="social", is_independent=True, publisher_is_subject=False) for s in ("belgium", "brussels", "Flanders")]
     status, _, n, expl = evidence(social, ["assert"] * 3)
     assert status == "unverified" and n == 0 and "never corroborate" in expl["social"]["reason"]
+
+
+def test_scenario_builder_and_baseline_vs_risk_run(db, client, as_user):
+    h = as_user("pieter.claes")
+    parsed = client.post("/v1/risk/scenario/parse", json={"text": "Zeebrugge substation out for 3 days with low wind"}, headers=h).json()
+    assert parsed["params"]["disruption"] == "substation_outage" and parsed["params"]["duration_hours"] == 72 and parsed["params"]["conditions"] == "low_wind"
+    assert not parsed["missing"] and parsed["why"]["bus_id"].startswith("substation named")
+    run = client.post("/v1/risk/scenario/run", json=parsed["params"], headers=h).json()
+    assert run["engine"] == "dcflow-gridkit-v1" and run["data_origin"] == "model" and run["assumptions"] and run["limitations"]
+    assert run["disruption"]["lost_substations"][0]["name"] == "Zeebrugge" and abs(run["risk"]["unserved_mwh"] - run["risk"]["unserved_mw"] * 72) < 10
+    assert run["impact"]["headline"] and all("coords" in r for r in run["impact"]["largest_flow_changes"])
+
+    trip = client.post("/v1/risk/scenario/parse", json={"text": "Cyber attack trips 3.5 GW of solar inverters in Germany"}, headers=h).json()["params"]
+    assert trip == trip | {"disruption": "generation_trip", "mw": 3500.0, "country": "DE"}
+    r = client.post("/v1/risk/scenario/run", json=trip, headers=h).json()
+    assert r["generation_trip"]["exceeds_reference_incident"] is True and "3,000 MW" in r["impact"]["headline"]
+    assert client.post("/v1/risk/scenario/run", json={"disruption": "line_outage", "line_id": -5}, headers=h).status_code == 400
+
+
+def test_exposure_proposes_what_if_scenarios_for_a_located_event(db, client, as_user):
+    e = _event(db, "Arson attack at substation near Zeebrugge", lat=51.33, lon=3.2, geo_precision="city", country="BE")
+    x = client.get(f"/v1/risk/exposure?event_id={e.id}&radius_km=15", headers=as_user("pieter.claes")).json()
+    assert x["substations"] and "not failure" in x["note"]
+    assert x["proposals"][0]["disruption"] == "substation_outage" and "sabotage_physical" in x["event"]["categories"]
+    hyp = client.get("/v1/risk/exposure?lat=50.5&lon=4.4&radius_km=30", headers=as_user("pieter.claes")).json()
+    assert hyp["event"]["title"] == "Hypothetical point"

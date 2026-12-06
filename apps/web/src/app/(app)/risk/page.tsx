@@ -4,11 +4,16 @@ import Link from "next/link";
 import { useState } from "react";
 import { api, useAction, useApi } from "@/lib/api";
 import { ago } from "@/lib/format";
-import { Badge, Button, Card, Kpi, Meter, OriginBadge, Page, PriorityBadge, Q, Select, StatusBadge, Tabs } from "@/components/ui";
+import dynamic from "next/dynamic";
+import { Badge, Button, Card, Kpi, Meter, OriginBadge, Page, PriorityBadge, Q, Select, StatusBadge, Tabs, Textarea } from "@/components/ui";
+import type { ImpactLine, ImpactPoint } from "@/components/impact-map";
+
+const ImpactMap = dynamic(() => import("@/components/impact-map").then((m) => m.ImpactMap), { ssr: false });
 
 type Signal = {
   id: number; title: string; status: string; priority: string; data_origin: string; published_at: string | null; independent_sources: number;
   categories: Record<string, string[]>; top_category: string | null; permit_stage: string | null; permit_stage_label: string | null; weight: number; reason: string;
+  lat?: number | null; lon?: number | null;
 };
 type Project = {
   key: string; name: string; kind: string; stage: string; operator: string; description: string; refs: string[]; data_origin: string;
@@ -39,7 +44,7 @@ const ROUTES: Record<string, { label: string; route: { lat: number; lon: number 
 };
 
 export default function RiskRadarPage() {
-  const [tab, setTab] = useState<"radar" | "threats" | "siting">("radar");
+  const [tab, setTab] = useState<"radar" | "threats" | "siting" | "lab">("radar");
   const [days, setDays] = useState("180");
   return (
     <Page
@@ -47,10 +52,11 @@ export default function RiskRadarPage() {
       subtitle="What could delay Elia Group's build projects, how sure we are, and where to look first. Public news, court and permit decisions, read every day."
       actions={tab === "radar" ? <Select label="Window" value={days} onChange={setDays} options={["30", "90", "180", "365"].map((d) => ({ value: d, label: `Last ${d} days` }))} /> : undefined}
     >
-      <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ value: "radar", label: "Projects" }, { value: "threats", label: "Threats near assets" }, { value: "siting", label: "Corridor siting" }]} /></div>
+      <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ value: "radar", label: "Projects" }, { value: "threats", label: "Threats near assets" }, { value: "siting", label: "Corridor siting" }, { value: "lab", label: "Scenario lab" }]} /></div>
       {tab === "radar" && <RadarView days={days} />}
       {tab === "threats" && <ThreatsView />}
       {tab === "siting" && <SitingView />}
+      {tab === "lab" && <ScenarioLab />}
     </Page>
   );
 }
@@ -213,5 +219,161 @@ function SitingView() {
         })}
       </div>
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ scenario lab: steps 3-7 */
+
+type Params = { disruption: string; line_id?: number; bus_id?: number; plant_name?: string; capacity_reduction_pct?: number; duration_hours: number; conditions: string; country?: string; mw?: number };
+type Exposure = {
+  center: { lat: number; lon: number }; radius_km: number; note: string;
+  event: { id?: number; title: string; status?: string; categories?: Record<string, string[]> };
+  substations: { bus_id: number; name: string; kv: number; distance_km: number }[];
+  lines: { id: number; name: string; kv: number; distance_km: number }[];
+  plants: { name: string; fuel: string; capacity_mw: number; distance_km: number }[];
+  projects: { key: string; name: string; distance_km: number }[];
+  proposals: (Params & { label: string })[];
+};
+type Parsed = { params: Params; why: Record<string, string>; missing: string[]; conditions_available: string[]; note: string };
+type ChangeRow = ImpactLine & { kv: number; base_mw: number; risk_mw: number; base_loading_pct: number };
+type SimResult = {
+  engine: string; params: Params; definition: string; assumptions: string[]; limitations: string[];
+  disruption: { open_branches: { name: string }[]; lost_plants: string[]; lost_substations: { name: string; kv: number; lat: number; lon: number }[]; derated: { name: string; remaining_rating_pct: number }[] };
+  baseline: { overloaded_lines: number }; risk: { overloaded_lines: number; islanded_substations: number; unserved_mw: number; unserved_mwh: number };
+  generation_trip: { country: string; mw: number; exceeds_reference_incident: boolean; reason: string } | null;
+  impact: { headline: string; new_overloads: ChangeRow[]; largest_flow_changes: ChangeRow[]; flow_change_by_country_mw: Record<string, number> };
+};
+type Grid = { lines?: GeoJSON.FeatureCollection };
+
+const EXAMPLES = [
+  "Zeebrugge substation out of service for 3 days with low wind",
+  "Cyber attack trips 3.5 GW of solar inverters in Germany",
+  "Doel nuclear plant unavailable for 2 weeks in a cold spell",
+  "Storm reduces the Van Eyck line capacity by 40% for 12 hours",
+];
+
+function ScenarioLab() {
+  const threats = useApi<Threats>("risk/threats");
+  const grid = useApi<Grid>("infra/grid", { staleTime: Infinity });
+  const [exp, setExp] = useState<Exposure | null>(null);
+  const [text, setText] = useState("");
+  const [parsed, setParsed] = useState<Parsed | null>(null);
+  const [params, setParams] = useState<Params | null>(null);
+  const [res, setRes] = useState<SimResult | null>(null);
+  const pick = useAction((id: number) => api<Exposure>(`risk/exposure?event_id=${id}&radius_km=25`), []);
+  const parse = useAction((t: string) => api<Parsed>("risk/scenario/parse", { body: { text: t } }), []);
+  const run = useAction((p: Params) => api<SimResult>("risk/scenario/run", { body: p }), []);
+  const located = (threats.data?.threats ?? []).filter((t) => t.lat != null && t.lon != null);
+
+  const doParse = async (t: string) => {
+    setText(t);
+    const r = await parse.mutateAsync(t);
+    setParsed(r);
+    setParams(r.params);
+    setRes(null);
+  };
+  const doRun = async (p: Params) => { setParams(p); setRes(await run.mutateAsync(p)); };
+  const err = (pick.error || parse.error || run.error) as Error | null;
+
+  const lines: ImpactLine[] = res ? [...res.impact.largest_flow_changes, ...res.impact.new_overloads] : [];
+  const points: ImpactPoint[] = [
+    ...(exp ? [{ lon: exp.center.lon, lat: exp.center.lat, label: exp.event.title, kind: "event" as const }] : []),
+    ...(res?.disruption.lost_substations ?? []).map((s) => ({ lon: s.lon, lat: s.lat, label: `${s.name} out`, kind: "lost" as const })),
+  ];
+
+  return (
+    <div className="space-y-3">
+      <p className="text-[12px] text-muted">From a real or hypothetical event to its effect on the grid: pick an event, describe the disruption, run baseline and risk scenario on the 220-380 kV grid model, and read the impact. Everything here is <b>model output</b> for screening, not an Elia measurement.</p>
+      {err ? <p className="text-[12px] text-crit">{err.message}</p> : null}
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+        <div className="space-y-3">
+          <Card title="3 · Pick an event" subtitle="AI-detected threats with a location. Being near an asset does not mean it fails.">
+            {located.length ? (
+              <div className="max-h-48 space-y-1 overflow-auto text-[12px]">
+                {located.slice(0, 15).map((t) => (
+                  <button key={t.id} className="block w-full truncate rounded px-1.5 py-1 text-left hover:bg-panel-2" onClick={async () => setExp(await pick.mutateAsync(t.id))}>
+                    <StatusBadge s={t.status} /> {t.title}
+                  </button>
+                ))}
+              </div>
+            ) : <p className="text-[12px] text-faint">No located threat events yet. Describe a hypothetical event below.</p>}
+            {exp && (
+              <div className="mt-2 border-t border-line pt-2 text-[12px]">
+                <p className="font-medium">{exp.event.title}</p>
+                <p className="text-[11px] text-faint">{exp.note}</p>
+                <p className="mt-1 text-[11.5px] text-muted">Within {exp.radius_km} km: {exp.substations.length} substations, {exp.lines.length} lines, {exp.plants.length} plants{exp.projects.length ? `, near ${exp.projects.map((p) => p.name).join(", ")}` : ""}.</p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {exp.proposals.map((p) => <Button key={p.label} size="sm" variant="ghost" onClick={() => { setParsed(null); setText(p.label); void doRun(p); }}>What if: {p.label}</Button>)}
+                </div>
+              </div>
+            )}
+          </Card>
+          <Card title="4 · Describe the scenario" subtitle="Plain language. GRIDEYE turns it into simulation parameters and shows why.">
+            <Textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Zeebrugge substation out of service for 3 days with low wind" />
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {EXAMPLES.map((x) => <button key={x} className="rounded border border-line px-1.5 py-0.5 text-[10.5px] text-muted hover:border-line-strong" onClick={() => void doParse(x)}>{x}</button>)}
+            </div>
+            <div className="mt-2 flex gap-2">
+              <Button size="sm" onClick={() => void doParse(text)} loading={parse.isPending} disabled={text.trim().length < 3}>Build scenario</Button>
+              {params && <Button size="sm" onClick={() => void doRun(params)} loading={run.isPending} disabled={!!parsed?.missing.length}>5 · Run baseline vs risk</Button>}
+            </div>
+            {parsed && (
+              <div className="mt-2 space-y-0.5 border-t border-line pt-2 text-[11.5px]">
+                {Object.entries(parsed.params).map(([k, v]) => <p key={k}><span className="text-faint">{k.replace(/_/g, " ")}:</span> <b>{String(v)}</b> <span className="text-faint">({parsed.why[k] ?? ""})</span></p>)}
+                {parsed.missing.length > 0 && <p className="text-warn">Missing: {parsed.missing.join(", ")}. Name the asset as it appears on the map, or pick an event above.</p>}
+                <Select label="Conditions" value={params?.conditions ?? "normal"} onChange={(c) => params && setParams({ ...params, conditions: c })} options={parsed.conditions_available.map((c) => ({ value: c, label: c.replace(/_/g, " ") }))} />
+              </div>
+            )}
+          </Card>
+          {res && <ImpactSummary r={res} />}
+        </div>
+        <Card title="6 · Impact on the grid" subtitle="Amber = more flow, cyan = less, dashed = out of service, red = over its typical rating. Click a line." bodyClass="p-0">
+          <div className="h-[560px]"><ImpactMap grid={grid.data?.lines} lines={lines} points={points} center={exp ? [exp.center.lon, exp.center.lat] : undefined} /></div>
+        </Card>
+      </div>
+      {res && <ChangesTable r={res} />}
+    </div>
+  );
+}
+
+function ImpactSummary({ r }: { r: SimResult }) {
+  const t = r.generation_trip;
+  return (
+    <Card title="Result" actions={<OriginBadge o="model" />}>
+      <p className="text-[12.5px] font-medium">{r.impact.headline}</p>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <Kpi label="Unserved load" value={r.risk.unserved_mw.toLocaleString()} unit={`MW · ${r.risk.unserved_mwh.toLocaleString()} MWh over ${r.params.duration_hours} h`} tone={r.risk.unserved_mw > 0 ? "crit" : null} definition="Load at substations cut off from the main modelled grid (equal share of national demand per substation), times the duration." />
+        <Kpi label="Lines over typical rating" value={`${r.baseline.overloaded_lines} → ${r.risk.overloaded_lines}`} unit="baseline → risk scenario" tone={r.risk.overloaded_lines > r.baseline.overloaded_lines ? "warn" : null} definition="Modelled lines whose |flow| exceeds the typical thermal rating for their voltage level. The base case is a stylised average hour, so some baseline overloads are model artefacts." />
+        {t && <Kpi label="Generation lost at once" value={t.mw.toLocaleString()} unit={`MW in ${t.country} vs 3,000 MW reference incident`} tone={t.exceeds_reference_incident ? "crit" : null} definition="Continental Europe sizes its frequency containment reserve for a 3,000 MW reference incident. Above it, frequency stability is at risk; dynamics are not modelled here." />}
+        <Kpi label="Islanded substations" value={r.risk.islanded_substations} unit="cut off from the main grid" definition="Modelled buses with no path to the main synchronous network after the disruption." />
+      </div>
+      <p className="mt-2 text-[11px] text-faint">7 · Next: compare a second contingency (e.g. same event with low wind) and add the cost of delay or disruption from the finance models. Full PyPSA confirmation run: coming next.</p>
+    </Card>
+  );
+}
+
+function ChangesTable({ r }: { r: SimResult }) {
+  return (
+    <Card title="Largest flow changes" subtitle={r.definition} bodyClass="p-0">
+      <div className="overflow-x-auto">
+        <table className="w-full text-[12px]">
+          <thead className="text-left text-[11px] text-faint"><tr><th className="px-3 py-1.5">Line</th><th>kV</th><th className="text-right">Baseline MW</th><th className="text-right">Risk MW</th><th className="text-right">Change MW</th><th className="px-3 text-right">Risk loading %</th></tr></thead>
+          <tbody>
+            {r.impact.largest_flow_changes.map((l) => (
+              <tr key={l.id} className="border-t border-line">
+                <td className="px-3 py-1">{l.name}{l.out_of_service && <Badge className="ml-1">out</Badge>}</td><td>{l.kv}</td>
+                <td className="text-right tabular-nums">{l.base_mw}</td><td className="text-right tabular-nums">{l.risk_mw}</td>
+                <td className="text-right tabular-nums">{l.delta_mw > 0 ? "+" : ""}{l.delta_mw}</td>
+                <td className={`px-3 text-right tabular-nums ${l.risk_loading_pct > 100 ? "text-crit" : ""}`}>{l.risk_loading_pct}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="grid gap-2 px-3.5 py-2.5 text-[11px] text-faint md:grid-cols-2">
+        <div><b className="text-muted">Assumptions</b><ul className="list-disc pl-4">{r.assumptions.map((a) => <li key={a}>{a}</li>)}</ul></div>
+        <div><b className="text-muted">Limitations</b><ul className="list-disc pl-4">{r.limitations.map((a) => <li key={a}>{a}</li>)}</ul></div>
+      </div>
+    </Card>
   );
 }

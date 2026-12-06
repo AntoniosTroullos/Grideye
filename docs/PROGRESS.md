@@ -169,3 +169,13 @@ The hackathon challenge is Security Risk Intelligence: situational awareness fro
 - **New sources:** GDELT queries `gdelt-grid-security` (sabotage/theft/drones/cyber near grid assets, BE/DE/NL/FR outlets) and `gdelt-project-permits` (permits, appeals, protests on Elia Group projects, all languages), added to live tenants by `sync_reference`.
 - **Social listening (institutions and communities only):** `reddit` adapter on Reddit's official Data API (needs free `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET`; until then it reports *not connected*), keeping only the community (r/<name>) as publisher and never user names. X (`x_api`, paid plan, query must name institution accounts with `from:`) and Meta (`not_connected`) are designed connectors that stay off until licensed. `scoring-v2`: social posts never corroborate. GDELT now keeps Dutch, French and German articles as well as English.
 - Still to do (team plan): court and permit-council sources, Natura 2000 and flood layers, delay and cost-of-delay models (`delay-v1`, `delay-cost-v1`), map integration and daily brief.
+
+## Scenario lab: event to grid impact (2026-12-06)
+
+Steps 3 to 6 of the GRIDEYE workflow (event picker, AI scenario builder, simulation, GIS impact), on the Project Risk Radar page, tab **Scenario lab**.
+
+- `GET /v1/risk/exposure` (event or hypothetical point): modelled substations, lines, plants and tracked projects within a radius, plus what-if disruptions that fit the event's risk category. Exposure is proximity, not failure, and the page says so.
+- `POST /v1/risk/scenario/parse`: plain language (EN with NL/FR/DE keywords) to parameters (disruption, asset, duration, conditions, MW and country for an inverter trip), each with the reason it was chosen and what is missing.
+- `POST /v1/risk/scenario/run` (`dcflow-gridkit-v1`): two DC load flows on the real 220-380 kV grid, baseline and risk, in about 0.3 s. Unserved load and MWh, islanded substations, new overloads, largest flow changes with map geometry, and for a coordinated inverter-based generation trip the check against the 3,000 MW reference incident. Assumptions and limitations (steady state only, stylised base case, WRI 2021 plant list) come with every result.
+- Impact map: amber more flow, cyan less, dashed out of service, red over typical rating.
+- Next: full PyPSA confirmation run behind the instant result, cost of disruption (Narmin's models), decision step.

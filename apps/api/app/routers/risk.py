@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..auth.access import Principal
 from ..auth.service import get_principal
 from ..core.db import get_db
-from ..risk import radar
+from ..risk import builder, radar, simulate
 
 router = APIRouter(tags=["risk"])
 
@@ -43,3 +43,50 @@ def risk_siting(body: SitingIn, p: Principal = Depends(get_principal), db: Sessi
     """Screen a candidate corridor (waypoints) against the public permit, opposition, environment and security record."""
     p.require("events:read")
     return radar.siting(db, p.org_id, [(w.lat, w.lon) for w in body.route], body.radius_km)
+
+
+@router.get("/risk/exposure")
+def risk_exposure(event_id: int | None = None, lat: float | None = None, lon: float | None = None, radius_km: float = 25.0,
+                  p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Event picker: modelled assets near an event (or a hypothetical point) and what-if disruptions to test. Exposure is not failure."""
+    p.require("events:read")
+    try:
+        return builder.exposure(db, p.org_id, event_id=event_id, lat=lat, lon=lon, radius_km=radius_km)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+class ParseIn(BaseModel):
+    text: str = Field(min_length=3, max_length=1000)
+
+
+@router.post("/risk/scenario/parse")
+def risk_scenario_parse(body: ParseIn, p: Principal = Depends(get_principal)):
+    """Scenario builder: plain language to simulation parameters, each with its reason."""
+    p.require("events:read")
+    return builder.parse(body.text)
+
+
+class ScenarioIn(BaseModel):
+    disruption: str = Field(pattern="^(line_outage|line_derate|substation_outage|plant_outage|generation_trip)$")
+    country: str | None = Field(default=None, max_length=2)
+    mw: float | None = Field(default=None, gt=0, le=50000)
+    fuel: str | None = Field(default=None, max_length=60)
+    line_id: int | None = None
+    bus_id: int | None = None
+    plant_name: str | None = Field(default=None, max_length=200)
+    capacity_reduction_pct: float | None = Field(default=None, ge=0, le=100)
+    duration_hours: float = Field(default=24, gt=0, le=24 * 365)
+    conditions: str = "normal"
+
+
+@router.post("/risk/scenario/run")
+def risk_scenario_run(body: ScenarioIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Baseline vs risk scenario on the 220-380 kV grid model (dcflow-gridkit-v1, model output)."""
+    p.require("events:read")
+    if body.conditions not in simulate.CONDITIONS:
+        raise HTTPException(400, f"conditions must be one of {', '.join(simulate.CONDITIONS)}")
+    try:
+        return simulate.run(body.model_dump(exclude_none=True), db)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
