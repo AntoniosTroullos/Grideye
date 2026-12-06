@@ -107,6 +107,8 @@ def nuclear_fleet() -> dict[str, dict[str, float]]:
     for p in dataset()["plants"]:
         if p["fuel"] == "Nuclear" and p["country"] in ("BE", "FR"):
             out.setdefault(p["country"], {})[p["id"]] = float(p["capacity_mw"])
+        elif p["country"] == "BE":
+            out.setdefault("BE_other", {})[p["id"]] = float(p["capacity_mw"] or 0.0)
     return out
 
 
@@ -135,6 +137,8 @@ def _be_sites() -> list[dict]:
 
 
 BE_NUCLEAR = ["DOEL 4", "TIHANGE 3", "TIHANGE 1N"]
+#: Coastal 380/150 kV substations (Zeebrugge, Gezelle, Stevin area): their outage strands part of the offshore wind.
+COASTAL_BUSES = [5063, 5064, 5065, 5066, 5067, 5068, 5069, 5070, 5073, 5081]
 
 
 def standard_specs() -> list[dict]:
@@ -195,14 +199,16 @@ def sample_specs(n: int = SAMPLES, seed: int = SEED) -> list[dict]:
         cond = rnd.choice(conds)
         if kind == "outage":
             r = rnd.random()
-            if r < 0.5 and lines:
+            if r < 0.4 and lines:
                 ln = rnd.choice(lines)
                 params = {"disruption": "line_outage", "line_id": ln["id"]} if rnd.random() < 0.6 else \
                     {"disruption": "line_derate", "line_id": ln["id"], "capacity_reduction_pct": rnd.choice([25, 50, 75])}
-            elif r < 0.8:
+            elif r < 0.65:
                 params = {"disruption": "generation_trip", "country": "BE", "mw": rnd.choice([500, 1000, 1500, 2000, 3000, 3500])}
-            else:
+            elif r < 0.8:
                 params = {"disruption": "plant_outage", "plant_name": rnd.choice(BE_NUCLEAR)}
+            else:
+                params = {"disruption": "substation_outage", "bus_id": rnd.choice(COASTAL_BUSES)}
             spec = {"type": "outage", "params": params}
         elif kind == "large_load":
             k = rnd.randint(1, 4)

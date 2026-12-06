@@ -39,6 +39,8 @@ FEATURES: dict[str, tuple[float, str, str]] = {
     "solar_factor": (1.0, "x", "Solar output factor, all zones"),
     "nuclear_BE": (1.0, "x capacity", "Share of Belgian nuclear capacity available"),
     "nuclear_FR": (1.0, "x capacity", "Share of French nuclear capacity available"),
+    "wind_offshore_BE": (1.0, "x", "Share of Belgian offshore wind able to reach the grid (cut when a coastal substation is out)"),
+    "plants_out_BE_mw": (0.0, "MW", "Installed capacity of other (non-nuclear) Belgian plants out of service"),
 }
 FEATURE_NAMES = list(FEATURES)
 #: name -> (unit, definition, scale with duration?)
@@ -64,7 +66,8 @@ def features_from_changes(changes: list[dict], avg_load_mw: dict[str, float], nu
     """Zonal changes (the list the PyPSA model applies) -> feature values. Raises Unsupported for anything else.
 
     avg_load_mw: the library base week's average load per zone (needed to express added MW as % of load).
-    nuclear_mw: zone -> {plant id: MW} for nuclear plants, to turn a plant outage into an availability share."""
+    nuclear_mw: zone -> {plant id: MW} for nuclear plants, to turn a plant outage into an availability share;
+    key "BE_other" holds the other Belgian plants, whose outages count as MW out."""
     f = {k: v[0] for k, v in FEATURES.items()}
     nuclear_mw = nuclear_mw or {}
     all_zones = list(ZONES)
@@ -93,9 +96,12 @@ def features_from_changes(changes: list[dict], avg_load_mw: dict[str, float], nu
             f["gas_factor"] *= float(c["factor"])
         elif t == "renewables":
             zs = c.get("zones")
+            groups = set(c.get("groups") or [])
+            if zs and set(zs) == {"BE"} and groups == {"wind_offshore"}:
+                f["wind_offshore_BE"] *= float(c["factor"])
+                continue
             if zs and set(zs) != set(ZONES):
                 raise Unsupported("Renewable output changed in some zones only.")
-            groups = set(c.get("groups") or [])
             if groups & {"wind_onshore", "wind_offshore"}:
                 f["wind_factor"] *= float(c["factor"])
             if "solar" in groups:
@@ -115,8 +121,12 @@ def features_from_changes(changes: list[dict], avg_load_mw: dict[str, float], nu
                 if hit:
                     f[f"nuclear_{z}"] *= 1.0 - sum(fleet[i] for i in hit) / sum(fleet.values())
                     ids -= hit
+            other = nuclear_mw.get("BE_other") or {}
+            hit = ids & set(other)
+            f["plants_out_BE_mw"] += sum(other[i] for i in hit)
+            ids -= hit
             if ids:
-                raise Unsupported("Plant outage of a non-nuclear plant (surrogate-v1 only learns nuclear availability).")
+                raise Unsupported("Plant outage of a non-nuclear plant outside Belgium (surrogate-v1 learns BE/FR nuclear and BE plant MW out).")
         else:
             raise Unsupported(f"Change type {t} is outside surrogate-v1.")
     return {k: round(v, 4) for k, v in f.items()}
