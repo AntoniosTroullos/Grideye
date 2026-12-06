@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from .config import DISPATCHABLE, EMISSIONS_T_PER_MWH, GB_CAPACITY, GB_PRICE, LINKS, MARGINAL_COST, VARIABLE, VOLL, ZONES
+from .config import CO2_BASE_EUR_T, DISPATCHABLE, EMISSIONS_T_PER_MWH, GB_CAPACITY, GB_PRICE, LINKS, MARGINAL_COST, VARIABLE, VOLL, ZONES
 from .data import Inputs, calibrate_fleet
 
 logging.getLogger("pypsa").setLevel(logging.WARNING)
@@ -71,6 +71,8 @@ def build(pr: Prepared, changes: list[dict], cost_scale: float = 1.0) -> pypsa.N
     link_f: dict[str, float] = {}
     out_plants: set[str] = set()
     gen_loss: dict[str, list[tuple[float, float]]] = {}  # zone -> [(MW, hours)] lost from the start of the period
+    load_add: dict[str, float] = {}  # zone -> MW of new constant demand (large loads such as data centres)
+    co2_adder: dict[str, float] = {}  # fuel -> EUR/MWh added to (or removed from) its marginal cost by a CO2 price change
     for c in changes:
         t = c["type"]
         zs = c.get("zones") or pr.zones
@@ -91,6 +93,14 @@ def build(pr: Prepared, changes: list[dict], cost_scale: float = 1.0) -> pypsa.N
             out_plants |= set(c["plant_ids"])
         elif t == "zone_generation_loss":
             gen_loss.setdefault(c["zone"], []).append((float(c["mw"]), float(c.get("hours", 24))))
+        elif t == "zone_load_add":
+            load_add[c["zone"]] = load_add.get(c["zone"], 0.0) + float(c["mw"])
+        elif t == "co2_price":
+            # Marginal costs assume CO2 at CO2_BASE_EUR_T; a new price shifts each fossil fuel by (new - base) x its emission factor.
+            for fuel, ef in EMISSIONS_T_PER_MWH.items():
+                co2_adder[fuel] = (float(c["eur_t"]) - CO2_BASE_EUR_T) * ef
+    for fuel, add in co2_adder.items():
+        fuel_cost[fuel] = max(0.0, fuel_cost[fuel] + add)
 
     for c in ("AC", "HVDC", "shed", "external", *VARIABLE, *DISPATCHABLE):
         n.add("Carrier", c)
@@ -103,6 +113,8 @@ def build(pr: Prepared, changes: list[dict], cost_scale: float = 1.0) -> pypsa.N
             for mw, hours in gen_loss[z]:
                 extra.iloc[: max(1, int(round(hours)))] += mw
             n.add("Load", f"{z} lost generation", bus=z, p_set=extra)
+        if load_add.get(z):
+            n.add("Load", f"{z} new large load", bus=z, p_set=pd.Series(load_add[z], index=pr.snapshots))
         n.add("Generator", f"{z} load shedding", bus=z, carrier="shed", p_nom=float(s["load"].max() * 2), marginal_cost=VOLL)
         for g in VARIABLE:
             if g in s and s[g].max() > 1:
@@ -158,13 +170,15 @@ def results(n: pypsa.Network, pr: Prepared) -> tuple[dict, dict]:
         z_co2 = sum(float(energy.get(f, 0.0)) * ef for f, ef in EMISSIONS_T_PER_MWH.items())
         co2 += z_co2
         ren = sum(float(energy.get(g, 0.0)) for g in ("wind_onshore", "wind_offshore", "solar", "hydro", "biomass"))
+        vre = [c for c in cols if carriers[c] in ("wind_onshore", "wind_offshore", "solar")]
+        z_curt = float((n.generators_t.p_max_pu[vre].mul(n.generators.p_nom[vre]) - gen[vre]).clip(lower=0).sum().sum()) if vre else 0.0
         generated = float(energy.drop(labels=["shed"], errors="ignore").sum())
         summary["zones"][z] = {
             "avg_price": round(float((pz * load).sum() / load.sum()), 2), "max_price": round(float(pz.max()), 1), "min_price": round(float(pz.min()), 1),
             "load_gwh": round(float(load.sum()) / 1000, 1), "generation_gwh": round(generated / 1000, 1),
             "net_imports_gwh": round((float(load.sum()) - generated - float(energy.get("shed", 0.0))) / 1000, 1),
             "renewable_share": round(100 * ren / generated, 1) if generated else None, "shed_mwh": round(float(energy.get("shed", 0.0))),
-            "co2_kt": round(z_co2 / 1000, 1), "mix_gwh": {c: round(float(v) / 1000, 1) for c, v in energy.items() if c != "shed" and abs(v) > 0},
+            "co2_kt": round(z_co2 / 1000, 1), "curtailment_mwh": round(z_curt), "mix_gwh": {c: round(float(v) / 1000, 1) for c, v in energy.items() if c != "shed" and abs(v) > 0},
         }
     if len(n.links):
         p0 = n.links_t.p0
@@ -179,6 +193,7 @@ def results(n: pypsa.Network, pr: Prepared) -> tuple[dict, dict]:
     summary["system_cost_meur"] = round(float(n.objective) / 1e6, 2)
     summary["co2_kt"] = round(co2 / 1000, 1)
     summary["shed_mwh"] = sum(v["shed_mwh"] for v in summary["zones"].values())
+    summary["curtailment_mwh"] = sum(v["curtailment_mwh"] for v in summary["zones"].values())
     summary["hours"] = len(n.snapshots)
     return summary, hourly
 

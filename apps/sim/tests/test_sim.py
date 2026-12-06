@@ -101,3 +101,15 @@ def test_queued_risk_scenario_is_confirmed_against_the_base_case():
     assert len(done) == 2
     res = json.loads(done[0][0])
     assert res["vs_base"]["system_cost_meur"] > 0 and set(res["base"]["zones"]) == {"BE", "DE", "NL", "FR"}
+
+
+def test_new_large_load_and_co2_price_change_the_outcome():
+    from grideye_sim.requests import process
+
+    conn = _FakeConn([(9, [{"type": "zone_load_add", "zone": "BE", "mw": 500}]), (10, [{"type": "co2_price", "eur_t": 200}])])
+    assert process(conn, _inputs()) == 2
+    done = [json.loads(p[0]) for sql, p in conn.updates if "status='success'" in sql]
+    assert len(done) == 2
+    load, co2 = done
+    assert load["vs_base"]["system_cost_meur"] > 0 and load["vs_base"]["avg_price"]["BE"] >= 0
+    assert co2["vs_base"]["system_cost_meur"] > 0 and "curtailment_mwh" in co2["vs_base"]

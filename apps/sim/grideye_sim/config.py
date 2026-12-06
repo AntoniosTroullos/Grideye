@@ -32,6 +32,7 @@ LINK_ALIASES = {"nemo": "BE-GB", "alegro": "BE-DE", "britned": "NL-GB", "ifa": "
 
 # Marginal cost assumptions, EUR/MWh (fuel + CO2 at roughly 70-80 EUR/t). Plants of one fuel get a +/-8% spread by size.
 MARGINAL_COST = {"nuclear": 12.0, "coal": 95.0, "gas": 85.0, "oil": 160.0, "biomass": 60.0, "hydro": 5.0, "other": 40.0}
+CO2_BASE_EUR_T = 75.0  # CO2 price folded into MARGINAL_COST (middle of the 70-80 EUR/t range above)
 EMISSIONS_T_PER_MWH = {"coal": 0.95, "gas": 0.37, "oil": 0.75}
 DISPATCHABLE = ("nuclear", "coal", "gas", "oil")
 VARIABLE = ("wind_onshore", "wind_offshore", "solar", "hydro", "biomass", "other")  # actual output used as availability
