@@ -11,3 +11,5 @@ coverage/
 playwright-report/
 test-results/
 .vercel
+data/raw/
+data/*.zip
