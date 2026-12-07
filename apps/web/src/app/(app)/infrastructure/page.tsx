@@ -88,6 +88,8 @@ const GRID_LAYERS: { group: string; items: (LayerDef & { key: keyof InfraToggle 
 ];
 const MARKET_LAYERS: (LayerDef & { key: keyof InfraToggle })[] = [
   { key: "prices", label: "Day-ahead price by zone", swatch: <span className="h-2.5 w-4 rounded-sm bg-gradient-to-r from-[#0891b2] to-[#db2777]" />, note: "Latest complete hour, EUR/MWh (ENTSO-E via Energy-Charts)." },
+  { key: "dataCentres", label: "Data centres", swatch: <span className="h-2.5 w-2.5 rounded-full border border-[#67e8f9] bg-white shadow-[0_0_6px_#22d3ee]" />,
+    note: "Sites tagged as data centres in OpenStreetMap (ODbL), refreshed weekly. Filled = mapped as existing, hollow = planned or under construction. Volunteer-mapped, so incomplete." },
   { key: "events", label: "Located events", swatch: <span className="h-2.5 w-2.5 rounded-full bg-crit/60" />, note: "Events placed at city precision or better. Colour = priority." },
 ];
 const FUEL_NOTE: Record<string, string> = {
@@ -198,7 +200,7 @@ type Projects = { projects: { key: string; name: string; kind: string; stage: st
 
 function MapTab({ grid, conn, outage, setConn, setOutage }: { grid?: Grid; conn: Conn | null; outage: Outage | null; setConn: (c: Conn | null) => void; setOutage: (o: Outage | null) => void }) {
   const sp = useSearchParams();
-  const [show, setShow] = useState<InfraToggle>({ lines: true, links: true, substations: true, elia: true, eliaProjects: true, tyndp: false, partners: false, events: false, prices: true });
+  const [show, setShow] = useState<InfraToggle>({ lines: true, links: true, substations: true, elia: true, eliaProjects: true, tyndp: false, partners: false, events: false, prices: true, dataCentres: true });
   const [fuels, setFuels] = useState<string[]>(["Nuclear", "Gas", "Coal", "Hydro", "Wind", "Solar"]);
   const [sel, setSel] = useState<{ kind: string; p: Record<string, unknown>; at: { lng: number; lat: number } } | null>(null);
   const [center, setCenter] = useState<{ lon: number; lat: number; z?: number } | null>(() => {
@@ -209,6 +211,7 @@ function MapTab({ grid, conn, outage, setConn, setOutage }: { grid?: Grid; conn:
   const projects = useApi<Projects>("grid/projects", { staleTime: 600_000 });
   const companies = useApi<{ companies: FC; relationships: FC }>(show.partners ? "map/layers?layers=companies" : null, { staleTime: 600_000 });
   const events = useApi<{ events: FC }>(show.events ? "map/layers?layers=events&days=90" : null);
+  const dcs = useApi<FC & { available: boolean; note: string | null }>(show.dataCentres ? "reference/data-centres" : null, { staleTime: 3_600_000 });
   const live = useApi<Live>(show.prices ? "grid/live?hours=24" : null, { staleTime: 600_000 });
   const frame = live.data?.available && live.data.default_index != null ? live.data.frames[live.data.default_index] : null;
   const prices = useMemo(() => Object.fromEntries(Object.entries(frame?.zones ?? {}).map(([k, v]) => [k, v.price])), [frame]);
@@ -216,10 +219,10 @@ function MapTab({ grid, conn, outage, setConn, setOutage }: { grid?: Grid; conn:
   const data: InfraData = useMemo(() => ({
     lines: grid?.lines, links: grid?.links, substations: grid?.substations, tyndp: grid?.tyndp,
     plants: plants.data && { type: "FeatureCollection", features: plants.data.features.map((f) => ({ ...f, properties: { ...f.properties, group: fuelGroup(String((f.properties as { fuel: string }).fuel)) } })) },
-    companies: companies.data?.companies, relationships: companies.data?.relationships,
+    dataCentres: dcs.data, companies: companies.data?.companies, relationships: companies.data?.relationships,
     events: events.data ? { type: "FeatureCollection", features: events.data.events.features.filter((f) => ["point", "city", "exact"].includes(String((f.properties as Record<string, unknown>).geo_precision))) } : undefined,
     projects: projects.data ? { type: "FeatureCollection", features: projects.data.projects.map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { ...p } })) } : undefined,
-  }), [grid, plants.data, projects.data, events.data, companies.data]);
+  }), [grid, plants.data, projects.data, events.data, companies.data, dcs.data]);
 
   const impact: Impact = useMemo(() => {
     if (outage?.line_shares) return { values: Object.fromEntries(Object.entries(outage.line_shares).map(([k, v]) => [Number(k), v])), unit: "%" };
@@ -237,7 +240,7 @@ function MapTab({ grid, conn, outage, setConn, setOutage }: { grid?: Grid; conn:
   const props = (fc?: FC) => (fc?.features ?? []).map((f) => f.properties as Record<string, unknown>);
   const counts: Partial<Record<keyof InfraToggle, number>> = { lines: grid?.lines.features.length, links: grid?.links.features.length, substations: grid?.substations.features.length,
     tyndp: props(grid?.tyndp).filter((t) => !t.operator).length, elia: props(grid?.lines).filter((l) => l.operator).length, eliaProjects: (projects.data?.projects.length ?? 0) + props(grid?.tyndp).filter((t) => t.operator).length,
-    partners: data.companies?.features.length, events: data.events?.features.length };
+    partners: data.companies?.features.length, events: data.events?.features.length, dataCentres: dcs.data?.features.length };
   const fuelCount = (g: string) => props(data.plants).filter((p) => p.group === g).length;
 
   return (
@@ -277,6 +280,7 @@ function MapTab({ grid, conn, outage, setConn, setOutage }: { grid?: Grid; conn:
             <div className="mt-1 text-[10px] text-faint">EUR/MWh</div>
           </div>
         )}
+        {show.dataCentres && dcs.data && !dcs.data.available && <p className="mt-2 text-[10.5px] text-faint">Data centres: {dcs.data.note}</p>}
         {grid && <p className="mt-3 text-[10px] leading-snug text-faint">{grid.source.attribution} Data as of {grid.source.as_of}. Coordinates follow the ENTSO-E map and are indicative.</p>}
       </aside>
       <div className="relative min-w-0 flex-1">
@@ -343,7 +347,7 @@ function AssetPanel({ sel, onClose, setConn, setOutage }: { sel: { kind: string;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const canRun = me.permissions?.includes?.("scenarios:create") ?? true;
-  const title = isSub ? String(p.name) : isLine ? String(p.name) : sel.kind === "plants" ? String(p.name) : sel.kind === "projects" || sel.kind === "companies" ? String(p.name) : sel.kind === "events" ? String(p.title) : `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
+  const title = isSub ? String(p.name) : isLine ? String(p.name) : sel.kind === "plants" ? String(p.name) : sel.kind === "projects" || sel.kind === "companies" ? String(p.name) : sel.kind === "events" ? String(p.title) : sel.kind === "data-centres" ? String(p.name ?? "Data centre (unnamed)") : `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
 
   async function runConn() {
     setBusy(true); setErr(null);
@@ -360,7 +364,7 @@ function AssetPanel({ sel, onClose, setConn, setOutage }: { sel: { kind: string;
     <aside className="w-[330px] shrink-0 overflow-y-auto border-l border-line bg-panel p-3.5 text-[12.5px]">
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-[10.5px] uppercase tracking-wide text-faint">{{ substations: "Substation", lines: "Transmission line", links: "HVDC link", plants: "Power plant", projects: "Grid project", events: "Event", tyndp: "TYNDP project", companies: "Company", point: "Location" }[sel.kind] ?? sel.kind}</div>
+          <div className="text-[10.5px] uppercase tracking-wide text-faint">{{ substations: "Substation", lines: "Transmission line", links: "HVDC link", plants: "Power plant", projects: "Grid project", events: "Event", tyndp: "TYNDP project", companies: "Company", "data-centres": "Data centre", point: "Location" }[sel.kind] ?? sel.kind}</div>
           <div className="text-[14px] font-semibold leading-snug">{title}</div>
         </div>
         <button aria-label="Close" onClick={onClose} className="text-faint hover:text-fg"><X className="h-4 w-4" /></button>
@@ -379,6 +383,8 @@ function AssetPanel({ sel, onClose, setConn, setOutage }: { sel: { kind: string;
       {sel.kind === "plants" && <p className="mt-2 text-muted">Owner: {p.company_id ? <Link className="text-blue hover:underline" href={`/companies/${p.company_id}`}>{String(p.company)}</Link> : String(p.owner ?? "not reported")}</p>}
       {sel.kind === "projects" && <p className="mt-2 text-muted">{String(p.description ?? "")}</p>}
       {sel.kind === "companies" && <Link href={`/companies/${p.id}`} className="mt-2 block text-blue hover:underline">Open company profile</Link>}
+      {sel.kind === "data-centres" && <p className="mt-2 text-muted">{p.operator ? `Operator: ${p.operator}. ` : ""}{p.mw ? `${num(Number(p.mw))} MW as mapped. ` : "Power demand not mapped. "}
+        <a href={String(p.url)} target="_blank" rel="noreferrer" className="text-blue hover:underline">View in OpenStreetMap</a> (© OpenStreetMap contributors, ODbL).</p>}
       {sel.kind === "events" && <Link href={`/events/${p.id}`} className="mt-2 block text-blue hover:underline">Open event</Link>}
       {sel.kind === "tyndp" && p.url && <a href={String(p.url)} target="_blank" rel="noreferrer" className="mt-2 block text-blue hover:underline">TYNDP 2020 project sheet {String(p.tyndp_id ?? "")}</a>}
 
@@ -587,5 +593,5 @@ function ScenarioMiniMap({ grid, conn }: { grid?: Grid; conn: Conn }) {
   }, [grid, conn]);
   const data: InfraData = useMemo(() => ({ lines: grid?.lines, links: grid?.links }), [grid]);
   const center = useMemo(() => ({ lon: conn.inputs.lon, lat: conn.inputs.lat, z: 7 }), [conn]);
-  return <InfraMap data={data} show={{ lines: true, links: true, substations: false, elia: false, eliaProjects: false, tyndp: false, partners: false, events: false, prices: false }} fuels={[]} impact={impact} center={center} onSelect={() => {}} />;
+  return <InfraMap data={data} show={{ lines: true, links: true, substations: false, elia: false, eliaProjects: false, tyndp: false, partners: false, events: false, prices: false, dataCentres: false }} fuels={[]} impact={impact} center={center} onSelect={() => {}} />;
 }

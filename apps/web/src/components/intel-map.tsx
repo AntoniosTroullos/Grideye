@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import maplibregl, { type GeoJSONSource, type Map as MLMap } from "maplibre-gl";
 import { feature } from "topojson-client";
 import type { Topology, GeometryCollection } from "topojson-specification";
+import { attachHover, evidenceBadge, mw, originBadge, PRIORITY_TONE, statusBadge, TONE, type HoverBadge, type HoverItem } from "./map-hover";
 
 export type Layers = Record<string, GeoJSON.FeatureCollection>;
 export type Toggle = { events: boolean; companies: boolean; relationships: boolean; assets: boolean; lines: boolean; projects: boolean; plants: boolean };
@@ -16,6 +17,37 @@ const PRECISION_RADIUS = ["match", ["get", "geo_precision"], "exact", 6, "city",
 const EVENT_RADIUS = ["max", PRECISION_RADIUS, ["+", 3, ["*", 1.8, ["coalesce", ["get", "severity"], 1]]]] as unknown as maplibregl.ExpressionSpecification;
 const FUEL_EXPR = ["match", ["get", "fuel"], ...Object.entries({ Nuclear: "#a78bfa", Gas: "#f59e0b", Coal: "#78716c", Oil: "#57534e", Hydro: "#3b82f6", Wind: "#22d3ee", Solar: "#facc15", Biomass: "#65a30d" }).flat(), "#64748b"] as unknown as maplibregl.ExpressionSpecification;
 const PRECISION_OPACITY = ["match", ["get", "geo_precision"], "exact", 0.9, "city", 0.85, "region", 0.35, 0.22] as unknown as maplibregl.ExpressionSpecification;
+
+const cap = (s: unknown) => String(s ?? "").replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+const compact = (xs: (HoverBadge | null | undefined | false)[]) => xs.filter(Boolean) as HoverBadge[];
+
+/** Hover card content for the Global Intelligence Map. Unverified events say so in the card. */
+function describeIntel(layer: string, p: Record<string, unknown>): HoverItem | null {
+  const origin = originBadge(p.data_origin) ?? undefined;
+  switch (layer) {
+    case "events-cluster": {
+      const n = Number(p.point_count), p0 = Number(p.p0 ?? 0), p1 = Number(p.p1 ?? 0);
+      return { key: `cluster:${p.cluster_id}`, title: `${n} events here`, accent: p0 ? TONE.crit : p1 ? TONE.warn : TONE.blue,
+        badges: compact([p0 ? { label: `${p0} × P0`, color: TONE.crit } : null, p1 ? { label: `${p1} × P1`, color: TONE.warn } : null, { label: "Click to zoom in", color: TONE.muted }]) };
+    }
+    case "events":
+      return { key: `event:${p.id}`, title: String(p.title), accent: PRIORITY_TONE[String(p.priority)] ?? TONE.muted,
+        badges: compact([p.priority ? { label: String(p.priority), color: PRIORITY_TONE[String(p.priority)] } : null, evidenceBadge(p.status), p.event_type ? { label: cap(p.event_type) } : null,
+          p.geo_precision && p.geo_precision !== "exact" ? { label: `Located: ${p.geo_precision}`, title: "How precisely the event could be placed" } : null]), source: origin };
+    case "companies":
+      return { key: `company:${p.id}`, title: String(p.name), accent: TONE.accent, badges: compact([p.relationship ? { label: cap(p.relationship) } : null, p.company_type ? { label: cap(p.company_type) } : null]), source: origin };
+    case "projects":
+      return { key: `project:${p.id}`, title: String(p.name), accent: p.risk_level === "high" ? TONE.crit : p.risk_level === "medium" ? TONE.warn : TONE.ok,
+        badges: compact([statusBadge(p.status), p.risk_level ? { label: `${cap(p.risk_level)} risk` } : null, p.capex_m_eur ? { label: `€${p.capex_m_eur} m capex` } : null]), source: origin };
+    case "assets": case "lines":
+      return { key: `asset:${p.id}`, title: String(p.name), value: mw(p.capacity_mw) ?? (p.voltage_kv ? `${p.voltage_kv} kV` : undefined), accent: TONE.cyan,
+        badges: compact([statusBadge(p.status), p.asset_type ? { label: cap(p.asset_type) } : null]), source: origin };
+    case "plants":
+      return { key: `plant:${p.id ?? p.name}`, title: String(p.name), value: mw(p.capacity_mw), accent: FUEL_COLOR[String(p.fuel)] ?? TONE.muted,
+        badges: compact([p.fuel ? { label: String(p.fuel), color: FUEL_COLOR[String(p.fuel)] } : null]), source: { label: "WRI GPPD", color: TONE.muted, title: "Global Power Plant Database (WRI, 2021), CC BY 4.0" } };
+  }
+  return null;
+}
 
 /** MapLibre map with a bundled Natural Earth basemap (no external tile server). */
 export function IntelMap({ data, show, onSelect }: { data?: Layers; show: Toggle; onSelect: (kind: string, props: Record<string, unknown>) => void }) {
@@ -72,6 +104,7 @@ export function IntelMap({ data, show, onSelect }: { data?: Layers; show: Toggle
         m.on("mouseenter", id, () => (m.getCanvas().style.cursor = "pointer"));
         m.on("mouseleave", id, () => (m.getCanvas().style.cursor = ""));
       }
+      attachHover(m, ["events-cluster", "events", "companies", "projects", "assets", "plants", "lines"], describeIntel);
       ready.current = true;
       apply();
     });
