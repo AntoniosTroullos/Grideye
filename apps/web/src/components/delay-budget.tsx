@@ -5,7 +5,7 @@ import { api, useAction, useApi } from "@/lib/api";
 import { num } from "@/lib/format";
 import { C } from "@/components/charts";
 import { Badge, Button, Card, Field, Input, Kpi, OriginBadge, Q, Select } from "@/components/ui";
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 type CapexBreakdown = {
   baseline_capex_m_eur: number;
@@ -147,14 +147,17 @@ export function DelayBudgetView({ projectKey, onSelectProject, days }: { project
   const wSum = wNums[0] + wNums[1] + wNums[2];
 
   const runWhatIf = async () => {
+    if (wSum <= 0) return;
     const body: Record<string, unknown> = { project_key: projectKey, days: Number(days), weight_origin: "user_assumption" };
     for (const [k] of DELAY_FIELDS) {
       if (form[k] !== undefined && form[k] !== "") body[k] = Number(form[k]);
     }
-    if (wSum > 0) {
-      body.case_weights = [wNums[0] / wSum, wNums[1] / wSum, wNums[2] / wSum];
+    body.case_weights = [wNums[0] / wSum, wNums[1] / wSum, wNums[2] / wSum];
+    try {
+      setCustom(await recalc.mutateAsync(body));
+    } catch {
+      // Displayed inline via recalc.error
     }
-    setCustom(await recalc.mutateAsync(body));
   };
 
   return (
@@ -176,9 +179,9 @@ export function DelayBudgetView({ projectKey, onSelectProject, days }: { project
           const exp = d.weighted_exposure;
           const waterfall = [
             { name: "Baseline CAPEX", value: bd.baseline_capex_m_eur, color: C.blue },
-            { name: "Equipment shock", value: Math.max(0, bd.equipment_shock_m_eur), color: C.accent },
+            { name: "Equipment shock", value: bd.equipment_shock_m_eur, color: bd.equipment_shock_m_eur < 0 ? C.ok : C.accent },
             { name: "Delay carrying", value: bd.delay_carrying_m_eur, color: C.warn },
-            { name: "Total risk CAPEX", value: bd.total_capex_m_eur, color: C.crit },
+            { name: "Total risk CAPEX", value: bd.total_capex_m_eur, color: bd.overrun_m_eur > 0 ? C.crit : C.ok },
           ];
           return (
             <div className="space-y-4">
@@ -261,11 +264,13 @@ export function DelayBudgetView({ projectKey, onSelectProject, days }: { project
                           </Field>
                         ))}
                       </div>
-                      <p className="mt-1 text-[10.5px] text-faint">User assumptions only (normalized to 100% if needed); GRIDEYE never invents probabilities.</p>
+                      <p className="mt-1 text-[10.5px] text-faint">
+                        {wSum <= 0 ? "Enter positive weights to calculate weighted exposure." : wSum !== 100 ? `Weights sum to ${wSum}% and will normalize to 100% on recalculate.` : "User assumptions only; GRIDEYE never invents probabilities."}
+                      </p>
                     </div>
                     {recalc.error ? <p className="mt-2 text-[11.5px] text-crit">{(recalc.error as Error).message}</p> : null}
                     <div className="mt-3 flex gap-2">
-                      <Button size="sm" variant="primary" loading={recalc.isPending} onClick={() => void runWhatIf()}>Recalculate budget &amp; exposure</Button>
+                      <Button size="sm" variant="primary" disabled={wSum <= 0} loading={recalc.isPending} onClick={() => void runWhatIf()}>Recalculate budget &amp; exposure</Button>
                     </div>
                   </Card>
                 </div>
@@ -278,6 +283,7 @@ export function DelayBudgetView({ projectKey, onSelectProject, days }: { project
                           <CartesianGrid stroke={C.grid} vertical={false} />
                           <XAxis dataKey="name" stroke={C.axis} fontSize={11} tickLine={false} axisLine={false} />
                           <YAxis stroke={C.axis} fontSize={11} tickLine={false} axisLine={false} />
+                          <ReferenceLine y={0} stroke={C.axis} />
                           <Tooltip contentStyle={{ background: "#0c1220", border: "1px solid #2a3650", fontSize: 12 }} formatter={(v) => [`€${num(Number(v), 1)}M`, "Amount"]} />
                           <Bar dataKey="value" radius={[4, 4, 0, 0]}>
                             {waterfall.map((entry) => <Cell key={entry.name} fill={entry.color} />)}

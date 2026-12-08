@@ -177,7 +177,11 @@ def evaluate_delay_and_capex(a: dict) -> dict:
         **base_in,
         "delay_months": round(risk_in["delay_months"] * (1.0 - mit_delay_cut), 1),
         "delay_cost_m_eur_per_month": risk_in["delay_cost_m_eur_per_month"],
-        "equipment_price_shock_pct": round(risk_in["equipment_price_shock_pct"] * (1.0 - mit_equip_cut), 2),
+        "equipment_price_shock_pct": (
+            round(risk_in["equipment_price_shock_pct"] * (1.0 - mit_equip_cut), 2)
+            if risk_in["equipment_price_shock_pct"] > 0
+            else risk_in["equipment_price_shock_pct"]
+        ),
         "disruption_cost_m_eur": round(risk_in["disruption_cost_m_eur"] * (1.0 - mit_delay_cut), 2),
         "mitigation_cost_m_eur": mit_cost,
     }
@@ -185,12 +189,14 @@ def evaluate_delay_and_capex(a: dict) -> dict:
     base_res = evaluate_scenario_assumptions(base_in)
     risk_res = evaluate_scenario_assumptions(risk_in)
     mit_res = evaluate_scenario_assumptions(mit_in)
+    mit_no_spend = evaluate_scenario_assumptions({**mit_in, "mitigation_cost_m_eur": 0.0})
 
     npv_loss_risk = round(base_res["npv_m_eur"] - risk_res["npv_m_eur"], 1)
     net_npv_gain = round(mit_res["npv_m_eur"] - risk_res["npv_m_eur"], 1)
-    # Gross benefit = avoided NPV loss before paying mitigation_cost_m_eur (discounted at t=0..build-1)
-    gross_avoided = round(net_npv_gain + mit_cost, 1)
-    bcr = round(gross_avoided / mit_cost, 2) if mit_cost > 0 else None
+    # Exact discounted PV of mitigation spend and avoided loss so BCR > 1.0 iff net_npv_gain > 0
+    pv_mit_cost = round(mit_no_spend["npv_m_eur"] - mit_res["npv_m_eur"], 2)
+    gross_avoided = round(mit_no_spend["npv_m_eur"] - risk_res["npv_m_eur"], 1)
+    bcr = round(gross_avoided / pv_mit_cost, 2) if pv_mit_cost > 0 else None
     irr_delta = (
         round(risk_res["irr_pct"] - base_res["irr_pct"], 2)
         if risk_res["irr_pct"] is not None and base_res["irr_pct"] is not None
@@ -201,10 +207,10 @@ def evaluate_delay_and_capex(a: dict) -> dict:
         mit_reason = "No mitigation spend specified; enter mitigation_cost_m_eur to test cost-benefit."
         recommended = False
     elif net_npv_gain > 0:
-        mit_reason = f"Mitigation spend of EUR {mit_cost:.1f}m improves risk-case NPV by +{net_npv_gain:.1f} EUR m (BCR {bcr:.2f}x)."
+        mit_reason = f"Mitigation spend of EUR {mit_cost:.1f}m (PV EUR {pv_mit_cost:.1f}m) improves risk-case NPV by +{net_npv_gain:.1f} EUR m (discounted BCR {bcr:.2f}x)."
         recommended = True
     else:
-        mit_reason = f"Mitigation spend of EUR {mit_cost:.1f}m exceeds avoided NPV loss by {abs(net_npv_gain):.1f} EUR m (BCR {bcr:.2f}x)."
+        mit_reason = f"Mitigation spend of EUR {mit_cost:.1f}m (PV EUR {pv_mit_cost:.1f}m) exceeds avoided NPV loss by {abs(net_npv_gain):.1f} EUR m (discounted BCR {bcr:.2f}x)."
         recommended = False
 
     def _compact(r: dict, label: str, extra: dict | None = None) -> dict:
@@ -238,6 +244,7 @@ def evaluate_delay_and_capex(a: dict) -> dict:
         },
         "mitigation_analysis": {
             "mitigation_cost_m_eur": round(mit_cost, 2),
+            "pv_mitigation_cost_m_eur": pv_mit_cost,
             "delay_reduction_pct": round(mit_delay_cut * 100, 1),
             "equip_reduction_pct": round(mit_equip_cut * 100, 1),
             "avoided_npv_loss_m_eur": gross_avoided,
@@ -268,7 +275,13 @@ def evaluate_weighted_exposure(base_assumptions: dict, cases: list[dict], weight
     base_clean = {
         k: v
         for k, v in base_assumptions.items()
-        if k not in ("delay_months", "delay_cost_m_eur_per_month", "equipment_price_shock_pct", "mitigation_cost_m_eur", "disruption_cost_m_eur")
+        if k not in ("delay_months", "delay_cost_m_eur_per_month", "equipment_price_shock_pct", "mitigation_cost_m_eur", "mitigation_delay_reduction_pct", "mitigation_equip_reduction_pct", "disruption_cost_m_eur")
+    }
+    # Strip mitigation spend from default case base so unmitigated exposure cases never inherit mitigation cost unless explicitly set on a case
+    case_base = {
+        k: v
+        for k, v in base_assumptions.items()
+        if k not in ("mitigation_cost_m_eur", "mitigation_delay_reduction_pct", "mitigation_equip_reduction_pct")
     }
     base_res = evaluate_scenario_assumptions(base_clean)
 
@@ -277,7 +290,7 @@ def evaluate_weighted_exposure(base_assumptions: dict, cases: list[dict], weight
     exp_delta_npv = 0.0
     exp_overrun = 0.0
     for c, w in zip(cases, weights):
-        merged = {**base_assumptions, **{k: v for k, v in c.items() if k not in ("name", "weight", "reason")}}
+        merged = {**case_base, **{k: v for k, v in c.items() if k not in ("name", "weight", "reason")}}
         r = evaluate_scenario_assumptions(merged)
         delta_npv = round(r["npv_m_eur"] - base_res["npv_m_eur"], 1)
         overrun = r["capex_breakdown_m_eur"]["overrun_m_eur"]

@@ -68,6 +68,11 @@ def test_finance_v2_capex_breakdown_delay_cost_and_weighted_exposure():
     )
     assert exp["expected_delta_npv_m_eur"] < 0 and exp["worst_case"]["name"] == "severe"
     assert exp["weight_origin"] == "user_assumption"
+    # Regression check: unmitigated calm baseline must never inherit mitigation_cost_m_eur
+    assert exp["cases"][0]["capex_overrun_m_eur"] == 0.0 and exp["cases"][0]["delta_npv_m_eur"] == 0.0
+    # Regression check: mitigation never erodes negative equipment cost savings
+    savings = evaluate_delay_and_capex({**a, "delay_months": 0, "equipment_price_shock_pct": -15})
+    assert savings["mitigated"]["equipment_price_shock_pct"] == -15.0
 
     try:
         evaluate_weighted_exposure(a, cases=[{"name": "bad", "weight": 0.7}])
