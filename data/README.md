@@ -58,3 +58,22 @@ Downloads (resumable, with automatic 429 exponential backoff):
 | Jan 2025 Cold Spell & Low Wind | 2025-01-13 .. 23 | -5.6 °C + near-zero wind | 473.28 | 583.40 | 0.8 | 13,018.7 |
 
 All figures are directly computed from stored Open-Meteo ERA5 and Energy-Charts / ENTSO-E CSVs (no LLM estimates).
+
+---
+
+## 3. Grid-Impact Commodities & CAPEX Input Price Trends (5-Year Daily)
+
+Script: [`download_grid_commodities_data.py`](./download_grid_commodities_data.py)
+Committed empirical summary: [`grid_commodities_summary.csv`](./grid_commodities_summary.csv)
+
+```bash
+cd data
+python download_grid_commodities_data.py --range 5y --out ./raw/commodities_grid_impact --summary ./grid_commodities_summary.csv
+```
+
+Downloads 5 years (`2021-12-08` to `2026-12-08`) of daily price trends (11 series · 13,626 rows, Yahoo Finance non-commercial hackathon prototype) plus an aligned EUR-converted daily panel (`data/raw/commodities_grid_impact/commodities_eur_panel_5y.csv`, 1,258 rows) and a deterministic **Grid Material Cost Index (EUR, Base = 100 in Dec 2021; 50% Copper + 25% Aluminum + 25% Steel)**:
+
+- **Grid Material Cost Index (EUR):** `117.54` (`2026-12-08`) — **+18.2% YoY**, **+42.0% over 3 years** (Copper €11,321/t `+49.1% 3Y`, Steel €1,481/t `+72.2% 1Y`, Aluminum €2,574/t, EUR/USD `1.0868` `-6.6% 1Y`).
+- **Fuel → Belgian Power Pass-Through (`2026-09-01..2026-12-06`, n = 68 trading days):** Dutch TTF Gas (`€74.51/MWh`, `+173.3% 1Y`) shows an empirical slope of **+€2.50/MWh Belgian day-ahead electricity per +€1/MWh TTF** (`r = 0.305`).
+- **Offshore / Storage / Carbon:** Brent Crude `$90.72/bbl` (`+45.2% 1Y`), Rotterdam Coal `$96.00/t`, Global Carbon (`KRBN`) `$32.12`, Uranium (`URA`) `$29.71`, Lithium/BESS (`LIT`) `$54.86`.
+
