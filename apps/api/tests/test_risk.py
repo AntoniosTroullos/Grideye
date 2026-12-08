@@ -122,3 +122,39 @@ def test_pypsa_confirmation_is_queued_with_a_zonal_translation(db, client, as_us
     net = network()
     inner = next(br[1] for br in net.branches if br[0] == "line" and len(net.branch_info(net.line_pos[br[1]])["countries"]) == 1)
     assert client.post("/v1/risk/scenario/pypsa", json={"disruption": "line_outage", "line_id": inner}, headers=h).status_code == 422
+
+
+def test_delay_impact_and_scenario_compare_endpoints(db, client, as_user):
+    _event(db, "Permit council suspends Ventilus permit; HV cable contractor lead time delays reported")
+    h = as_user("pieter.claes")
+    r = client.get("/v1/risk/delay-impact/ventilus?days=90", headers=h)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["version"] == "delay-v1" and body["finance_version"] == "delay-cost-v1"
+    assert body["assumptions_origin"] == "illustrative_screening_default"
+    assert body["delay_estimate"]["delay_months"]["stressed"] >= 15
+    assert body["financial_impact"]["delta_risk_vs_baseline"]["npv_m_eur"] < 0
+    assert body["weighted_exposure"]["expected_delta_npv_m_eur"] < 0
+
+    custom = client.post(
+        "/v1/risk/delay-impact",
+        json={"project_key": "ventilus", "capex_m_eur": 800, "delay_months": 12, "equipment_price_shock_pct": 20, "mitigation_cost_m_eur": 25, "case_weights": [0.4, 0.4, 0.2]},
+        headers=h,
+    )
+    assert custom.status_code == 200
+    cb = custom.json()
+    assert cb["assumptions_origin"] == "user_override" and cb["financial_impact"]["capex_breakdown_m_eur"]["baseline_capex_m_eur"] == 800.0
+    assert client.post("/v1/risk/delay-impact", json={"project_key": "ventilus", "case_weights": [0.5, 0.5, 0.5]}, headers=h).status_code == 400
+    assert client.get("/v1/risk/delay-impact/nonexistent", headers=h).status_code == 400
+
+    cmp = client.post(
+        "/v1/scenarios/compare",
+        json={
+            "scenarios": [
+                {"name": "Base", "assumptions": {"capex_m_eur": 600, "annual_revenue_m_eur": 80, "opex_m_eur_per_year": 10}},
+                {"name": "Shock", "assumptions": {"capex_m_eur": 600, "annual_revenue_m_eur": 80, "opex_m_eur_per_year": 10, "equipment_share_pct": 45, "equipment_price_shock_pct": 20}},
+            ]
+        },
+        headers=h,
+    )
+    assert cmp.status_code == 200 and cmp.json()["engine_version"] == "finance-v2" and cmp.json()["scenarios"][1]["delta_vs_first"]["npv_m_eur"] < 0

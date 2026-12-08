@@ -6,6 +6,7 @@ import { api, useAction, useApi } from "@/lib/api";
 import { ago } from "@/lib/format";
 import dynamic from "next/dynamic";
 import { Badge, Button, Card, Kpi, Meter, OriginBadge, Page, PriorityBadge, Q, Select, StatusBadge, Tabs, Textarea } from "@/components/ui";
+import { DelayBudgetView } from "@/components/delay-budget";
 import type { ImpactLine, ImpactPoint } from "@/components/impact-map";
 
 const ImpactMap = dynamic(() => import("@/components/impact-map").then((m) => m.ImpactMap), { ssr: false });
@@ -44,16 +45,22 @@ const ROUTES: Record<string, { label: string; route: { lat: number; lon: number 
 };
 
 export default function RiskRadarPage() {
-  const [tab, setTab] = useState<"radar" | "threats" | "siting" | "lab">("radar");
+  const [tab, setTab] = useState<"radar" | "delay" | "threats" | "siting" | "lab">("radar");
   const [days, setDays] = useState("180");
+  const [delayProject, setDelayProject] = useState("ventilus");
+  const openDelay = (key: string) => {
+    setDelayProject(key);
+    setTab("delay");
+  };
   return (
     <Page
       title="Project Risk Radar"
       subtitle="What could delay Elia Group's build projects, how sure we are, and where to look first. Public news, court and permit decisions, read every day."
-      actions={tab === "radar" ? <Select label="Window" value={days} onChange={setDays} options={["30", "90", "180", "365"].map((d) => ({ value: d, label: `Last ${d} days` }))} /> : undefined}
+      actions={tab === "radar" || tab === "delay" ? <Select label="Window" value={days} onChange={setDays} options={["30", "90", "180", "365"].map((d) => ({ value: d, label: `Last ${d} days` }))} /> : undefined}
     >
-      <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ value: "radar", label: "Projects" }, { value: "threats", label: "Threats near assets" }, { value: "siting", label: "Corridor siting" }, { value: "lab", label: "Scenario lab" }]} /></div>
-      {tab === "radar" && <RadarView days={days} />}
+      <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ value: "radar", label: "Projects" }, { value: "delay", label: "Delay & budget" }, { value: "threats", label: "Threats near assets" }, { value: "siting", label: "Corridor siting" }, { value: "lab", label: "Scenario lab" }]} /></div>
+      {tab === "radar" && <RadarView days={days} onOpenDelay={openDelay} />}
+      {tab === "delay" && <DelayBudgetView key={`${delayProject}-${days}`} projectKey={delayProject} onSelectProject={setDelayProject} days={days} />}
       {tab === "threats" && <ThreatsView />}
       {tab === "siting" && <SitingView />}
       {tab === "lab" && <ScenarioLab />}
@@ -61,7 +68,7 @@ export default function RiskRadarPage() {
   );
 }
 
-function RadarView({ days }: { days: string }) {
+function RadarView({ days, onOpenDelay }: { days: string; onOpenDelay: (key: string) => void }) {
   const q = useApi<Radar>(`risk/radar?days=${days}`);
   return (
     <Q q={q} rows={6}>
@@ -78,7 +85,7 @@ function RadarView({ days }: { days: string }) {
             </div>
             <p className="text-[11.5px] text-faint">{d.definition} {d.note}</p>
             <div className="grid gap-3 xl:grid-cols-2">
-              {d.projects.map((p) => <ProjectCard key={p.key} p={p} />)}
+              {d.projects.map((p) => <ProjectCard key={p.key} p={p} onOpenDelay={onOpenDelay} />)}
             </div>
           </div>
         );
@@ -87,13 +94,13 @@ function RadarView({ days }: { days: string }) {
   );
 }
 
-function ProjectCard({ p }: { p: Project }) {
+function ProjectCard({ p, onOpenDelay }: { p: Project; onOpenDelay: (key: string) => void }) {
   const [open, setOpen] = useState(false);
   const lvl = p.risk_index.level;
   return (
     <Card
       title={<span>{p.name}<span className="ml-1.5 text-[11.5px] font-normal text-faint">{p.operator} · {p.kind.replace("_", " ")} · {p.stage}</span></span>}
-      actions={<Badge tone={LEVEL_TONE[lvl]} title={p.risk_index.reason}>{lvl} · {p.risk_index.value}</Badge>}
+      actions={<div className="flex items-center gap-1.5"><Badge tone={LEVEL_TONE[lvl]} title={p.risk_index.reason}>{lvl} · {p.risk_index.value}</Badge><Button size="sm" variant="ghost" onClick={() => onOpenDelay(p.key)}>Delay &amp; budget</Button></div>}
       bodyClass="p-0"
     >
       <div className="space-y-2 px-3.5 py-2.5 text-[12.5px]">

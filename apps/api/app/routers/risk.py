@@ -11,7 +11,7 @@ from ..auth.service import get_principal
 from ..core.db import get_db
 from ..core.models import SimRequest
 from ..core.settings import get_settings
-from ..risk import builder, radar, simulate, zonal
+from ..risk import builder, delay, radar, simulate, zonal
 from .common import iso
 
 router = APIRouter(tags=["risk"])
@@ -141,3 +141,55 @@ def risk_scenario_pypsa_get(request_id: int, p: Principal = Depends(get_principa
     if r is None or r.org_id != p.org_id:
         raise HTTPException(404, "Not found")
     return _req(r)
+
+
+class DelayImpactIn(BaseModel):
+    project_key: str = Field(min_length=2, max_length=100)
+    days: int = Field(default=180, ge=14, le=730)
+    capex_m_eur: float | None = Field(default=None, gt=0, le=50000)
+    annual_revenue_m_eur: float | None = Field(default=None, ge=0, le=10000)
+    opex_m_eur_per_year: float | None = Field(default=None, ge=0, le=5000)
+    lifetime_years: float | None = Field(default=None, ge=5, le=60)
+    discount_rate_pct: float | None = Field(default=None, ge=0.5, le=25)
+    construction_years: float | None = Field(default=None, ge=1, le=15)
+    delay_months: float | None = Field(default=None, ge=0, le=72)
+    delay_cost_m_eur_per_month: float | None = Field(default=None, ge=0, le=100)
+    equipment_share_pct: float | None = Field(default=None, ge=0, le=100)
+    equipment_price_shock_pct: float | None = Field(default=None, ge=-50, le=200)
+    disruption_cost_m_eur: float | None = Field(default=None, ge=0, le=5000)
+    mitigation_cost_m_eur: float | None = Field(default=None, ge=0, le=5000)
+    mitigation_delay_reduction_pct: float | None = Field(default=None, ge=0, le=100)
+    mitigation_equip_reduction_pct: float | None = Field(default=None, ge=0, le=100)
+    case_weights: list[float] | None = Field(default=None, min_length=3, max_length=3)
+    weight_origin: str = Field(default="user_assumption", max_length=60)
+
+
+@router.get("/risk/delay-impact/{project_key}")
+def risk_delay_impact_get(project_key: str, days: int = 180, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Project delay (delay-v1) and CAPEX/NPV/mitigation/exposure impact (delay-cost-v1) using live risk-radar signals."""
+    p.require("events:read")
+    try:
+        return delay.evaluate_project_delay_impact(db, p.org_id, project_key=project_key, days=max(14, min(days, 730)))
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@router.post("/risk/delay-impact")
+def risk_delay_impact_post(body: DelayImpactIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """What-if project delay, equipment price shock, mitigation BCR and explicit-weight exposure (delay-v1 + delay-cost-v1)."""
+    p.require("events:read")
+    overrides = body.model_dump(exclude_none=True, exclude={"project_key", "days", "case_weights", "weight_origin"})
+    weights = tuple(body.case_weights) if body.case_weights is not None else None
+    w_origin = body.weight_origin if weights is not None else "user_editable_default"
+    try:
+        return delay.evaluate_project_delay_impact(
+            db,
+            p.org_id,
+            project_key=body.project_key,
+            days=body.days,
+            overrides=overrides,
+            case_weights=weights,
+            weight_origin=w_origin,
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
