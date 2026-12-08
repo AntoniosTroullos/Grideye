@@ -219,14 +219,35 @@ def _load(m: MlModel) -> tuple[np.ndarray, float, dict[str, str]]:
 
 def score(db: Session, org_id: int, events: Iterable[Event] | None = None, *, model: MlModel | None = None, feedback: dict[int, int] | None = None) -> int:
     """Apply the current model to events (all of the organization's by default). Returns how many are noise."""
+    from ..core.settings import get_settings
+    from ..intel import quality
+
     m = model or db.scalar(select(MlModel).where(MlModel.org_id == org_id, MlModel.key == KEY))
+    fb = feedback if feedback is not None else _feedback(db, org_id)
+    ctx = quality.event_context(db, org_id)
+    show_synthetic = get_settings().show_synthetic_events
+    n = 0
+    evs = list(events if events is not None else _events(db, org_id))
+    # Rule gates (signal-quality-v1): synthetic, off-topic and section-page items are hidden with their reason,
+    # unless a person marked the item relevant. The model decides the rest.
+    gated = {e.id: why for e in evs if (why := quality.rule_gate(e, ctx.get(e.id), show_synthetic)) and fb.get(e.id) != 1}
+
+    def gate(e: Event) -> None:
+        e.is_noise = True
+        e.noise_explanation = {"version": quality.VERSION, "p_noise": e.noise_score, "threshold": None, "decision": f"hidden: {gated[e.id]}",
+                               "rule": gated[e.id], "towards_noise": [], "towards_relevant": []}
+
     if m is None:
-        return 0
+        for e in evs:
+            if e.id in gated:
+                gate(e)
+            elif (e.noise_explanation or {}).get("version") == quality.VERSION:
+                e.is_noise, e.noise_explanation = fb.get(e.id) == 0, None
+        db.flush()
+        return len(gated)
     w, b, names = _load(m)
     thr = float(m.params.get("threshold", THRESHOLD))
-    fb = feedback if feedback is not None else _feedback(db, org_id)
-    n = 0
-    for e in (events if events is not None else _events(db, org_id)):
+    for e in evs:
         idx, val, nm = featurize(_text(e))
         contrib = w[idx] * val if len(idx) else np.zeros(0)
         p_noise = 1.0 - float(_sigmoid(np.array([contrib.sum() + b]))[0])
@@ -241,6 +262,8 @@ def score(db: Session, org_id: int, events: Iterable[Event] | None = None, *, mo
             "towards_noise": [nm.get(int(idx[i]), names.get(str(int(idx[i])), "?")) for i in order[:4] if contrib[i] < 0],
             "towards_relevant": [nm.get(int(idx[i]), names.get(str(int(idx[i])), "?")) for i in order[::-1][:4] if contrib[i] > 0],
         }
+        if e.id in gated:
+            gate(e)
         n += int(e.is_noise)
     db.flush()
     return n

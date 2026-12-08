@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     # --- Notifications ----------------------------------------------------------
     # "sandbox" never contacts a third party; deliveries are recorded as simulated.
     notification_mode: str = "sandbox"
+    #: Demo replay events (data_origin = synthetic) stay out of every feed unless this is true (signal-quality-v1).
+    show_synthetic_events: bool = False
     smtp_url: str | None = None
     sms_provider_url: str | None = None
     vapid_public_key: str | None = None

@@ -137,7 +137,7 @@ Every KPI tile shows its unit and this definition on hover. Window = the global 
 
 | Name | Where | Purpose |
 |---|---|---|
-| `scoring-v2` | `intel/scoring.py` | evidence, severity, relevance, urgency, priority. v2 (2026-12-06): documents from `social` sources never count as independent publishers, so social posts alone stay *unverified* |
+| `scoring-v3` | `intel/scoring.py` | evidence, severity, relevance, urgency, priority. v2 (2026-12-06): documents from `social` sources never count as independent publishers, so social posts alone stay *unverified* |. v3 (2026-12-06): risk event types `security_threat` (severity 4), `extreme_weather` (3), `permit_decision` (3) and `publication` (1, reports and studies)
 | `rules-v1` | `intel/implications.py`, `knowledge/extract.py`, `briefings/service.py` | role implications, note extraction, briefs |
 | `finance-v1` | `finance/engine.py` | NPV, IRR, payback, sensitivity |
 | `dcpf-synthetic-v1` | `engineering/dcpf.py` | network scenarios |
@@ -147,6 +147,7 @@ Every KPI tile shows its unit and this definition on hover. Window = the global 
 | `grid-carbon-v1` | `market/grid.py` | live carbon intensity: IPCC AR5 lifecycle factors, one-step import adjustment, partial-hour rule |
 | `dept-insights-v1` | `dashboards/insights.py` | department AI view: events ranked by relevance, the department's focus types, priority and its partner/supplier/competitor companies; "so what" and "next step" are stored role implications; counts against the previous window |
 | `outages-v1` | `market/outages.py` | out of service now = nominal minus available block at that moment, summed per zone; forced = A54, planned = A53 |
+| `signal-quality-v1` | `intel/quality.py`, `ml/noise.py::score` | newsroom titles cleaned (date taken from the clutter); hidden with a stated reason, never deleted: synthetic replay items (unless `SHOW_SYNTHETIC_EVENTS=true`), aggregator-only items naming no energy/grid term, newsroom section pages; duplicate stories merged (headline Jaccard >= 0.6, or >= 0.3 plus a shared distinctive name and figure, within 7 days; TED notices never merged), weaker event marked superseded by the stronger; source reliability 0-100 = tier 40 + 7-day fetch success 25 + share kept 20 + share corroborated 15, grades A/B/C/D |
 | `grid-projects-v1` | `reference/grid_projects.py` | public reference list of planned Elia Group grid projects (Belgium and 50Hertz); events counted when title or summary names the project (90 days) |
 | `validation-v1` | `market/validation.py` | cross-source agreement (Elia vs ENTSO-E load, wind, solar; verified < 5 %, conflict > 15 % mean difference over 48 h), freshness per feed, physical ranges, duplicate outages/documents; stored as `market_ingest_runs` source `validation`, shown on Live Grid, dashboard tiles and via the assistant tool `get_data_validation` |
 | `strategy-profile-v1` | `strategy/profile.py` | competitors, partnership pillars, M&A segments and their keyword/company matching |
