@@ -13,7 +13,8 @@ from ..auth.access import Principal
 from ..auth.service import audit, get_principal
 from ..core.db import get_db
 from ..core.models import Company
-from ..infra import network, service
+from ..infra import load_allocation, network, service
+from ..risk.simulate import _live_load
 
 router = APIRouter(tags=["infrastructure"])
 
@@ -52,6 +53,21 @@ def infra_hosting(country: str = "BE", free_headroom_pct: float = 30.0, p: Princ
     """Screening hosting capacity for every substation of a country (N-0, model output)."""
     p.require("events:read")
     return network.hosting_ranking(country.upper(), round(free_headroom_pct, 1), "load", 60)
+
+
+@router.get("/infra/load")
+def infra_load(country: str = "BE", total_mw: float | None = None, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Estimated load per substation (load-allocation-v1, model estimate). Without ``total_mw`` the latest stored live total
+    load of the country is used; where none is stored only the shares are returned."""
+    p.require("events:read")
+    cc = country.upper()
+    if cc not in load_allocation.load_buses():
+        raise HTTPException(404, "Country not in the grid model.")
+    live = _live_load(db).get(cc)
+    total = total_mw if total_mw and total_mw > 0 else live
+    out = load_allocation.table(cc, total, load_allocation.data_centre_loads(load_allocation.data_centre_rows(db)))
+    out["total_source"] = "given" if total_mw and total_mw > 0 else ("live (latest stored hour)" if live else None)
+    return out
 
 
 class ConnectionIn(BaseModel):

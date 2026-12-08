@@ -93,3 +93,42 @@ def test_elia_group_assets_are_tagged():
     doel = [f for f in g["substations"]["features"] if f["properties"]["name"] == "Doel"]
     assert doel and all(f["properties"]["operator"] == "Elia" for f in doel)
     assert any(f["properties"]["operator"] for f in g["tyndp"]["features"])
+
+
+def test_load_allocation_sums_to_total_and_follows_population():
+    from app.infra import load_allocation as la
+
+    loads, summ = la.allocate({"BE": 10000.0, "DE": 60000.0})
+    for cc, total in (("BE", 10000.0), ("DE", 60000.0)):
+        got = sum(mw for b, mw in loads.items() if b in la.shares(cc))
+        assert abs(got - total) < 1e-6 and summ[cc]["method"] == la.VERSION
+    be = la.table("BE", 10000.0)
+    top = be["substations"][0]
+    # Brussels' substation serves the most people in Belgium, so it gets the largest share, far above an equal split.
+    assert top["share_pct"] > 3 * 100 / be["count"] and top["population_served"] > 500_000
+    assert be["data_origin"] == "model" and be["definition"] and be["source"]["license"] == "CC BY 4.0"
+
+
+def test_load_allocation_places_data_centres_first():
+    from app.infra import load_allocation as la
+
+    rows = [{"country": "BE", "lat": 50.47, "lon": 3.82, "mw": 100.0, "status": "existing", "name": "DC test"},
+            {"country": "BE", "lat": 50.47, "lon": 3.82, "mw": None, "status": "existing"},
+            {"country": "BE", "lat": 50.47, "lon": 3.82, "mw": 50.0, "status": "planned"}]
+    pls = la.data_centre_loads(rows)
+    assert len(pls) == 1 and pls[0]["mw"] == round(100 * la.DC_UTILISATION * la.DC_PUE, 1)
+    without, _ = la.allocate({"BE": 10000.0})
+    with_dc, summ = la.allocate({"BE": 10000.0}, pls)
+    b = pls[0]["bus_id"]
+    assert with_dc[b] > without[b] and summ["BE"]["point_load_mw"] == pls[0]["mw"]
+    assert abs(sum(with_dc.values()) - 10000.0) < 1e-6
+
+
+def test_load_endpoint(client, as_user):
+    h = as_user("pieter.claes")
+    r = client.get("/v1/infra/load?country=BE&total_mw=9000", headers=h)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["version"] == "load-allocation-v1" and d["total_source"] == "given" and d["unit"].startswith("MW")
+    assert abs(sum(s["estimated_mw"] for s in d["substations"]) - 9000) < 1
+    assert client.get("/v1/infra/load?country=XX", headers=h).status_code == 404
