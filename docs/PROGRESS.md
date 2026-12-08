@@ -241,3 +241,4 @@ Scenarios no longer spread each country's demand equally over its substations.
 - **Evidence gate:** when the triggering event is unverified or disputed, rank 1 is "verify the event first" and every other action reads "Prepare (do not execute yet)".
 - Security and weather events add a protect or pre-position action for the asset. When no rule fires, a single "keep watching" action says why.
 - Tests: `tests/test_actions.py` (5).
+- **Impact now (one click):** alerts and event pages have an "Impact now" button (`/scenario-builder?event=<id>&run=1`). It drafts the scenarios for the event, runs the first one on the grid and opens the result card with its actions, showing "Event to impact in N s" (measured in the browser from opening the event to the result). Locally a seeded event took 0.6 s.

@@ -53,6 +53,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
         {e.companies[0] && <Button size="sm" onClick={async () => { await api(`companies/${e.companies[0].id}/follow`, { body: {} }); toast(`Watchlist updated for ${e.companies[0].name}`); }}><Eye className="h-3.5 w-3.5" />Follow {e.companies[0].name}</Button>}
         <Button size="sm" onClick={() => setShare(true)}><Share2 className="h-3.5 w-3.5" />Share</Button>
         <Button size="sm" loading={reporting} onClick={async () => { setReporting(true); try { const r = await api<{ id: number }>(`events/${id}/report`, { body: {} }); router.push(`/reports?r=${r.id}`); } catch (x) { toast((x as Error).message, "error"); } finally { setReporting(false); } }}><FileText className="h-3.5 w-3.5" />Create report</Button>
+        <Button size="sm" variant="primary" onClick={() => router.push(`/scenario-builder?event=${e.id}&run=1`)} title="One click: draft the most likely scenario for this event, run it on the grid and show MW, euros and what to do"><Zap className="h-3.5 w-3.5" />Impact now</Button>
         <Button size="sm" onClick={() => router.push(`/scenario-builder?event=${e.id}`)} title="Claude drafts three what-if scenarios from this event and the assets near it"><Zap className="h-3.5 w-3.5" />Build scenario</Button>
         <Button size="sm" variant="primary" onClick={() => openAssistant({ type: "event", id: e.id })}><Sparkles className="h-3.5 w-3.5" />Research</Button>
       </>}

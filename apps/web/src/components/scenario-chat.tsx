@@ -36,7 +36,7 @@ const nextId = () => ++seq;
 
 /* ================================================================== the studio */
 
-export function ScenarioStudio({ eventId, prompt }: { eventId?: number; prompt?: string }) {
+export function ScenarioStudio({ eventId, prompt, autoRun }: { eventId?: number; prompt?: string; autoRun?: boolean }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [selected, setSelected] = useState<ScenarioResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,6 +44,9 @@ export function ScenarioStudio({ eventId, prompt }: { eventId?: number; prompt?:
   const [view, setView] = useState<"result" | "data">("result");
   const [histErr, setHistErr] = useState<string | null>(null);
   const started = useRef(false);
+  /** One-click impact: time from the click (page open) to the result card, shown on the card. */
+  const t0 = useRef<number | null>(null);
+  const [elapsed, setElapsed] = useState<number | null>(null);
 
   const refreshHistory = useCallback(async () => {
     try { setHist(await loadHistory()); setHistErr(null); } catch (e) { setHistErr((e as Error).message); }
@@ -53,7 +56,7 @@ export function ScenarioStudio({ eventId, prompt }: { eventId?: number; prompt?:
   const push = (m: Msg) => setMsgs((xs) => [...xs, m]);
   const replacePending = (pendingId: number, m: Msg | null) => setMsgs((xs) => (m ? xs.map((x) => (x.id === pendingId ? m : x)) : xs.filter((x) => x.id !== pendingId)));
 
-  const ask = useCallback(async (input: { event_id?: number; text?: string; label?: string }) => {
+  const ask = useCallback(async (input: { event_id?: number; text?: string; label?: string }): Promise<ProposeResult | null> => {
     setBusy(true);
     push({ id: nextId(), role: "user", text: input.label ?? input.text ?? "" });
     const pid = nextId();
@@ -61,8 +64,10 @@ export function ScenarioStudio({ eventId, prompt }: { eventId?: number; prompt?:
     try {
       const r = await propose({ event_id: input.event_id, text: input.text });
       replacePending(pid, r.proposals.length ? { id: pid, role: "assistant", kind: "proposals", data: r } : { id: pid, role: "assistant", kind: "text", tone: "warn", text: r.note || "I could not draft a scenario from that. Try naming an asset, a site or a price." });
+      return r;
     } catch (e) {
       replacePending(pid, { id: pid, role: "assistant", kind: "text", tone: "warn", text: (e as Error).message });
+      return null;
     } finally { setBusy(false); }
   }, []);
 
@@ -74,6 +79,7 @@ export function ScenarioStudio({ eventId, prompt }: { eventId?: number; prompt?:
       const r = await runScenario(p, parent ?? null, undefined, draftedBy);
       replacePending(pid, { id: pid, role: "assistant", kind: "result", result: r });
       setSelected(r);
+      if (t0.current != null) { setElapsed((performance.now() - t0.current) / 1000); t0.current = null; }
       void refreshHistory();
     } catch (e) {
       replacePending(pid, { id: pid, role: "assistant", kind: "text", tone: "warn", text: (e as Error).message });
@@ -99,10 +105,15 @@ export function ScenarioStudio({ eventId, prompt }: { eventId?: number; prompt?:
   const eventQ = useApi<EventSummary>(eventId ? `events/${eventId}` : null);
   useEffect(() => {
     if (started.current) return;
-    if (eventId && eventQ.data) { started.current = true; void ask({ event_id: eventId, label: `Build scenarios for: ${eventQ.data.title}` }); }
-    else if (eventId && eventQ.error) { started.current = true; void ask({ event_id: eventId, label: `Build scenarios for event #${eventId}` }); }
+    const fromEvent = async (label: string) => {
+      if (autoRun) t0.current = performance.now();
+      const r = await ask({ event_id: eventId, label });
+      if (autoRun && r?.proposals.length) await run(r.proposals[0], null, r.drafted_by);
+    };
+    if (eventId && eventQ.data) { started.current = true; void fromEvent(`Build scenarios for: ${eventQ.data.title}`); }
+    else if (eventId && eventQ.error) { started.current = true; void fromEvent(`Build scenarios for event #${eventId}`); }
     else if (!eventId && prompt) { started.current = true; void ask({ text: prompt }); }
-  }, [eventId, eventQ.data, eventQ.error, prompt, ask]);
+  }, [eventId, eventQ.data, eventQ.error, prompt, ask, run, autoRun]);
 
   const openFromHistory = async (h: HistoryItem) => {
     const r = await getScenario(h.id).catch(() => null);
@@ -116,7 +127,7 @@ export function ScenarioStudio({ eventId, prompt }: { eventId?: number; prompt?:
       <div className="min-w-0 space-y-3">
         <Tabs value={view} onChange={setView} tabs={[{ value: "result", label: "Result" }, { value: "data", label: "Data and forecasts" }]} />
         {view === "result" ? (<>
-          {selected ? <ResultCard r={selected} onChanged={(r) => { setSelected(r); void refreshHistory(); }} onShowData={() => setView("data")} /> : <ResultPlaceholder />}
+          {selected ? <ResultCard r={selected} elapsed={elapsed} onChanged={(r) => { setSelected(r); void refreshHistory(); }} onShowData={() => setView("data")} /> : <ResultPlaceholder />}
           <ScenarioMap r={selected} />
           <HistoryPanel items={hist} error={histErr} selectedId={selected?.id ?? null} onOpen={(h) => { setView("result"); void openFromHistory(h); }} />
         </>) : <DataAndForecasts />}
@@ -327,7 +338,7 @@ function ResultPlaceholder() {
   );
 }
 
-function ResultCard({ r, onChanged, onShowData }: { r: ScenarioResult; onChanged: (r: ScenarioResult) => void; onShowData: () => void }) {
+function ResultCard({ r, elapsed, onChanged, onShowData }: { r: ScenarioResult; elapsed?: number | null; onChanged: (r: ScenarioResult) => void; onShowData: () => void }) {
   const inputs = r.inputs_used ?? ((r.spec as { inputs_used?: string[] }).inputs_used ?? []);
   const sites = r.extra?.sites ?? [];
   const assumptions = r.assumptions ?? r.load_flow?.assumptions ?? [];
@@ -346,6 +357,11 @@ function ResultCard({ r, onChanged, onShowData }: { r: ScenarioResult; onChanged
       title="Result"
       subtitle={<span className="flex flex-wrap items-center gap-1.5"><TypeChip type={r.type} /><ScenarioBadge badge={r.badge} text={r.badge_text} /><OriginBadge o="model" />{r.pypsa_status && r.badge !== "confirmed" && <Badge tone="blue" title={r.pypsa_error ?? "Zonal PyPSA confirmation run"}>PyPSA {r.pypsa_status}</Badge>}{r.parent_id != null && <Badge><GitBranch className="mr-0.5 inline h-3 w-3" />follow-up</Badge>}<span className="text-faint">{r.engines.join(" · ")}</span></span>}
       actions={<ResultActions r={r} onChanged={onChanged} />}>
+      {elapsed != null && (
+        <p className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent" title="Time from opening the event to this result: scenario drafted, grid load flow run, costs and actions computed.">
+          <Zap className="h-3 w-3" />Event to impact in {elapsed.toFixed(1)} s
+        </p>
+      )}
       <h3 className="text-[15px] font-semibold leading-snug">{r.title}</h3>
       <p className="mt-1 text-[13px] leading-snug">{r.headline}</p>
       {r.explanation && r.explanation !== r.headline && (
