@@ -119,7 +119,7 @@ Every KPI tile shows its unit and this definition on hover. Window = the global 
 
 **Market Intelligence & Partnerships** — Top market opportunities (open opportunities scored ≥ 60) · Unique market events (deduplicated events) · Events relevant to Elia (relevance ≥ 50) · High-priority events (P0/P1) · Verified events (confirmed or corroborated) · Partner updates (events involving partners/suppliers) · New partner candidates (partnership/supplier/pilot opportunities) · Pending follow-ups (your open tasks).
 
-**Strategy, M&A & Finance** — Investment opportunities & signals (investment, M&A, capital-market events) · Announced capital (sum of disclosed amounts, excl. disputed; not deduplicated across deal stages) · Competitor strategic moves · Strategic targets (acquisition/partnership opportunities) · Investment portfolio value (approved CAPEX, synthetic) · CAPEX pipeline (pipeline/screening investments) · Portfolio IRR (CAPEX-weighted expected project IRR from records) · Scenario NPV (`finance-v1`) · IPO & capital-market activity index (above).
+**Strategy, M&A & Finance** — Investment opportunities & signals (investment, M&A, capital-market events) · Announced capital (sum of disclosed amounts, excl. disputed; not deduplicated across deal stages) · Competitor strategic moves · Strategic targets (acquisition/partnership opportunities) · Investment portfolio value (approved CAPEX, synthetic) · CAPEX pipeline (pipeline/screening investments) · Portfolio IRR (CAPEX-weighted expected project IRR from records) · Scenario NPV (`finance-v4`) · IPO & capital-market activity index (above).
 
 **Grid Engineering, Procurement & Operations** — Peak load, generation, average line headroom (ATC proxy), losses (indicative), curtailment: all from the synthetic model, one representative day at 15-min resolution, *not* operational data · Projects at risk · On-time delivery (mean across supply contracts) · Procurement spend (contracted) · Supplier risk signals · Potentially affected projects.
 
@@ -139,7 +139,10 @@ Every KPI tile shows its unit and this definition on hover. Window = the global 
 |---|---|---|
 | `scoring-v2` | `intel/scoring.py` | evidence, severity, relevance, urgency, priority. v2 (2026-12-06): documents from `social` sources never count as independent publishers, so social posts alone stay *unverified* |
 | `rules-v1` | `intel/implications.py`, `knowledge/extract.py`, `briefings/service.py` | role implications, note extraction, briefs |
-| `finance-v1` | `finance/engine.py` | NPV, IRR, payback, sensitivity |
+| `finance-v4` | `finance/engine.py` | NPV, IRR, payback, fractional-year delays, forward-looking valuation, CAPEX exposure, escalation, operating projections and sensitivity |
+| `impact-v1` | `finance/impact.py` | Incremental system costs, unserved energy valuation and deferred infrastructure benefits |
+| `financing-v1` | `finance/financing.py` | Additional funding requirements and interest rate exposure |
+| `risk-v1` | `finance/risk.py` | Financial loss ranges, probability-weighted exposure and mitigation cost-benefit analysis |
 | `dcpf-synthetic-v1` | `engineering/dcpf.py` | network scenarios |
 | `grideye-extractive-v1` | `ai/assistant.py` | offline answer composer |
 | `noise-v1` | `ml/noise.py` | news noise classifier: features, weak labels, threshold, guardrails |

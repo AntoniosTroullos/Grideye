@@ -388,15 +388,91 @@ def run_scenario(sid: int, p: Principal = Depends(get_principal), db: Session = 
     return _scenario_dict(db, s)
 
 
+
 @router.post("/finance/calculate")
-def finance_calc(body: dict, p: Principal = Depends(get_principal)):
+def finance_calc(
+    body: dict,
+    p: Principal = Depends(get_principal)
+):
+    # Preserve existing access control.
     p.require("finance:calculate")
-    allowed = {"capex_m_eur", "annual_revenue_m_eur", "opex_m_eur_per_year", "lifetime_years", "discount_rate_pct", "construction_years", "delay_months", "delay_cost_m_eur_per_month", "revenue_escalation_pct"}
+
+    # ========================================================
+    # FINANCE-V4 SUPPORTED ASSUMPTIONS
+    # ========================================================
+    # Support both original project valuations and expanded
+    # forward-looking infrastructure risk assessments.
+
+    allowed = {
+
+        # VALUATION PERSPECTIVE
+        "valuation_perspective",
+
+        # ORIGINAL PROJECT ASSUMPTIONS
+        "capex_m_eur",
+        "construction_years",
+        "annual_revenue_m_eur",
+        "opex_m_eur_per_year",
+        "lifetime_years",
+        "discount_rate_pct",
+
+        # FORWARD-LOOKING CAPITAL EXPENDITURE
+        "approved_capex_m_eur",
+        "actual_capex_m_eur",
+        "remaining_capex_m_eur",
+        "remaining_construction_years",
+
+        # INCREMENTAL RISK EXPOSURE
+        "incremental_capex_m_eur",
+        "incremental_revenue_m_eur_per_year",
+        "incremental_opex_m_eur_per_year",
+
+        # CONSTRUCTION DELAYS
+        "delay_months",
+        "delay_cost_m_eur_per_month",
+        "capitalised_delay_cost_fraction",
+        "deferred_capex_fraction",
+
+        # FINANCIAL ESCALATION
+        "capex_escalation_pct",
+        "opex_escalation_pct",
+        "revenue_escalation_pct",
+
+        # PRICE BASIS
+        "capex_price_basis",
+        "operating_price_basis",
+    }
+
+    # VALIDATION:
+    # Unsupported assumptions must not be silently discarded.
+
+    unknown = set(body) - allowed
+
+    if unknown:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Unsupported financial assumptions: "
+                + ", ".join(sorted(unknown))
+            )
+        )
+
+    # CALCULATION:
+    # Preserve numerical and categorical inputs.
+    # The financial engine handles their validation.
+    #
+    # Invalid assumptions produce a meaningful API error
+    # instead of an internal server error.
+
     try:
-        a = {k: float(v) for k, v in body.items() if k in allowed}
-    except (TypeError, ValueError):
-        raise HTTPException(422, "Assumptions must be numbers")
-    return evaluate_scenario_assumptions(a)
+        return evaluate_scenario_assumptions(dict(body))
+
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc)
+        ) from exc
+
 
 
 class EngIn(BaseModel):
