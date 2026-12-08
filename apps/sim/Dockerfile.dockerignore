@@ -1,0 +1,9 @@
+# The build context is apps/: send only the sim package and the plant list it reads.
+*
+!sim
+!api/app/reference/power_plants.json
+sim/**/__pycache__
+sim/.pytest_cache
+sim/.venv
+sim/results.json
+sim/Dockerfile*

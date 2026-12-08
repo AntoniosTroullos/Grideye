@@ -113,6 +113,7 @@ A separate Python package (PyPSA 1.4 + HiGHS) run by GitHub Actions, because its
 - Web: Vercel project, root `apps/web`, env `GRIDEYE_API_URL`.
 - API: Vercel Python project, root `apps/api` (`api/index.py`, `vercel.json` with a daily cron to `/v1/internal/ingest` protected by `CRON_SECRET`), or the provided Dockerfile on any container host for long-running work.
 - Database: Neon (or any Postgres with pgvector). Migrations with Alembic; seed with `python -m app.seed.seed --reset`.
+- Docker (`docker-compose.yml`, self-contained, for local and on-premise runs): `db` (pgvector/pgvector:pg17), `api` (migrates and seeds an empty database on start), `web` (Next.js standalone, `NEXT_OUTPUT=standalone` at build), `sim` (`grideye_sim.worker`, which replaces the GitHub Actions schedules and the Vercel cron: risk scenarios every 30 s, the daily simulation, the daily ingestion call). The Vercel/Neon deployment does not use these files.
 
 ## Decisions
 

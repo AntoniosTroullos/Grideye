@@ -45,6 +45,7 @@ apps/
       ai/         citation registry, 23 permission-gated tools, gap detection, providers (extractive / Anthropic)
       strategy/, briefings/, dashboards/, knowledge/, demo/, seed/
       routers/    HTTP API under /v1
+<<<<<<< Updated upstream
     migrations/   Alembic (0001..0005)
     tests/        pytest (unit, risk, data centres, live parsers, end-to-end demo flow)
   sim/            PyPSA 1.4 + HiGHS zonal market simulator (run via GitHub Actions)
@@ -52,11 +53,43 @@ apps/
     src/app/api/gx/[...path]/route.ts   BFF proxy (HttpOnly cookie -> Bearer, SSE pass-through)
 data/             reproducible public data downloaders + empirical weather & commodity summary CSVs (`data/raw/` gitignored)
 docs/             concept & alignment, product spec, architecture, data model, plan, demo script, progress
+=======
+    migrations/   Alembic
+    tests/        pytest (unit + end-to-end demo flow against Postgres)
+  web/            Next.js App Router, TypeScript, Tailwind v4, TanStack Query, Recharts, MapLibre
+    src/app/api/gx/[...path]/route.ts   backend-for-frontend proxy (HttpOnly session cookie, SSE pass-through)
+  sim/            PyPSA zonal market model; worker.py schedules it in Docker
+docker/           Postgres init scripts for docker-compose.yml
+docs/             product spec, architecture, data model, plan, demo script, progress
+>>>>>>> Stashed changes
 ```
 
 ## Live demo
 
 https://grideye-web.vercel.app (API: https://grideye-api.vercel.app; synthetic demo tenant accounts below).
+
+## Run with Docker
+
+Requirements: Docker with Compose v2.24 or later. One command starts the whole stack:
+
+```bash
+docker compose up --build -d        # first build takes a few minutes (PyPSA is large)
+```
+
+Open http://localhost:3000 and pick a demo account (below).
+
+| Container | Image | What it does |
+|---|---|---|
+| `db` | `pgvector/pgvector:pg17` | Postgres with pgvector. Data stays in the `pgdata` volume. Also holds `grideye_test` for pytest. |
+| `api` | `apps/api/Dockerfile` | Runs `alembic upgrade head`, seeds the demo tenant into an empty database (`SEED_DEMO=true`), then serves FastAPI on port 8000. |
+| `web` | `apps/web/Dockerfile` | Next.js standalone server on port 3000; proxies `/api/gx/*` to `http://api:8000`. |
+| `sim` | `apps/sim/Dockerfile` | `grideye_sim.worker`: does the jobs that GitHub Actions and Vercel Cron do for the hosted deployment. It confirms queued risk scenarios every 30 s, runs the PyPSA simulation daily at 05:30 UTC (and at start when there is no run from the last 24 h), and calls `/v1/internal/ingest` daily at 06:00 UTC. |
+
+* Optional keys (`ANTHROPIC_API_KEY`, `ENTSOE_API_TOKEN`, …) come from the repository-root `.env`. The compose file sets the database and service addresses itself, so a `.env` written for local or Neon use still works.
+* Ports bind to `127.0.0.1` only. If a port is busy, change it: `WEB_PORT=3100 API_PORT=8100 DB_PORT=5433 docker compose up -d`.
+* Logs: `docker compose logs -f api sim`. Stop: `docker compose down`. Delete all data too: `docker compose down -v`.
+* Reset the demo tenant: `docker compose exec api python -m app.seed.seed --reset`.
+* Tests: `docker compose exec api pytest -q -p no:cacheprovider` and `docker compose exec sim python -m pytest -q -p no:cacheprovider`.
 
 ## Run locally
 
@@ -109,10 +142,16 @@ cd apps/web && npm run lint && npm run typecheck && npm run build
 
 GRIDEYE is independent of the `energy-investment-platform` repository and its Vercel projects; nothing here touches them.
 
+<<<<<<< Updated upstream
 * **Database:** any managed Postgres with `pgvector` (Neon recommended). Either run `alembic upgrade head` and `python -m app.seed.seed --reset` against it, or open `GET /v1/internal/bootstrap` once on an empty DB. Auto-migrate upgrades schema revisions on first request (`AUTO_MIGRATE=false` to disable).
 * **API:** Vercel Python project with root `apps/api` (`api/index.py`, daily cron in `vercel.json`), or any container host using `apps/api/Dockerfile`.
 * **Web:** Vercel project with root `apps/web` (`GRIDEYE_API_URL` pointing to the API).
 * **PyPSA Simulation:** GitHub Actions workflows (`.github/workflows/simulate.yml` daily, `.github/workflows/risk-requests.yml` on-demand/scheduled) using `GRIDEYE_DATABASE_URL`.
+=======
+* **Database:** any managed Postgres with `pgvector` (Neon recommended). Either run `alembic upgrade head` and `python -m app.seed.seed --reset` against it, or, after deploying the API, open `GET /v1/internal/bootstrap` once: it applies migrations and seeds the demo tenant only when the database is empty (a no-op otherwise).
+* **API:** a separate Vercel project with root directory `apps/api` (`api/index.py` entrypoint, `vercel.json` adds a daily cron for live RSS ingestion), or any container host using `apps/api/Dockerfile` (it migrates on start; add `SEED_DEMO=true` to seed an empty database). Set `DATABASE_URL`, `GRIDEYE_DEMO_PASSWORD`, `CRON_SECRET`, `API_CORS_ORIGINS`, optionally `ANTHROPIC_API_KEY`.
+* **Web:** a Vercel project with root directory `apps/web`. Set `GRIDEYE_API_URL` to the API's URL.
+>>>>>>> Stashed changes
 
 ## Integrations that need credentials
 

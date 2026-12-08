@@ -101,3 +101,12 @@ def test_queued_risk_scenario_is_confirmed_against_the_base_case():
     assert len(done) == 2
     res = json.loads(done[0][0])
     assert res["vs_base"]["system_cost_meur"] > 0 and set(res["base"]["zones"]) == {"BE", "DE", "NL", "FR"}
+
+
+def test_worker_next_at_is_strictly_later_and_wraps_to_tomorrow():
+    from grideye_sim.worker import next_at
+
+    now = datetime(2026, 12, 9, 5, 30, tzinfo=UTC)
+    assert next_at("06:00", now) == datetime(2026, 12, 9, 6, 0, tzinfo=UTC)
+    assert next_at("05:30", now) == datetime(2026, 12, 10, 5, 30, tzinfo=UTC)
+    assert next_at("04:00", now) == datetime(2026, 12, 10, 4, 0, tzinfo=UTC)

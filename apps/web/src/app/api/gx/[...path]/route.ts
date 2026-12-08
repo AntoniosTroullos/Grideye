@@ -14,6 +14,9 @@ export const maxDuration = 60;
 const COOKIE = "grideye_session";
 const API = (process.env.GRIDEYE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const SAFE_SEGMENT = /^[A-Za-z0-9_.\-]+$/;
+// Secure cookies need HTTPS (browsers make an exception for localhost only). COOKIE_SECURE=false lets a production
+// build serve plain HTTP, such as the Docker stack; unset, production builds use Secure cookies.
+const SECURE_COOKIE = process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === "true" : process.env.NODE_ENV === "production";
 
 async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
   const { path } = await ctx.params;
@@ -44,7 +47,7 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
   if (joined === "auth/login" && upstream.ok) {
     const data = await upstream.json();
     const res = NextResponse.json({ user: data.user });
-    res.cookies.set(COOKIE, data.token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 12 * 3600 });
+    res.cookies.set(COOKIE, data.token, { httpOnly: true, sameSite: "lax", secure: SECURE_COOKIE, path: "/", maxAge: 12 * 3600 });
     return res;
   }
   if (joined === "auth/logout") {
