@@ -24,6 +24,31 @@ GRIDEYE turns external signals (multilingual news, official regulatory & TSO pub
 
 See [docs/PROGRESS.md](docs/PROGRESS.md) for the full changelog and [docs/CONCEPT_AND_ALIGNMENT.md](docs/CONCEPT_AND_ALIGNMENT.md) for vision, scenario architecture, and team alignment.
 
+## Hackathon Execution Plan (Brussels, Wed–Fri · 9–11 Dec 2026)
+
+Team leads: **Antonis** (alignment, checkpoints, integration & freeze) · **Mohammed** (source map, live data ingestion/processing, security & risk modeling) · **Narmin** (product direction, relevance/filter rules, financial numbers, rehearsals & submission) · **Apostolos** (end-to-end workflows, UI/UX polish & demo video).
+
+| # | Phase | Goal (done when...) | Lead | Everyone does |
+|---|---|---|---|---|
+| 0 | **Before we arrive** *(Wed <15:00)* | Team intro posted on Slack; everyone has read the Vision and Jury brief tabs | Antonis | Read the Jury brief tab before 15:00 |
+| 1 | **Meet and align** | Everyone knows each other, their role and what the jury wants (Jury brief tab walked through) | Antonis | Strengths, ways of working, chat channel, roles agreed |
+| 2 | **Checkpoint 1 + mentors** | Problem statement shown; mentor questions (Jury brief tab) answered | Antonis | Opening session; ask the 7 mentor questions |
+| 3 | **Problems and what they mean for Elia** | One page: Elia's top problems, what each means for Elia, how we solve it better (4 use cases + grid impact edge) | Antonis | Each person adds 2 problems from their field; vote the top 4 |
+| 4 | **Source map** | Sources tab complete: every data layer has a source, access, licence/terms check and owner | Mohammed | Each person fills the sources of their own field |
+| — | **Dinner** | — | All | — |
+| 5 | **Collect and process data** | Live data from every layer flowing into GridEye, labelled and de-duplicated | Mohammed | Data owners pull and clean their layers; LLM/algorithm owners run extraction, labels, merging |
+| 5b | **Product direction and filters** | Relevance and filter rules written (what matters, what stays quiet), checked with mentors | Narmin | Market experience + mentor talks; write filter rules |
+| 6 | **Checkpoint 2 + pitch workshop** | Checkpoint passed; pitch lessons noted | Antonis | Two people attend the pitch workshop; others keep building |
+| 7 | **Build workflows and channels** | All 4 use cases work end to end once: daily brief, alert bot, cases, demonstration agenda | Apostolos | Each owner builds their use case; integration on the live site |
+| — | **Lunch** | — | All | — |
+| 8 | **Feature freeze (Checkpoint 3)** *(Thu 17:00)* | Nothing new after 17:00; only fixes | Antonis | Demo the full flow to the mentor |
+| 9 | **UI and usefulness** | An analyst gets the situation at a glance and can drill down; inconsistencies flagged | Apostolos | Polish, test with a mentor, fix confusing screens |
+| 10 | **Pitch script, deck and demo video** | Deck v1, 3-min script, ~90 s recorded demo | TBD | Narmin numbers, Apostolos video, Mohammed security slide |
+| 11 | **Rehearse and buffer** | Two timed rehearsals under 3:00; Q&A bank with one answer per criterion | Narmin | Everyone rehearses their Q&A answers |
+| 12 | **Final rehearsal and submit** *(Fri <09:00)* | Deck + video submitted before 09:00 | Narmin | Last run-through; submit |
+| 13 | **Pitch and Q&A** *(Fri morning)* | Win | TBD | Presenter to be decided; everyone answers Q&A on their criterion |
+| — | **Awards** *(Fri 13:00–14:30)* | 13:00 deliberation, 14:00 awards | All | — |
+
 ## Repository layout
 
 ```
@@ -45,23 +70,14 @@ apps/
       ai/         citation registry, 23 permission-gated tools, gap detection, providers (extractive / Anthropic)
       strategy/, briefings/, dashboards/, knowledge/, demo/, seed/
       routers/    HTTP API under /v1
-<<<<<<< Updated upstream
     migrations/   Alembic (0001..0005)
-    tests/        pytest (unit, risk, data centres, live parsers, end-to-end demo flow)
-  sim/            PyPSA 1.4 + HiGHS zonal market simulator (run via GitHub Actions)
+    tests/        pytest (unit, risk, data centres, live parsers, end-to-end demo flow against Postgres)
+  sim/            PyPSA 1.4 + HiGHS zonal market simulator (GitHub Actions + Docker worker.py)
   web/            Next.js 16 App Router, React 19, TypeScript, Tailwind v4, TanStack Query, Recharts, MapLibre
     src/app/api/gx/[...path]/route.ts   BFF proxy (HttpOnly cookie -> Bearer, SSE pass-through)
 data/             reproducible public data downloaders + empirical weather & commodity summary CSVs (`data/raw/` gitignored)
-docs/             concept & alignment, product spec, architecture, data model, plan, demo script, progress
-=======
-    migrations/   Alembic
-    tests/        pytest (unit + end-to-end demo flow against Postgres)
-  web/            Next.js App Router, TypeScript, Tailwind v4, TanStack Query, Recharts, MapLibre
-    src/app/api/gx/[...path]/route.ts   backend-for-frontend proxy (HttpOnly session cookie, SSE pass-through)
-  sim/            PyPSA zonal market model; worker.py schedules it in Docker
 docker/           Postgres init scripts for docker-compose.yml
-docs/             product spec, architecture, data model, plan, demo script, progress
->>>>>>> Stashed changes
+docs/             concept & alignment, product spec, architecture, data model, plan, demo script, progress
 ```
 
 ## Live demo
@@ -142,16 +158,10 @@ cd apps/web && npm run lint && npm run typecheck && npm run build
 
 GRIDEYE is independent of the `energy-investment-platform` repository and its Vercel projects; nothing here touches them.
 
-<<<<<<< Updated upstream
-* **Database:** any managed Postgres with `pgvector` (Neon recommended). Either run `alembic upgrade head` and `python -m app.seed.seed --reset` against it, or open `GET /v1/internal/bootstrap` once on an empty DB. Auto-migrate upgrades schema revisions on first request (`AUTO_MIGRATE=false` to disable).
-* **API:** Vercel Python project with root `apps/api` (`api/index.py`, daily cron in `vercel.json`), or any container host using `apps/api/Dockerfile`.
+* **Database:** any managed Postgres with `pgvector` (Neon recommended). Either run `alembic upgrade head` and `python -m app.seed.seed --reset` against it, or open `GET /v1/internal/bootstrap` once on an empty DB (a no-op otherwise). Auto-migrate upgrades schema revisions on first request (`AUTO_MIGRATE=false` to disable).
+* **API:** Vercel Python project with root `apps/api` (`api/index.py`, daily cron in `vercel.json`), or any container host using `apps/api/Dockerfile` (migrates on start; set `SEED_DEMO=true` to seed an empty database). Set `DATABASE_URL`, `GRIDEYE_DEMO_PASSWORD`, `CRON_SECRET`, `API_CORS_ORIGINS`, optionally `ANTHROPIC_API_KEY`.
 * **Web:** Vercel project with root `apps/web` (`GRIDEYE_API_URL` pointing to the API).
-* **PyPSA Simulation:** GitHub Actions workflows (`.github/workflows/simulate.yml` daily, `.github/workflows/risk-requests.yml` on-demand/scheduled) using `GRIDEYE_DATABASE_URL`.
-=======
-* **Database:** any managed Postgres with `pgvector` (Neon recommended). Either run `alembic upgrade head` and `python -m app.seed.seed --reset` against it, or, after deploying the API, open `GET /v1/internal/bootstrap` once: it applies migrations and seeds the demo tenant only when the database is empty (a no-op otherwise).
-* **API:** a separate Vercel project with root directory `apps/api` (`api/index.py` entrypoint, `vercel.json` adds a daily cron for live RSS ingestion), or any container host using `apps/api/Dockerfile` (it migrates on start; add `SEED_DEMO=true` to seed an empty database). Set `DATABASE_URL`, `GRIDEYE_DEMO_PASSWORD`, `CRON_SECRET`, `API_CORS_ORIGINS`, optionally `ANTHROPIC_API_KEY`.
-* **Web:** a Vercel project with root directory `apps/web`. Set `GRIDEYE_API_URL` to the API's URL.
->>>>>>> Stashed changes
+* **PyPSA Simulation:** GitHub Actions workflows (`.github/workflows/simulate.yml` daily, `.github/workflows/risk-requests.yml` on-demand/scheduled) using `GRIDEYE_DATABASE_URL`, or the `sim` container in `docker-compose.yml`.
 
 ## Integrations that need credentials
 
