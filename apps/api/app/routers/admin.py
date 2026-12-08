@@ -250,6 +250,12 @@ def public_refresh(db: Session = Depends(get_db)):
 
     # Weather, congestion and gas feeds, each on its own interval, while the budget allows.
     feed_out = feeds.refresh_due(db, started + 30)
+    from ..reference import data_centres
+
+    # Data centres from OpenStreetMap: one weekly snapshot, only when the steps above left room.
+    dc_run = data_centres.refresh(db) if data_centres.due(db) and time.monotonic() - started < 20 else None
+    if dc_run:
+        feed_out = [*feed_out, {"feed": data_centres.SOURCE, "status": dc_run.status, "points": dc_run.points, "error": dc_run.error}]
     out: list[dict] = []
     noise_stats: dict = {}
     for org in db.scalars(select(Organization)):

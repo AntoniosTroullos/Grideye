@@ -4,11 +4,12 @@ import { useEffect, useRef } from "react";
 import maplibregl, { type GeoJSONSource, type Map as MLMap } from "maplibre-gl";
 import { feature } from "topojson-client";
 import type { Topology, GeometryCollection } from "topojson-specification";
+import { attachHover, evidenceBadge, mw, originBadge, PRIORITY_TONE, statusBadge, TONE, type HoverBadge, type HoverItem } from "./map-hover";
 
 export type FC = GeoJSON.FeatureCollection;
-export type InfraData = { lines?: FC; links?: FC; substations?: FC; tyndp?: FC; plants?: FC; projects?: FC; events?: FC; companies?: FC; relationships?: FC };
+export type InfraData = { lines?: FC; links?: FC; substations?: FC; tyndp?: FC; plants?: FC; projects?: FC; events?: FC; companies?: FC; relationships?: FC; dataCentres?: FC };
 /** Layer switches. Elia Group assets and Elia Group projects are their own layers; plants are split by fuel (see `fuels`). */
-export type InfraToggle = { lines: boolean; links: boolean; substations: boolean; elia: boolean; eliaProjects: boolean; tyndp: boolean; partners: boolean; events: boolean; prices: boolean };
+export type InfraToggle = { lines: boolean; links: boolean; substations: boolean; elia: boolean; eliaProjects: boolean; tyndp: boolean; partners: boolean; events: boolean; prices: boolean; dataCentres: boolean };
 /** Scenario overlay: line id -> value shown on the line (MW change or % share) and its share of the rating. */
 export type Impact = { values: Record<number, number>; pct?: Record<number, number>; unit: "MW" | "%"; bus?: { lon: number; lat: number } | null } | null;
 
@@ -39,6 +40,55 @@ export function priceColor(p: number | null | undefined) {
   return "#134e4a";
 }
 
+const GRID_SOURCE: HoverBadge = { label: "ENTSO-E map · GridKit", color: TONE.cyan, title: "ENTSO-E grid map extract via GridKit / PyPSA-Eur, CC BY 4.0" };
+const PROJECT_KIND: Record<string, string> = { offshore_hub: "Offshore hub", interconnector: "Interconnector", onshore_hvdc: "Onshore HVDC", onshore_line: "Onshore line", new_line: "New line", upgrade: "Upgrade" };
+const cap = (s: unknown) => String(s ?? "").replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+const opBadge = (op: unknown): HoverBadge[] => (op ? [{ label: String(op), color: OPERATOR_COLOR[String(op)] ?? TONE.accent, title: "Elia Group operator (assigned by location, approximate)" }] : []);
+const compact = (xs: (HoverBadge | null | undefined | false)[]) => xs.filter(Boolean) as HoverBadge[];
+
+/** What the hover card says about one feature of the infrastructure map, with its source. */
+export function describe(layer: string, p: Record<string, unknown>): HoverItem | null {
+  switch (layer) {
+    case "substations": case "elia-subs":
+      return { key: `sub:${p.id}`, title: String(p.name ?? "Substation"), value: p.kv ? `${p.kv} kV` : undefined, accent: KV_COLOR[Number(p.kv)] ?? TONE.cyan,
+        badges: compact([statusBadge(p.status), ...opBadge(p.operator), p.country ? { label: String(p.country) } : null]), source: GRID_SOURCE };
+    case "lines": case "elia-lines": case "impact": {
+      const link = p.mw != null && p.kv == null && layer === "elia-lines";
+      return { key: `${link ? "link" : "line"}:${p.id}`, title: String(p.name ?? (link ? "HVDC link" : "Line")), value: link ? mw(p.mw) : p.kv ? `${p.kv} kV` : undefined,
+        accent: link ? "#e879f9" : KV_COLOR[Number(p.kv)] ?? TONE.cyan,
+        badges: compact([statusBadge(p.status), ...opBadge(p.operator), p.km ? { label: `${Number(p.km).toFixed(0)} km` } : null, p.delta != null ? { label: String(p.label), color: TONE.accent, title: "Scenario result (model screening)" } : null]), source: GRID_SOURCE };
+    }
+    case "links":
+      return { key: `link:${p.id}`, title: String(p.name ?? "HVDC link"), value: mw(p.mw), accent: "#e879f9",
+        badges: compact([statusBadge(p.status), ...opBadge(p.operator), p.km ? { label: `${Number(p.km).toFixed(0)} km` } : null]), source: GRID_SOURCE };
+    case "plants": {
+      const g = String(p.group ?? fuelGroup(String(p.fuel)));
+      return { key: `plant:${p.id}`, title: String(p.name ?? "Power plant"), value: mw(p.capacity_mw), accent: FUEL_COLOR[g],
+        badges: compact([{ label: String(p.fuel ?? g), color: FUEL_COLOR[g] }, { label: "Operating (2021)", color: TONE.ok, title: "Listed as operating in the WRI database, data to 2021" }, p.country ? { label: String(p.country) } : null]),
+        source: { label: "WRI GPPD", color: TONE.muted, title: "Global Power Plant Database (WRI, 2021), CC BY 4.0" } };
+    }
+    case "projects":
+      return { key: `project:${p.key}`, title: String(p.name), accent: "#f59e0b",
+        badges: compact([statusBadge(p.stage), { label: PROJECT_KIND[String(p.kind)] ?? cap(p.kind) }, Number(p.events) > 0 ? { label: `${p.events} events (90 d)`, color: TONE.blue } : null]),
+        source: { label: "Elia project pages", color: OPERATOR_COLOR.Elia, title: "Public reference (elia.be, TYNDP, EU PCI list); stage as publicly reported" } };
+    case "tyndp": case "elia-tyndp":
+      return { key: `tyndp:${p.id}`, title: `TYNDP project ${p.tyndp_id ?? ""}`.trim() + (p.kind ? ` · ${PROJECT_KIND[String(p.kind)] ?? cap(p.kind)}` : ""), value: p.kv ? `${p.kv} kV` : undefined, accent: "#94a3b8",
+        badges: compact([statusBadge(p.status), ...opBadge(p.operator), p.build_year ? { label: `Built ${p.build_year}` } : null]),
+        source: { label: "ENTSO-E TYNDP 2020", color: TONE.muted } };
+    case "companies":
+      return { key: `company:${p.id}`, title: String(p.name), accent: REL_COLOR[String(p.relationship)] ?? TONE.muted,
+        badges: compact([{ label: cap(p.relationship), color: REL_COLOR[String(p.relationship)] }, p.country ? { label: String(p.country) } : null]), source: originBadge(p.data_origin) ?? undefined };
+    case "events":
+      return { key: `event:${p.id}`, title: String(p.title), accent: PRIORITY_TONE[String(p.priority)] ?? TONE.muted,
+        badges: compact([p.priority ? { label: String(p.priority), color: PRIORITY_TONE[String(p.priority)] } : null, evidenceBadge(p.status)]), source: originBadge(p.data_origin) ?? undefined };
+    case "data-centres":
+      return { key: `dc:${p.id}`, title: String(p.name ?? "Data centre (unnamed)"), value: mw(p.mw), accent: "#67e8f9",
+        badges: compact([statusBadge(p.status), p.operator && p.operator !== p.name ? { label: String(p.operator), color: TONE.accent } : null, p.country ? { label: String(p.country) } : null]),
+        source: { label: "OpenStreetMap", color: TONE.ok, title: "© OpenStreetMap contributors, ODbL 1.0" } };
+  }
+  return null;
+}
+
 export function InfraMap({ data, show, fuels, impact, prices, center, onSelect, onMapClick }: {
   data: InfraData; show: InfraToggle; fuels: string[]; impact?: Impact; prices?: Record<string, number | null>;
   center?: { lon: number; lat: number; z?: number } | null;
@@ -60,7 +110,7 @@ export function InfraMap({ data, show, fuels, impact, prices, center, onSelect, 
     });
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     m.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
-    m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: "Grid: ENTSO-E map extract via GridKit/PyPSA-Eur (CC BY 4.0) · Plants: WRI GPPD (CC BY 4.0) · Basemap: Natural Earth" }), "bottom-right");
+    m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: "Grid: ENTSO-E map extract via GridKit/PyPSA-Eur (CC BY 4.0) · Plants: WRI GPPD (CC BY 4.0) · Data centres: © OpenStreetMap contributors (ODbL) · Basemap: Natural Earth" }), "bottom-right");
     // Start with the attribution folded into its (i) button so it does not cover the map.
     m.once("load", () => m.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"));
     map.current = m;
@@ -71,7 +121,7 @@ export function InfraMap({ data, show, fuels, impact, prices, center, onSelect, 
       m.addLayer({ id: "land", type: "fill", source: "countries", paint: { "fill-color": "#0a111d" } });
       m.addLayer({ id: "price-fill", type: "fill", source: "countries", paint: { "fill-color": ["coalesce", ["feature-state", "color"], "#0a111d"], "fill-opacity": ["case", ["boolean", ["feature-state", "priced"], false], 0.32, 0] } });
       m.addLayer({ id: "borders", type: "line", source: "countries", paint: { "line-color": "#2a3650", "line-width": 0.8 } });
-      for (const k of ["lines", "links", "substations", "tyndp", "elia-tyndp", "elia-lines", "elia-subs", "plants", "projects", "relationships", "companies", "events", "impact", "impact-bus"]) m.addSource(k, { type: "geojson", data: EMPTY });
+      for (const k of ["lines", "links", "substations", "tyndp", "elia-tyndp", "elia-lines", "elia-subs", "plants", "projects", "relationships", "companies", "events", "impact", "impact-bus", "data-centres"]) m.addSource(k, { type: "geojson", data: EMPTY });
 
       m.addLayer({ id: "tyndp", type: "line", source: "tyndp", paint: { "line-color": "#94a3b8", "line-width": 1.6, "line-dasharray": [2, 2], "line-opacity": 0.7 } });
       m.addLayer({ id: "elia-tyndp", type: "line", source: "elia-tyndp", paint: { "line-color": OP_EXPR, "line-width": 2.6, "line-dasharray": [2, 1.5], "line-opacity": 0.95 } });
@@ -101,15 +151,21 @@ export function InfraMap({ data, show, fuels, impact, prices, center, onSelect, 
       m.addLayer({ id: "companies-label", type: "symbol", source: "companies", minzoom: 5.5, layout: { "text-field": ["get", "name"], "text-size": 10.5, "text-offset": [0, 1.2], "text-anchor": "top", "text-font": ["Open Sans Regular"] },
         paint: { "text-color": "#cbd5e1", "text-halo-color": "#04070d", "text-halo-width": 1.2 } });
       m.addLayer({ id: "projects", type: "circle", source: "projects", paint: { "circle-radius": 8, "circle-color": "rgba(245,158,11,0.15)", "circle-stroke-color": "#f59e0b", "circle-stroke-width": 2 } });
+      // Data centres: white points with a cyan glow, as large loads stand out on OpenGridWorks.
+      m.addLayer({ id: "data-centres-glow", type: "circle", source: "data-centres", paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 5, 10, 12], "circle-color": "#22d3ee", "circle-opacity": 0.18, "circle-blur": 0.8 } });
+      m.addLayer({ id: "data-centres", type: "circle", source: "data-centres", paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 2.2, 10, 5.5], "circle-color": ["match", ["get", "status"], "existing", "#f8fafc", "#04070d"],
+        "circle-stroke-color": "#67e8f9", "circle-stroke-width": 1.4 } });
       m.addLayer({ id: "events", type: "circle", source: "events", paint: { "circle-radius": 6, "circle-color": PRIORITY_COLOR, "circle-opacity": 0.35, "circle-stroke-color": PRIORITY_COLOR, "circle-stroke-width": 1.5 } });
       m.addLayer({ id: "impact-bus", type: "circle", source: "impact-bus", paint: { "circle-radius": 11, "circle-color": "rgba(139,124,246,0.25)", "circle-stroke-color": "#8b7cf6", "circle-stroke-width": 3 } });
 
-      const clickable = ["elia-subs", "substations", "plants", "projects", "companies", "events", "links", "elia-lines", "lines", "elia-tyndp", "tyndp", "impact"];
+      const clickable = ["data-centres", "elia-subs", "substations", "plants", "projects", "companies", "events", "links", "elia-lines", "lines", "elia-tyndp", "tyndp", "impact"];
       const kindOf: Record<string, string> = { impact: "lines", "elia-subs": "substations", "elia-tyndp": "tyndp", "elia-lines": "elia-lines" };
       for (const id of clickable) {
         m.on("mouseenter", id, () => (m.getCanvas().style.cursor = "pointer"));
         m.on("mouseleave", id, () => (m.getCanvas().style.cursor = ""));
       }
+      attachHover(m, clickable, describe);
       m.on("click", (e) => {
         const hits = m.queryRenderedFeatures(e.point, { layers: clickable.filter((l) => m.getLayer(l)) });
         const f = hits[0];
@@ -142,6 +198,7 @@ export function InfraMap({ data, show, fuels, impact, prices, center, onSelect, 
       set("companies", d.companies, s.partners);
       set("relationships", d.relationships, s.partners);
       set("events", d.events, s.events);
+      set("data-centres", d.dataCentres, s.dataCentres);
       mm.setLayoutProperty("lines-glow", "visibility", s.lines ? "visible" : "none");
       // Scenario overlay: copy the affected line geometries with their values.
       if (im && d.lines) {
