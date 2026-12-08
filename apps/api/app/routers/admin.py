@@ -222,6 +222,21 @@ def _elia_catalog(db: Session, fluvius: bool = False) -> dict:
     return {"status": run.status, "datasets": run.points, "error": run.error}
 
 
+@router.get("/internal/data-centres")
+def refresh_data_centres(db: Session = Depends(get_db)):
+    """Take the weekly OpenStreetMap data-centre snapshot on its own, with the whole function time for Overpass.
+
+    No credentials, like /internal/refresh: it does nothing while the last snapshot is fresh.
+    """
+    from ..reference import data_centres
+
+    if not data_centres.due(db):
+        last = data_centres.last_run(db)
+        return {"refreshed": False, "detail": "Snapshot is fresh; it refreshes weekly.", "status": last.status if last else None, "points": last.points if last else 0}
+    r = data_centres.refresh(db)
+    return {"refreshed": True, "status": r.status, "points": r.points, "error": r.error}
+
+
 @router.get("/internal/refresh")
 def public_refresh(db: Session = Depends(get_db)):
     """Refresh public data (market series, live news sources) without credentials, each on its own interval (market every 25 min, feeds as often as their sources publish).
@@ -252,8 +267,9 @@ def public_refresh(db: Session = Depends(get_db)):
     feed_out = feeds.refresh_due(db, started + 30)
     from ..reference import data_centres
 
-    # Data centres from OpenStreetMap: one weekly snapshot, only when the steps above left room.
-    dc_run = data_centres.refresh(db) if data_centres.due(db) and time.monotonic() - started < 20 else None
+    # Data centres from OpenStreetMap: one weekly snapshot, one Overpass instance, only when the steps above left room.
+    dc_run = data_centres.refresh(db, fetcher=lambda: data_centres.fetch(timeout=20, endpoints=data_centres.ENDPOINTS[:1])) \
+        if data_centres.due(db) and time.monotonic() - started < 10 else None
     if dc_run:
         feed_out = [*feed_out, {"feed": data_centres.SOURCE, "status": dc_run.status, "points": dc_run.points, "error": dc_run.error}]
     out: list[dict] = []
