@@ -225,3 +225,12 @@ First pass on the map so it shows real events from around the world, listed as w
 ## Backend organised into reviewable sections (2026-12-06)
 
 Documentation only, no code moved. [`apps/api/README.md`](../apps/api/README.md) is the backend map: six sections (finance & economics, data sources & pipeline, intelligence & AI, grid & scenario modelling, signals & alerts, platform core) with proposed owners. Every backend package and `apps/sim` has a `README.md` (purpose, files, endpoints, tests, owner); `app/finance/README.md` also lists review points on `finance-v1`. `.github/CODEOWNERS` is a commented template until teammates are collaborators and their GitHub usernames are filled in.
+## Estimated load per substation (2026-12-08)
+
+Scenarios no longer spread each country's demand equally over its substations.
+
+- **`load-allocation-v1`** (`app/infra/load_allocation.py`): hybrid top-down downscaling after PyPSA-Eur. The country total (live measured load where stored) goes first to known large loads (data centres with a mapped MW figure: MW x 0.5 utilisation x 1.36 PUE), then 40% by population and 60% by an economic-activity proxy (population^1.15) over each substation's catchment. It always sums to the total. In Belgium the Brussels substation (Drogenbos) now carries about 16% of demand instead of an equal 1/57.
+- **Population** from GeoNames cities1000 (CC BY 4.0), bundled as `app/infra/data/population_points.json` (30,000 places in the 11 modelled countries) and rebuilt with `scripts/build_population_points.py`.
+- **Scenario runs** (`dcflow-gridkit-v1`) use it for every country; results carry `load_model` (version, definition, point loads) and per-country `load_allocation`. A substation outage now cuts off the load that substation really serves in the model, so Brussels-area outages are larger and coastal ones smaller than before. The stylised baseline has more overloaded lines in France (Paris load now concentrated); Belgium's baseline overloads went from 2 to 1.
+- **API**: `GET /v1/infra/load?country=BE[&total_mw=]` returns the estimated MW, share, population served and point loads per substation, with definition, assumptions and limitations.
+- Not yet: NUTS3 GDP (Eurostat is not reachable from the build sandbox), industrial sites as point loads, hourly sector profiles, calibration against Fluvius and DemandRegio, and the synthetic 10-bus model (`dcpf-synthetic-v1`) keeps its fixed shares. Research and plan: the "Estimating regional electricity load for GRIDEYE" doc.

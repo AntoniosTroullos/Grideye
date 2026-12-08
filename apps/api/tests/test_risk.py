@@ -122,3 +122,17 @@ def test_pypsa_confirmation_is_queued_with_a_zonal_translation(db, client, as_us
     net = network()
     inner = next(br[1] for br in net.branches if br[0] == "line" and len(net.branch_info(net.line_pos[br[1]])["countries"]) == 1)
     assert client.post("/v1/risk/scenario/pypsa", json={"disruption": "line_outage", "line_id": inner}, headers=h).status_code == 422
+
+
+def test_simulation_uses_load_allocation():
+    from app.infra import load_allocation as la
+    from app.infra.network import network
+    from app.risk.simulate import run
+
+    net = network()
+    bus = next(b for b in net.bus_ids if net.buses[b]["name"] == "Drogenbos")
+    out = run({"disruption": "substation_outage", "bus_id": bus, "duration_hours": 1})
+    assert out["load_model"]["version"] == la.VERSION and out["baseline"]["countries"]["BE"]["load_allocation"] == la.VERSION
+    # Brussels' substation carries far more than an equal share of Belgian demand, so its outage cuts off more than an equal split would.
+    be = out["baseline"]["countries"]["BE"]["demand_mw"]
+    assert out["risk"]["unserved_mw"] > 2 * be / len(la.shares("BE"))
