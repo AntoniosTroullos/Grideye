@@ -11,7 +11,7 @@ from ..auth.service import get_principal
 from ..core.db import get_db
 from ..core.models import SimRequest
 from ..core.settings import get_settings
-from ..risk import builder, delay, radar, simulate, zonal
+from ..risk import builder, delay, radar, simulate, social, zonal
 from .common import iso
 
 router = APIRouter(tags=["risk"])
@@ -29,6 +29,13 @@ def risk_threats(days: int = 120, p: Principal = Depends(get_principal), db: Ses
     """Sabotage, theft, drone, cyber and subsea-cable items in the region, with the nearest project and substation."""
     p.require("events:read")
     return radar.threats(db, p.org_id, max(7, min(days, 730)))
+
+
+@router.get("/risk/social-pulse")
+def risk_social_pulse(days: int = 90, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Unverified community & institutional social listening pulse per tracked project (social-pulse-v1; never corroborates)."""
+    p.require("events:read")
+    return social.social_pulse(db, p.org_id, max(7, min(days, 365)))
 
 
 class Waypoint(BaseModel):

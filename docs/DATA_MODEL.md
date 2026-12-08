@@ -157,6 +157,7 @@ Every KPI tile shows its unit and this definition on hover. Window = the global 
 | `zonal-map-v1` | `risk/zonal.py` | node-level disruption to zonal PyPSA changes; what cannot be represented is refused or stated in `mapping_note` |
 | `scenario-builder-v1` | `risk/builder.py` | event exposure (assets within a radius, what-if proposals by risk category; exposure is not failure) and rule-based plain-language to scenario parameters, each with its reason |
 | `siting-v1` | `risk/radar.py` | corridor screen: per waypoint, located risk signals within the radius (no recency decay), same 0-100 shape; Natura 2000 and flood layers not connected yet |
+| `social-pulse-v1` | `risk/social.py` | unverified community & institutional social chatter pulse per tracked project: 0-100 = 100(1 - exp(-S/6)) over `SourceDocument(category="social")` with 30 d recency half-life and 1.5x weight on opposition/permit/sabotage/cyber tags; `corroborates = false` (`scoring-v2`), zero personal usernames, optional what-if delay stress prompt (`GET /v1/risk/social-pulse`) |
 
 
 ## Live grid series

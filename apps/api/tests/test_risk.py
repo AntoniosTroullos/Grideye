@@ -158,3 +158,57 @@ def test_delay_impact_and_scenario_compare_endpoints(db, client, as_user):
         headers=h,
     )
     assert cmp.status_code == 200 and cmp.json()["engine_version"] == "finance-v2" and cmp.json()["scenarios"][1]["delta_vs_first"]["npv_m_eur"] < 0
+
+
+def test_social_pulse_tracks_opposition_chatter_without_corroborating(db, client, as_user):
+    from app.core.models import Source, SourceDocument
+
+    org = db.scalar(select(Organization).order_by(Organization.id))
+    src = db.scalar(select(Source).where(Source.org_id == org.id, Source.category == "social"))
+    if src is None:
+        src = Source(org_id=org.id, key="test-reddit-social", name="Reddit BE", publisher="Reddit", category="social", adapter="reddit", trust_tier=4)
+        db.add(src)
+        db.flush()
+
+    now = utcnow()
+    for i, title in enumerate([
+        "Residents organize protest and petition against Ventilus high-voltage corridor",
+        "Local action group discusses new Ventilus permit appeal in West Flanders",
+    ]):
+        db.add(
+            SourceDocument(
+                org_id=org.id,
+                source_id=src.id,
+                url=f"https://www.reddit.com/r/belgium/comments/socialtest{i}/",
+                canonical_url=f"https://www.reddit.com/r/belgium/comments/socialtest{i}/",
+                title=title,
+                summary="Community discussion thread",
+                content=title,
+                publisher="r/belgium",
+                author=None,
+                language="en",
+                published_at=now - timedelta(days=i + 1),
+                content_hash=f"socialpulsehash{i:060d}",
+                is_independent=True,
+                trust_tier=4,
+                category="social",
+                data_origin="live",
+            )
+        )
+    db.commit()
+
+    h = as_user("pieter.claes")
+    res = client.get("/v1/risk/social-pulse?days=90", headers=h)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["version"] == "social-pulse-v1" and body["data_origin"] == "social_unverified"
+    assert len(body["impact_channels"]) == 5
+    v = next(p for p in body["projects"] if p["project_key"] == "ventilus")
+    assert v["corroborates"] is False and v["post_count"] >= 2 and v["recent_14d_count"] >= 2
+    assert "r/belgium" in v["communities"] and v["pulse_index"]["value"] > 0
+    assert v["suggested_stress_test"] is not None and v["suggested_stress_test"]["extra_delay_months"] >= 6
+
+    # Radar surfaces social_pulse alongside verified signals without treating social as confirmed evidence.
+    rad = client.get("/v1/risk/radar?days=90", headers=h).json()
+    rv = next(p for p in rad["projects"] if p["key"] == "ventilus")
+    assert rv["social_pulse"]["corroborates"] is False and rv["social_pulse"]["post_count"] >= 2

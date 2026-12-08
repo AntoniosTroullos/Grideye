@@ -69,6 +69,16 @@ Each notification gets delivery rows per channel from the recipient's preference
 
 Per-organization logistic regression over hashed text features, stored in `ml_models` (weights, threshold, model card). `pipeline.run_source` scores new events before alerts; the cron, the public refresh and every `/events/{id}/feedback` call retrain it. Queries for feeds, map, briefs, dashboards, strategy matches and the assistant's tools exclude `events.is_noise`.
 
+## Social listening & community pulse (`app/risk/social.py`, `social-pulse-v1`)
+
+Social media and community news affect transmission operators through five documented channels: (1) local opposition escalating into permit appeals and CAPEX-exposed delays, (2) copycat physical/hybrid threats near substations and corridors, (3) early crowd detection ahead of national press, (4) misinformation and DER/tariff friction, and (5) political/investor scrutiny.
+
+GRIDEYE separates social listening from verified evidence by design:
+
+- **Connectors (`ingestion/adapters.py`):** `RedditAdapter` (official OAuth Data API, free script app; stores only `r/<community>`, never usernames), `XAdapter` (paid API v2, enforces `from:<institution>` queries only), and `NotConnectedAdapter` for Meta until licensed.
+- **Evidence wall (`scoring-v2`):** documents with `category = "social"` never count as independent publishers, never corroborate, and never confirm an event.
+- **Community pulse (`GET /v1/risk/social-pulse` + attached to `/v1/risk/radar`):** `social-pulse-v1` computes a separate 0–100 recency-weighted chatter velocity index (30-day half-life, 1.5× weight on opposition/permit/sabotage/cyber tags) per tracked Elia Group project, reports connector status honestly, and surfaces an optional what-if delay stress prompt (e.g., `+6 mo permit appeal delay` into `Delay & budget`) when unverified opposition chatter is active or surging — without ever modifying verified `risk_index` or treating rumours as fact.
+
 ## Market simulation (`apps/sim`)
 
 **Live grid** (`app/market/grid.py`, `/v1/grid/live`): reads the stored Energy-Charts and Elexon series, builds hourly frames per zone (mix, price, load, flows per neighbour), computes `grid-carbon-v1` intensities and orients flows onto the drawn interconnections. The web page reuses the simulation map component with observed values.

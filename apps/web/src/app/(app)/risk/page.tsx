@@ -16,12 +16,29 @@ type Signal = {
   categories: Record<string, string[]>; top_category: string | null; permit_stage: string | null; permit_stage_label: string | null; weight: number; reason: string;
   lat?: number | null; lon?: number | null;
 };
+type SocialPost = { id: number; event_id: number | null; title: string; publisher: string; url: string; published_at: string; categories: string[]; permit_stage: string | null; status: string };
+type SocialPulseItem = {
+  version: string; data_origin: string; corroborates: boolean; project_key: string; project_name: string; operator: string;
+  pulse_index: { value: number; level: string; unit: string; reason: string };
+  post_count: number; recent_14d_count: number; communities: string[];
+  categories: { key: string; label: string; count: number }[];
+  suggested_stress_test: { label: string; extra_delay_months: number; reason: string } | null;
+  recent_posts: SocialPost[]; evidence_note: string;
+};
+type SocialPulseOverview = {
+  version: string; scoring_rule: string; data_origin: string; days: number; definition: string; privacy: string;
+  impact_channels: { key: string; label: string; horizon: string; mechanism: string; grideye_link: string }[];
+  connectors: { key: string; name: string; adapter: string; is_active: boolean; connected: boolean; item_count: number; last_fetched_at: string | null; last_error: string | null; note: string }[];
+  totals: { total_posts: number; recent_14d_posts: number; distinct_communities: number; communities: string[]; surging_projects: number; active_projects: number; connected_sources: number; configured_sources: number };
+  projects: SocialPulseItem[];
+};
 type Project = {
   key: string; name: string; kind: string; stage: string; operator: string; description: string; refs: string[]; data_origin: string;
   risk_index: { value: number; level: string; unit: string; reason: string };
   categories: { key: string; label: string; weight: number; share: number }[];
   permit_stage: { value: string; label: string; as_reported_by: number; published_at: string | null; status: string } | null;
   signals: Signal[]; signal_count: number;
+  social_pulse?: SocialPulseItem;
 };
 type Radar = {
   version: string; taxonomy_version: string; days: number; definition: string; note: string; projects: Project[];
@@ -33,8 +50,8 @@ type SitingPoint = { i: number; lat: number; lon: number; score: { value: number
   nearest_substation: { name: string; distance_km: number } | null };
 type Siting = { version: string; score: { value: number; level: string; reason: string }; points: SitingPoint[]; layers: Record<string, string>; definition: string };
 
-const LEVEL_TONE: Record<string, "crit" | "warn" | "blue" | "neutral"> = { high: "crit", elevated: "warn", low: "blue", quiet: "neutral" };
-const METER_TONE: Record<string, "crit" | "warn" | "cyan" | "ok"> = { high: "crit", elevated: "warn", low: "cyan", quiet: "ok" };
+const LEVEL_TONE: Record<string, "crit" | "warn" | "blue" | "neutral"> = { high: "crit", elevated: "warn", low: "blue", quiet: "neutral", surging: "warn", active: "warn", watch: "blue" };
+const METER_TONE: Record<string, "crit" | "warn" | "cyan" | "ok"> = { high: "crit", elevated: "warn", low: "cyan", quiet: "ok", surging: "warn", active: "warn", watch: "cyan" };
 const LADDER = ["public_inquiry", "permit_granted", "appeal_filed", "appeal_rejected", "suspended", "annulled"];
 
 // Illustrative corridors for the siting screen: city waypoints, not Elia route plans.
@@ -45,7 +62,7 @@ const ROUTES: Record<string, { label: string; route: { lat: number; lon: number 
 };
 
 export default function RiskRadarPage() {
-  const [tab, setTab] = useState<"radar" | "delay" | "threats" | "siting" | "lab">("radar");
+  const [tab, setTab] = useState<"radar" | "delay" | "social" | "threats" | "siting" | "lab">("radar");
   const [days, setDays] = useState("180");
   const [delayProject, setDelayProject] = useState("ventilus");
   const openDelay = (key: string) => {
@@ -56,11 +73,12 @@ export default function RiskRadarPage() {
     <Page
       title="Project Risk Radar"
       subtitle="What could delay Elia Group's build projects, how sure we are, and where to look first. Public news, court and permit decisions, read every day."
-      actions={tab === "radar" || tab === "delay" ? <Select label="Window" value={days} onChange={setDays} options={["30", "90", "180", "365"].map((d) => ({ value: d, label: `Last ${d} days` }))} /> : undefined}
+      actions={tab === "radar" || tab === "delay" || tab === "social" ? <Select label="Window" value={days} onChange={setDays} options={["30", "90", "180", "365"].map((d) => ({ value: d, label: `Last ${d} days` }))} /> : undefined}
     >
-      <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ value: "radar", label: "Projects" }, { value: "delay", label: "Delay & budget" }, { value: "threats", label: "Threats near assets" }, { value: "siting", label: "Corridor siting" }, { value: "lab", label: "Scenario lab" }]} /></div>
+      <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ value: "radar", label: "Projects" }, { value: "delay", label: "Delay & budget" }, { value: "social", label: "Social pulse" }, { value: "threats", label: "Threats near assets" }, { value: "siting", label: "Corridor siting" }, { value: "lab", label: "Scenario lab" }]} /></div>
       {tab === "radar" && <RadarView days={days} onOpenDelay={openDelay} />}
       {tab === "delay" && <DelayBudgetView key={`${delayProject}-${days}`} projectKey={delayProject} onSelectProject={setDelayProject} days={days} />}
+      {tab === "social" && <SocialPulseView days={days} onOpenDelay={openDelay} />}
       {tab === "threats" && <ThreatsView />}
       {tab === "siting" && <SitingView />}
       {tab === "lab" && <ScenarioLab />}
@@ -117,6 +135,20 @@ function ProjectCard({ p, onOpenDelay }: { p: Project; onOpenDelay: (key: string
             {p.categories.map((c) => <Badge key={c.key} tone={c.key === "sabotage_physical" || c.key === "cyber_hybrid" ? "warn" : "neutral"} title={`Share of this project's risk weight: ${Math.round(c.share * 100)}%`}>{c.label} {Math.round(c.share * 100)}%</Badge>)}
           </div>
         )}
+        {p.social_pulse && p.social_pulse.post_count > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-1.5 rounded border border-warn/30 bg-warn/5 px-2.5 py-1.5 text-[11.5px]">
+            <div className="flex flex-wrap items-center gap-1.5" title={p.social_pulse.pulse_index.reason}>
+              <span className="font-semibold uppercase text-warn">UNVERIFIED</span>
+              <span className="text-text">Community pulse: {p.social_pulse.pulse_index.level} ({p.social_pulse.pulse_index.value})</span>
+              <span className="text-faint">· {p.social_pulse.post_count} post(s) in {p.social_pulse.communities.join(", ")} (never corroborates)</span>
+            </div>
+            {p.social_pulse.suggested_stress_test && (
+              <Button size="sm" variant="ghost" onClick={() => onOpenDelay(p.key)} title={p.social_pulse.suggested_stress_test.reason}>
+                {p.social_pulse.suggested_stress_test.label}
+              </Button>
+            )}
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-faint"><OriginBadge o={p.data_origin} /> project facts as publicly reported · {p.refs.map((r, i) => <a key={r} className="text-blue hover:underline" href={r} target="_blank" rel="noreferrer">source {i + 1}</a>)}</div>
       </div>
       {p.signals.length ? (
@@ -155,6 +187,109 @@ function SignalRow({ s }: { s: Signal }) {
       <Link href={`/events/${s.id}`} className="mt-0.5 block font-medium hover:underline">{s.title}</Link>
       <p className="text-[10.5px] text-faint" title={Object.entries(s.categories).map(([k, v]) => `${k}: ${v.join(", ")}`).join(" · ")}>Weight {s.weight}: {s.reason}</p>
     </div>
+  );
+}
+
+function SocialPulseView({ days, onOpenDelay }: { days: string; onOpenDelay: (key: string) => void }) {
+  const q = useApi<SocialPulseOverview>(`risk/social-pulse?days=${days}`);
+  return (
+    <Q q={q} rows={6}>
+      {(d) => (
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Kpi label="Social posts (unverified)" value={d.totals.total_posts} unit={`last ${d.days} days`} definition="Community & institutional social posts naming tracked projects. Under scoring-v2, social posts never corroborate or confirm facts." />
+            <Kpi label="Recent 14d velocity" value={d.totals.recent_14d_posts} unit="posts in last 14 days" tone={d.totals.recent_14d_posts > 0 ? "warn" : null} definition="Short-window community chatter velocity used as an early opposition/security lead indicator." />
+            <Kpi label="Active / surging projects" value={d.totals.active_projects + d.totals.surging_projects} unit={`of ${d.projects.length} tracked`} tone={d.totals.surging_projects > 0 ? "warn" : null} definition="Projects with unverified community pulse >= 30 (social-pulse-v1). Not a probability of delay." />
+            <Kpi label="Connected social feeds" value={d.totals.connected_sources} unit={`of ${d.totals.configured_sources} configured`} definition="Official community/institutional social APIs currently connected with credentials (Reddit free OAuth / X institutional / Meta off until licensed)." />
+          </div>
+          <p className="text-[11.5px] text-faint">
+            <span className="font-semibold uppercase text-warn">UNVERIFIED LEAD SIGNAL ONLY · </span>
+            {d.definition} {d.privacy}
+          </p>
+          <Card title="Social listening connectors (communities & institutions only)" bodyClass="p-0">
+            {d.connectors.length ? (
+              <div className="divide-y divide-line">
+                {d.connectors.map((c) => (
+                  <div key={c.key} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-[12px]">
+                    <div>
+                      <span className="font-medium">{c.name}</span>
+                      <span className="ml-1.5 text-[11px] text-faint">({c.adapter})</span>
+                      <p className="text-[11px] text-faint">{c.note}</p>
+                    </div>
+                    <Badge tone={c.connected ? "blue" : "neutral"}>{c.connected ? `connected · ${c.item_count} items` : "not connected"}</Badge>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="px-3.5 py-2.5 text-[12px] text-faint">No social sources configured in this tenant.</p>
+            )}
+          </Card>
+          <div className="grid gap-3 xl:grid-cols-2">
+            {d.projects.map((p) => (
+              <Card
+                key={p.project_key}
+                title={<span>{p.project_name}<span className="ml-1.5 text-[11.5px] font-normal text-faint">{p.operator}</span></span>}
+                actions={
+                  <div className="flex items-center gap-1.5">
+                    <Badge tone={LEVEL_TONE[p.pulse_index.level] ?? "neutral"} title={p.pulse_index.reason}>UNVERIFIED · {p.pulse_index.level} · {p.pulse_index.value}</Badge>
+                    {p.suggested_stress_test && (
+                      <Button size="sm" variant="ghost" onClick={() => onOpenDelay(p.project_key)} title={p.suggested_stress_test.reason}>
+                        {p.suggested_stress_test.label}
+                      </Button>
+                    )}
+                  </div>
+                }
+                bodyClass="p-0"
+              >
+                <div className="space-y-2 px-3.5 py-2.5 text-[12px]">
+                  <div title={p.pulse_index.reason}><Meter value={p.pulse_index.value} tone={METER_TONE[p.pulse_index.level] ?? "ok"} /></div>
+                  <p className="text-[11.5px] text-muted">{p.pulse_index.reason}</p>
+                  {p.communities.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {p.communities.map((c) => <Badge key={c} tone="neutral">{c}</Badge>)}
+                      {p.categories.map((cat) => <Badge key={cat.key} tone="warn">{cat.label} ({cat.count})</Badge>)}
+                    </div>
+                  )}
+                  <p className="text-[10.5px] text-faint">{p.evidence_note}</p>
+                </div>
+                {p.recent_posts.length > 0 && (
+                  <div className="border-t border-line divide-y divide-line">
+                    {p.recent_posts.map((post) => (
+                      <div key={post.id} className="px-3.5 py-2 text-[11.5px]">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-faint">
+                          <span className="font-semibold uppercase text-warn">UNVERIFIED</span>
+                          <Badge tone="neutral">{post.publisher}</Badge>
+                          <span>{ago(post.published_at)}</span>
+                        </div>
+                        {post.event_id ? (
+                          <Link href={`/events/${post.event_id}`} className="mt-0.5 block font-medium hover:underline">{post.title}</Link>
+                        ) : (
+                          <a href={post.url} target="_blank" rel="noreferrer" className="mt-0.5 block font-medium hover:underline">{post.title}</a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            ))}
+          </div>
+          <Card title="How social media & community news impact the grid (5 TSO risk channels)" bodyClass="p-0">
+            <div className="divide-y divide-line">
+              {d.impact_channels.map((ch) => (
+                <div key={ch.key} className="px-3.5 py-2.5 text-[12px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium">{ch.label}</span>
+                    <Badge tone="neutral">{ch.horizon}</Badge>
+                  </div>
+                  <p className="mt-0.5 text-[11.5px] text-muted">{ch.mechanism}</p>
+                  <p className="mt-0.5 text-[11px] text-faint">GRIDEYE workflow: {ch.grideye_link}</p>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+      )}
+    </Q>
   );
 }
 
