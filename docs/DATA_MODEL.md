@@ -139,7 +139,8 @@ Every KPI tile shows its unit and this definition on hover. Window = the global 
 |---|---|---|
 | `scoring-v2` | `intel/scoring.py` | evidence, severity, relevance, urgency, priority. v2 (2026-12-06): documents from `social` sources never count as independent publishers, so social posts alone stay *unverified* |
 | `rules-v1` | `intel/implications.py`, `knowledge/extract.py`, `briefings/service.py` | role implications, note extraction, briefs |
-| `finance-v1` | `finance/engine.py` | NPV, IRR, payback, sensitivity |
+| `finance-v1` / `finance-v2` | `finance/engine.py` | NPV, IRR, payback, sensitivity; v2 adds CAPEX equipment-shock breakdown (`capex_breakdown_m_eur`), optional `disruption_cost_m_eur` and multi-scenario comparison (`POST /v1/scenarios/compare`) |
+| `delay-v1` / `delay-cost-v1` | `risk/delay.py`, `finance/engine.py` | rule-based signal-to-delay screening (`delay-v1`: permit ladder + risk-radar categories -> base/stressed/severe months & equipment shock bounds with reasons) chained into deterministic Baseline vs Risk vs Mitigated CAPEX/NPV/BCR and explicit user-weight expected exposure (`delay-cost-v1`, never LLM probabilities) |
 | `dcpf-synthetic-v1` | `engineering/dcpf.py` | network scenarios |
 | `grideye-extractive-v1` | `ai/assistant.py` | offline answer composer |
 | `noise-v1` | `ml/noise.py` | news noise classifier: features, weak labels, threshold, guardrails |
@@ -157,6 +158,7 @@ Every KPI tile shows its unit and this definition on hover. Window = the global 
 | `zonal-map-v1` | `risk/zonal.py` | node-level disruption to zonal PyPSA changes; what cannot be represented is refused or stated in `mapping_note` |
 | `scenario-builder-v1` | `risk/builder.py` | event exposure (assets within a radius, what-if proposals by risk category; exposure is not failure) and rule-based plain-language to scenario parameters, each with its reason |
 | `siting-v1` | `risk/radar.py` | corridor screen: per waypoint, located risk signals within the radius (no recency decay), same 0-100 shape; Natura 2000 and flood layers not connected yet |
+| `social-pulse-v1` | `risk/social.py` | unverified community & institutional social chatter pulse per tracked project: 0-100 = 100(1 - exp(-S/6)) over `SourceDocument(category="social")` with 30 d recency half-life and 1.5x weight on opposition/permit/sabotage/cyber tags; `corroborates = false` (`scoring-v2`), zero personal usernames, optional what-if delay stress prompt (`GET /v1/risk/social-pulse`) |
 
 
 ## Live grid series

@@ -33,7 +33,7 @@ from ..core.models import (
 )
 from ..dashboards.service import _project, build
 from ..engineering.dcpf import run_baseline, run_injection_scenario
-from ..finance.engine import evaluate_scenario_assumptions
+from ..finance.engine import compare_scenarios, evaluate_scenario_assumptions
 from .common import company_summary, event_summary, iso
 
 router = APIRouter(tags=["workspace"])
@@ -391,12 +391,35 @@ def run_scenario(sid: int, p: Principal = Depends(get_principal), db: Session = 
 @router.post("/finance/calculate")
 def finance_calc(body: dict, p: Principal = Depends(get_principal)):
     p.require("finance:calculate")
-    allowed = {"capex_m_eur", "annual_revenue_m_eur", "opex_m_eur_per_year", "lifetime_years", "discount_rate_pct", "construction_years", "delay_months", "delay_cost_m_eur_per_month", "revenue_escalation_pct"}
+    allowed = {
+        "capex_m_eur", "annual_revenue_m_eur", "opex_m_eur_per_year", "lifetime_years", "discount_rate_pct",
+        "construction_years", "delay_months", "delay_cost_m_eur_per_month", "revenue_escalation_pct",
+        "equipment_share_pct", "equipment_price_shock_pct", "mitigation_cost_m_eur", "disruption_cost_m_eur",
+    }
     try:
         a = {k: float(v) for k, v in body.items() if k in allowed}
     except (TypeError, ValueError):
         raise HTTPException(422, "Assumptions must be numbers")
     return evaluate_scenario_assumptions(a)
+
+
+class CompareScenarioItem(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    assumptions: dict[str, float]
+
+
+class CompareScenariosIn(BaseModel):
+    scenarios: list[CompareScenarioItem] = Field(min_length=2, max_length=5)
+
+
+@router.post("/scenarios/compare")
+def scenarios_compare(body: CompareScenariosIn, p: Principal = Depends(get_principal)):
+    """Side-by-side deterministic evaluation of 2-5 named financial scenarios (finance-v2)."""
+    p.require("finance:calculate")
+    try:
+        return compare_scenarios([{"name": s.name, "assumptions": s.assumptions} for s in body.scenarios])
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
 
 
 class EngIn(BaseModel):

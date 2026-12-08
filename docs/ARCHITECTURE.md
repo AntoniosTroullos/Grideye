@@ -4,14 +4,18 @@ GRIDEYE is two deployable units and one database. No microservices, no queue: in
 
 ```
  Browser ──► Next.js (apps/web)                         FastAPI (apps/api)                    PostgreSQL + pgvector
-            ├─ App Router pages (client components)     ├─ /v1 routers (auth, intel, knowledge, ├─ ~36 tables (see DATA_MODEL.md)
-            └─ /api/gx/[...path]  BFF proxy ──Bearer──►  │   alerts, workspace, admin)           ├─ generated tsvector + GIN for search
-               (HttpOnly cookie → Bearer, SSE passthru)  ├─ ingestion pipeline ◄── RSS / replay  └─ vector(1024) columns reserved for
-                                                         ├─ intel: classify, link, geo, score       semantic retrieval
-                                                         ├─ alerts: route, deliver (sandbox)
-                                                         ├─ ai: tools, citations, providers ──► Anthropic API (optional)
-                                                         ├─ finance-v1, dcpf-synthetic-v1
-                                                         └─ briefings, dashboards, knowledge
+            ├─ App Router pages (client components)     ├─ /v1 routers (auth, intel, risk,     ├─ ~36+ tables (see DATA_MODEL.md)
+            └─ /api/gx/[...path]  BFF proxy ──Bearer──►  │   infra, market, knowledge, alerts, ├─ generated tsvector + GIN for search
+               (HttpOnly cookie → Bearer, SSE passthru)  │   workspace, admin)                 ├─ sim_runs / sim_scenarios / sim_requests
+                                                         ├─ ingestion ◄── RSS/GDELT/EU/TED/    └─ vector(1024) columns reserved for
+                                                         │   Reddit/replay + noise-v1              semantic retrieval
+                                                         ├─ intel & risk: scoring-v2, radar,
+                                                         │   delay-v1, social-pulse-v1, siting
+                                                         ├─ ai: 23 RBAC tools, citations ─────► Anthropic API (optional)
+                                                         ├─ engines: finance-v1/v2, delay-cost-v1,
+                                                         │   dcflow-gridkit-v1, ptdf-gridkit-v1,
+                                                         │   dcpf-synthetic-v1
+                                                         └─ apps/sim (PyPSA + HiGHS via GH Actions)
 ```
 
 ## Request path and security
@@ -54,7 +58,7 @@ Each notification gets delivery rows per channel from the recipient's preference
 ## AI layer (`app/ai/`)
 
 - **Citation registry.** Every record a tool returns is registered with an id (`S` source, `E` event, `D` document, `K` knowledge, `N` note, `M` meeting, `C` company, `P` project, `X` calculation). Answers may only cite ids that exist in the registry; unknown markers are removed.
-- **Tools.** 17 tools (`search_events`, `get_company_profile`, `get_internal_knowledge`, `get_meeting_history`, `get_employee_expertise`, `discover_partners`, `analyze_market`, `generate_daily_brief`, `evaluate_strategic_scenario`, `calculate_financial_metrics`, `run_engineering_scenario`, `prepare_knowledge_request`, `create_report`, …). Each has a permission; tools the current role lacks are not offered and are refused if called.
+- **Tools.** 23 tools (`search_events`, `search_companies`, `get_company_profile`, `get_related_assets`, `get_internal_knowledge`, `get_meeting_history`, `get_employee_expertise`, `compare_companies`, `discover_partners`, `analyze_market`, `get_data_validation`, `generate_company_brief`, `generate_daily_brief`, `evaluate_strategic_scenario`, `calculate_financial_metrics`, `run_engineering_scenario`, `find_grid_assets`, `whats_near`, `screen_grid_connection`, `rank_hosting_capacity`, `grid_country_facts`, `prepare_knowledge_request`, `create_report`). Each has a permission; tools the current role lacks are not offered and are refused if called.
 - **Providers.**
   - `ExtractiveProvider` (`grideye-extractive-v1`) — deterministic and offline. Detects intent (implications, meeting prep, colleague search, replacements, start-ups, finance, engineering, weekly), calls tools, and composes a structured, cited answer with labelled analysis and missing information.
   - `AnthropicProvider` — used when `ANTHROPIC_API_KEY` is set. Manual tool loop (≤ 8 turns) over the same tools, adaptive thinking, streaming. Tool results are wrapped in `<untrusted_data>` and the system prompt forbids following instructions inside them. On API errors it falls back to the extractive provider.
@@ -69,6 +73,16 @@ Each notification gets delivery rows per channel from the recipient's preference
 
 Per-organization logistic regression over hashed text features, stored in `ml_models` (weights, threshold, model card). `pipeline.run_source` scores new events before alerts; the cron, the public refresh and every `/events/{id}/feedback` call retrain it. Queries for feeds, map, briefs, dashboards, strategy matches and the assistant's tools exclude `events.is_noise`.
 
+## Social listening & community pulse (`app/risk/social.py`, `social-pulse-v1`)
+
+Social media and community news affect transmission operators through five documented channels: (1) local opposition escalating into permit appeals and CAPEX-exposed delays, (2) copycat physical/hybrid threats near substations and corridors, (3) early crowd detection ahead of national press, (4) misinformation and DER/tariff friction, and (5) political/investor scrutiny.
+
+GRIDEYE separates social listening from verified evidence by design:
+
+- **Connectors (`ingestion/adapters.py`):** `RedditAdapter` (official OAuth Data API, free script app; stores only `r/<community>`, never usernames), `XAdapter` (paid API v2, enforces `from:<institution>` queries only), and `NotConnectedAdapter` for Meta until licensed.
+- **Evidence wall (`scoring-v2`):** documents with `category = "social"` never count as independent publishers, never corroborate, and never confirm an event.
+- **Community pulse (`GET /v1/risk/social-pulse` + attached to `/v1/risk/radar`):** `social-pulse-v1` computes a separate 0–100 recency-weighted chatter velocity index (30-day half-life, 1.5× weight on opposition/permit/sabotage/cyber tags) per tracked Elia Group project, reports connector status honestly, and surfaces an optional what-if delay stress prompt (e.g., `+6 mo permit appeal delay` into `Delay & budget`) when unverified opposition chatter is active or surging — without ever modifying verified `risk_index` or treating rumours as fact.
+
 ## Market simulation (`apps/sim`)
 
 **Live grid** (`app/market/grid.py`, `/v1/grid/live`): reads the stored Energy-Charts and Elexon series, builds hourly frames per zone (mix, price, load, flows per neighbour), computes `grid-carbon-v1` intensities and orients flows onto the drawn interconnections. The web page reuses the simulation map component with observed values.
@@ -81,8 +95,11 @@ A separate Python package (PyPSA 1.4 + HiGHS) run by GitHub Actions, because its
 
 ## Deterministic engines
 
-- `finance/engine.py` (`finance-v1`): yearly cash flows from CAPEX (spread over construction years), delay months and monthly delay cost, OPEX, revenue with optional escalation, lifetime. NPV at the given discount rate, IRR by bisection, payback year, ±10/20 % sensitivity on CAPEX, revenue and OPEX plus ±1 pt on the discount rate. Inputs are hashed and stored with each run. Exclusions are listed with every result.
-- `engineering/dcpf.py` (`dcpf-synthetic-v1`): 10-bus BE+DE 380 kV synthetic network, 12 lines, 96 × 15-min profiles (load, solar, wind). Lossless DC power flow via the bus susceptance matrix; indicative quadratic losses; curtailment where renewable output exceeds evacuation headroom. Scenario = extra injection at a bus with a charge/discharge pattern. Results list the model, resolution, assumptions and limitations. PyPSA can replace the solver later without changing the API.
+- `finance/engine.py` (`finance-v1` / `finance-v2` / `delay-cost-v1`): yearly unlevered pre-tax cash flows from CAPEX (spread over construction years), equipment price shocks (`capex_breakdown_m_eur`), delay months and monthly delay cost, OPEX, revenue with optional escalation, and lifetime. Computes NPV, IRR by bisection, payback year, ±10/20% sensitivity, Baseline vs. Unmitigated Risk vs. Mitigated Case with exact discounted BCR, explicit user-weight expected exposure (`Σ w_i × ΔNPV_i`, never LLM probabilities), and multi-scenario comparison (`POST /v1/scenarios/compare`). Inputs are hashed and exclusions are listed with every result.
+- `risk/delay.py` (`delay-v1`): deterministic mapping from `risk-radar-v1` permit stages and multilingual risk categories to base/stressed/severe delay months and equipment shock bounds with written driver reasons, chained into `delay-cost-v1` (`GET/POST /v1/risk/delay-impact`).
+- `risk/simulate.py` (`dcflow-gridkit-v1`) & `infra/network.py` (`ptdf-gridkit-v1`): DC load flow, PTDF/LODF N-1 screening, hosting capacity, and instant (~0.3 s) baseline vs. risk disruption simulation on the real 220–380 kV GridKit European network, with Belgian VoLL (€16,033/MWh, EU 2022/639) and 3,000 MW FCR reference-incident check.
+- `engineering/dcpf.py` (`dcpf-synthetic-v1`): 10-bus BE+DE 380 kV synthetic network, 12 lines, 96 × 15-min profiles (load, solar, wind). Lossless DC power flow via the bus susceptance matrix; indicative quadratic losses; curtailment where renewable output exceeds evacuation headroom.
+- `reference/data_centres.py` (`osm-data-centres-v1`): weekly OpenStreetMap Overpass snapshot of existing/planned data centres across BE, NL, LU, DE, FR, and GB served to the infrastructure and intelligence maps with hover-card source attribution.
 
 ## Web app (`apps/web`)
 

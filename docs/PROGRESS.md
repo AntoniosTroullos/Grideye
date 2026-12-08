@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-01_
+_Last updated: 2026-12-09_
 
 ## Implemented and verified
 
@@ -186,3 +186,17 @@ Steps 3 to 6 of the GRIDEYE workflow (event picker, AI scenario builder, simulat
 - **Hover cards** on the Infrastructure map and the Global Intelligence Map (`components/map-hover.ts`): hovering shows a dark card with the item's name, its value (kV or MW), status and source badges, then up to three other items in the same spot with their own value, source and status, and "+N more". Clicks still open the side panel. Event cards spell out *UNVERIFIED* and show the data origin; clusters show their P0/P1 counts.
 - **Source on every item**: grid lines, links and substations (ENTSO-E map via GridKit), plants (WRI GPPD, listed as operating in 2021), Elia Group projects (Elia project pages, stage as publicly reported), TYNDP lines (ENTSO-E TYNDP 2020), companies and events (their `data_origin`), data centres (OpenStreetMap).
 - **Data centres layer** (`GET /v1/reference/data-centres`, `osm-data-centres-v1`): sites tagged `telecom=data_center` / `building=data_center` (with construction/planned prefixes) in OpenStreetMap for BE, NL, LU, DE, FR and GB, ODbL with attribution. `/v1/internal/refresh` takes a weekly snapshot from Overpass when the refresh has time left; the map reads the stored snapshot. PeeringDB is not used (no redistribution). OSM rarely has MW, so none is invented.
+
+## Wave 1: Project Delay, CAPEX Budget Impact & Research Data Pipelines (`delay-v1`, `delay-cost-v1`, `finance-v2`) (2026-12-08)
+
+- **`delay-v1` (`apps/api/app/risk/delay.py`):** deterministic, rule-based mapping from each tracked project's live `risk-radar-v1` signals (permit ladder stage + multilingual risk categories) to transparent base / stressed / severe schedule-slip ranges (months) and equipment price-shock bounds, each with an explicit written driver reason. Illustrative asset-class financial defaults are explicitly labelled `illustrative_screening_default` (not official Elia Group budgets).
+- **`delay-cost-v1` & `finance-v2` (`apps/api/app/finance/engine.py`):** backward-compatible extension of `finance-v1` adding CAPEX component breakdown (baseline + equipment price shock + monthly delay carrying cost), Baseline vs Unmitigated Risk vs Mitigated Case comparison with exact discounted benefit-to-cost ratio (BCR), explicit user-weight expected exposure (`Σ w_i × ΔNPV_i`, rejecting weight sums ≠ 1.0 and never inventing LLM probabilities), and multi-scenario comparison (`POST /v1/scenarios/compare`).
+- **API:** `GET /v1/risk/delay-impact/{project_key}`, `POST /v1/risk/delay-impact`, extended `POST /v1/finance/calculate`, and `POST /v1/scenarios/compare`.
+- **Web UI:** new **Delay & budget** tab on `/risk` (`apps/web/src/components/delay-budget.tsx`) with direct links from every Project Risk Radar card, CAPEX overrun bar chart, editable what-if & scenario-weight inputs, Baseline vs Risk vs Mitigated comparison table, and equipment-shock CAPEX breakdown on `/scenarios`.
+- **Research & calibration pipelines (`data/`):** reproducible public downloaders for BE + neighbour grid/market/congestion/gas/weather/EU TED tenders (`download_belgium_neighbors_grid_data.py`), 7-year ERA5 + 9 documented historical extreme-weather grid-impact events (`download_historical_weather_grid_impacts.py`, `historical_weather_grid_events_summary.csv`), and 5-year grid-impact commodities & EUR material index (`download_grid_commodities_data.py`, `grid_commodities_summary.csv`), plus team alignment reference (`docs/CONCEPT_AND_ALIGNMENT.md`).
+
+## Social Media & Community Pulse (`social-pulse-v1`) (2026-12-09)
+
+- **`social-pulse-v1` (`apps/api/app/risk/social.py`):** tracks unverified community and institutional social chatter (`SourceDocument.category == "social"`, e.g. Reddit `r/<community>` and institutional X accounts — zero personal usernames) per tracked Elia Group project with a 0–100 recency-weighted velocity index (30-day half-life, 1.5× weight on `opposition`, `permit_legal`, `sabotage_physical`, `cyber_hybrid`). Strictly separated from `scoring-v2` (`corroborates = false`; never modifies verified `risk_index` or event confirmation).
+- **What-if bridge to Wave 1:** when opposition or permitting chatter is active/surging around a project, proposes an optional what-if stress test (`+6 mo` / `+9 mo` permit appeal delay) opening **Delay & budget** without treating unverified social posts as fact.
+- **API & UI:** `GET /v1/risk/social-pulse?days=90`, compact unverified `social_pulse` attached to each project in `GET /v1/risk/radar`, new **Social pulse** tab on `/risk` (KPIs, honest connector status for Reddit/X/Meta, per-project community pulse cards, and the 5 TSO social-media grid-impact channels), plus unit/API test coverage in `tests/test_risk.py`.

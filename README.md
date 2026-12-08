@@ -1,59 +1,62 @@
 # GRIDEYE
 
-AI-native market and organizational intelligence for a transmission system operator. Built for the Elia Group *Market Intelligence* challenge at the UltraHack Grid Infrastructure AI Hackathon.
+AI-native **security risk, market, and organizational intelligence** for a transmission system operator. Built for the **Elia Group** challenge at the UltraHack Grid Infrastructure AI Hackathon (Brussels, December 2026).
 
-GRIDEYE turns external signals (news, company announcements, regulatory publications) into deduplicated, evidence-scored **events**, links them to the companies, projects and assets the organization depends on, and combines them with **internal knowledge** (meeting notes, colleague expertise, project records) so every employee gets intelligence that is relevant to their role, traceable to its sources, and filtered by what they are allowed to see.
+GRIDEYE turns external signals (multilingual news, official regulatory & TSO publications, EU tenders, community social listening, and live European grid/market feeds) into deduplicated, evidence-scored **events**, links them to Elia Group's grid assets, build projects, suppliers, and partners, quantifies physical and financial risk deterministically, and combines them with human-confirmed **internal knowledge** (meeting notes, colleague expertise, project records) under server-side RBAC.
 
-> **Demo tenant.** All employees, internal records, projects, the network model and most companies are **synthetic** and labelled as such in the UI. Public organizations (Elia, 50Hertz, TenneT, ENTSO-E, ACER, …) appear as reference context only. GRIDEYE is not a replacement for operational emergency or grid-control systems.
+> **Demo tenant & provenance.** Every record carries an explicit `data_origin` (`live`, `public_reference`, `model`, `user`, `synthetic`). Employees, internal records, demo projects, and replayed news are **synthetic** and labelled so in the UI. Live grid telemetry, official EU/regulator feeds, power plants, transmission topology, and OpenStreetMap data centres appear with their source and licence. GRIDEYE is a decision-support and screening tool, not a replacement for operational SCADA or grid-control systems.
 
 ## What works today
 
 | Area | Status |
 |---|---|
-| Sign-in, six role workspaces, server-side RBAC, record-level access (clearance + department + participant) | ✅ |
-| Ingestion: RSS adapter + controlled replay, canonical URLs, content hashes, MinHash syndication detection, event clustering, claims with polarity, legal stages, quantities | ✅ |
-| Evidence statuses (confirmed / corroborated / unverified / disputed / superseded) and documented severity, confidence, relevance, urgency, priority (`scoring-v1`) | ✅ |
-| Role dashboards with KPIs computed from stored data (every KPI has a unit and definition) | ✅ |
-| Event viewer: sources, syndicated copies, claims, score breakdown, exposure, internal context, role implications, knowledge gaps | ✅ |
-| Global map (MapLibre, bundled Natural Earth basemap) with honest geo-precision, companies, relationships, projects, synthetic grid | ✅ |
-| Company profiles: relationship graph, timeline, projects, internal knowledge (access-controlled), gaps, brief generation | ✅ |
-| AI research assistant: 17 permission-gated tools, citations on every fact, streaming, persistent history, draft knowledge requests | ✅ (offline extractive provider; Anthropic provider activates with `ANTHROPIC_API_KEY`) |
-| Organizational memory: meeting note → extraction → employee review/edit → confirm → knowledge + follow-ups | ✅ |
-| Knowledge requests: AI-proposed or manual → answer → answerer confirms → profile updated → requester and cleared followers notified | ✅ |
-| Personalized daily brief per role | ✅ |
-| P0–P3 alerts: routing with reasons, acknowledgment, escalation, delivery status, sandbox email/SMS/push | ✅ |
-| Strategic scenarios with deterministic finance (`finance-v1`: NPV, IRR, payback, sensitivity) | ✅ |
-| Preliminary network scenario on a synthetic 10-bus DC power-flow model (`dcpf-synthetic-v1`, 15-min) | ✅ |
-| Reports (event reports, company briefs) with citations and sharing; audit log | ✅ |
+| **Project Risk Radar (`/risk`)**: multilingual EN/NL/FR/DE 8-category risk taxonomy + permit ladder (`risk-taxonomy-v1`), per-project 0–100 risk index (`risk-radar-v1`), threats near substations/projects, corridor siting screen (`siting-v1`) | ✅ |
+| **Delay & CAPEX Budget Impact (`/risk` → Delay & budget, `/scenarios`)**: signal-to-delay screening (`delay-v1`), deterministic Baseline vs. Unmitigated Risk vs. Mitigated CAPEX/NPV/IRR/BCR (`delay-cost-v1`, `finance-v2`), explicit user-weight expected exposure (never LLM probabilities), and multi-scenario comparison (`POST /v1/scenarios/compare`) | ✅ |
+| **Scenario Lab (`/risk` → Scenario lab)**: event proximity exposure, plain-language scenario builder (`scenario-builder-v1`), instant (~0.3 s) 220–380 kV baseline vs. risk DC load flow (`dcflow-gridkit-v1`) with impact map, 3,000 MW inverter-trip check, Belgian VoLL (€16,033/MWh, EU 2022/639), and queued PyPSA zonal confirmation (`zonal-map-v1`, `sim_requests`) | ✅ |
+| **Social Media & Community Pulse (`/risk` → Social pulse)**: unverified community/institutional chatter velocity (`social-pulse-v1`: Reddit `r/<community>`, institutional X, Meta gated), strict non-corroboration wall (`scoring-v2`), zero usernames, optional what-if delay prompt | ✅ |
+| **Live Grid & Infrastructure Maps (`/live-grid`, `/infrastructure`, `/map`)**: live BE/NL/DE/FR/GB generation, prices, cross-border flows, Elia Open Data, `grid-carbon-v1`, `validation-v1` cross-checks, ENTSO-E outages (`outages-v1`), Open-Meteo weather, JAO Core congestion, ENTSOG gas, Fluvius DER, real 220–380 kV GridKit topology (`ptdf-gridkit-v1`), 1,031 WRI plants, OpenStreetMap data centres (`osm-data-centres-v1`), and rich map hover cards with source badges | ✅ |
+| **PyPSA Market Simulation (`/simulation`)**: daily calibrated CWE + GB zonal dispatch (`pypsa-zonal-v1`, `apps/sim` via GitHub Actions) + news-driven scenarios (`news-rules-v1`) | ✅ |
+| **Ingestion & Noise Filtering**: RSS, GDELT (EN/NL/FR/DE), EU DG Energy, ACER, national regulators/TSOs, EU TED tenders, Reddit, and 3-stage demo replay; MinHash syndication detection, event clustering, `scoring-v2`, and per-org ML noise filter (`noise-v1`) with user feedback retraining | ✅ |
+| **Role Workspaces, Daily Briefs & Strategy Profile**: sign-in, six department workspaces, server-side RBAC + record-level access, department AI briefings (`dept-insights-v1`), Strategy Profile (`/strategy`, `strategy-profile-v1`), and P0–P3 alerts with routing reasons and sandbox email/SMS/push | ✅ |
+| **AI Research Assistant**: persistent bottom chat bar expanding to full workspace (`/research`) with **23 permission-gated tools**, strict citation validation, `<untrusted_data>` sandboxing, SSE streaming, memory panel, and knowledge-gap detection | ✅ (offline extractive provider; Anthropic activates with `ANTHROPIC_API_KEY`) |
+| **Organizational Memory & Reporting**: meeting notes → extraction → human confirmation; colleague knowledge requests → answerer confirmation → profile update & follower alerts; cited reports (`/reports`) and full audit log | ✅ |
+| **Research & Calibration Datasets (`data/`)**: reproducible downloaders for BE + neighbour grid/market/congestion/gas/weather/EU TED tenders, 7-yr ERA5 + 9 historical extreme-weather grid-impact events (`historical_weather_grid_events_summary.csv`), and 5-yr grid-impact commodities & EUR material index (`grid_commodities_summary.csv`) | ✅ |
 
-See [docs/PROGRESS.md](docs/PROGRESS.md) for the detailed log, open items and blockers.
+See [docs/PROGRESS.md](docs/PROGRESS.md) for the full changelog and [docs/CONCEPT_AND_ALIGNMENT.md](docs/CONCEPT_AND_ALIGNMENT.md) for vision, scenario architecture, and team alignment.
 
 ## Repository layout
 
 ```
 apps/
-  api/            FastAPI + SQLAlchemy + Alembic (Python 3.12+)
+  api/            FastAPI + SQLAlchemy 2 + Alembic (Python 3.12+)
     app/
-      core/       settings, db, models (~36 tables)
-      auth/       sessions, Principal, permissions, record filters
-      intel/      text analytics, geo gazetteer, classification, entity linking, scoring, implications
-      ingestion/  adapters (RSS, replay), pipeline, replay fixture
-      alerts/     routing, delivery adapters (sandbox), notifications
-      ai/         citation registry, tools, gap detection, providers (extractive / Anthropic)
-      finance/    deterministic finance engine
-      engineering/ synthetic DC power flow
-      briefings/, dashboards/, knowledge/, demo/, seed/
+      core/       settings, db, auto-migrate, models (~36+ tables)
+      auth/       Argon2id sessions, Principal, RBAC permissions, record filters
+      risk/       taxonomy, Project Risk Radar, corridor siting, delay-v1, Scenario Lab (dcflow-gridkit-v1), zonal-map-v1, social-pulse-v1
+      finance/    deterministic finance-v1 / finance-v2 / delay-cost-v1 engines
+      infra/      real 220-380 kV GridKit network, PTDF/LODF screening (ptdf-gridkit-v1), grid AI tools
+      engineering/ synthetic 10-bus 15-min DC power flow (dcpf-synthetic-v1)
+      market/     Energy-Charts, Elia Open Data, Elexon, ENTSO-E outages, Open-Meteo, JAO, ENTSOG, Fluvius, validation-v1
+      reference/  WRI power plants, tracked Elia Group projects, OSM data centres (osm-data-centres-v1)
+      intel/      text analytics, geo gazetteer, classification, entity linking, scoring-v2, implications
+      ingestion/  adapters (RSS, GDELT, press pages, TED, Reddit/X, replay), pipeline, replay fixture
+      ml/         per-org news noise classifier (noise-v1)
+      alerts/     P0-P3 routing, escalation, sandbox delivery adapters
+      ai/         citation registry, 23 permission-gated tools, gap detection, providers (extractive / Anthropic)
+      strategy/, briefings/, dashboards/, knowledge/, demo/, seed/
       routers/    HTTP API under /v1
-    migrations/   Alembic
-    tests/        pytest (unit + end-to-end demo flow against Postgres)
-  web/            Next.js App Router, TypeScript, Tailwind v4, TanStack Query, Recharts, MapLibre
-    src/app/api/gx/[...path]/route.ts   backend-for-frontend proxy (HttpOnly session cookie, SSE pass-through)
-docs/             product spec, architecture, data model, plan, demo script, progress
+    migrations/   Alembic (0001..0005)
+    tests/        pytest (unit, risk, data centres, live parsers, end-to-end demo flow)
+  sim/            PyPSA 1.4 + HiGHS zonal market simulator (run via GitHub Actions)
+  web/            Next.js 16 App Router, React 19, TypeScript, Tailwind v4, TanStack Query, Recharts, MapLibre
+    src/app/api/gx/[...path]/route.ts   BFF proxy (HttpOnly cookie -> Bearer, SSE pass-through)
+data/             reproducible public data downloaders + empirical weather & commodity summary CSVs (`data/raw/` gitignored)
+docs/             concept & alignment, product spec, architecture, data model, plan, demo script, progress
 ```
 
 ## Live demo
 
-https://grideye-web.vercel.app (synthetic tenant; demo accounts below).
+https://grideye-web.vercel.app (API: https://grideye-api.vercel.app; synthetic demo tenant accounts below).
 
 ## Run locally
 
@@ -90,12 +93,13 @@ Open http://localhost:3000 and pick a demo account. All demo accounts use the pa
 | nora.hendriks@grideye.demo | Innovation & Technology | internal |
 | demo.presenter@grideye.demo | All six workspaces + admin (replay, sources, audit) | restricted |
 
-The demo is driven from **Settings → Demo replay** (stages 1–3). Follow [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
+Follow [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) for the 14-step organizational intelligence demo, the Live Data Tour (L1–L6), and the Risk Radar / Delay & Budget / Social Pulse walkthrough (R1–R4).
 
 ## Checks
 
 ```bash
 cd apps/api && .venv/bin/ruff check app tests && .venv/bin/pytest -q && .venv/bin/alembic check
+cd apps/sim && pytest -q
 cd apps/web && npm run lint && npm run typecheck && npm run build
 ```
 
@@ -105,9 +109,10 @@ cd apps/web && npm run lint && npm run typecheck && npm run build
 
 GRIDEYE is independent of the `energy-investment-platform` repository and its Vercel projects; nothing here touches them.
 
-* **Database:** any managed Postgres with `pgvector` (Neon recommended). Either run `alembic upgrade head` and `python -m app.seed.seed --reset` against it, or, after deploying the API, open `GET /v1/internal/bootstrap` once: it applies migrations and seeds the demo tenant only when the database is empty (a no-op otherwise).
-* **API:** a separate Vercel project with root directory `apps/api` (`api/index.py` entrypoint, `vercel.json` adds a daily cron for live RSS ingestion), or any container host using `apps/api/Dockerfile`. Set `DATABASE_URL`, `GRIDEYE_DEMO_PASSWORD`, `CRON_SECRET`, `API_CORS_ORIGINS`, optionally `ANTHROPIC_API_KEY`.
-* **Web:** a Vercel project with root directory `apps/web`. Set `GRIDEYE_API_URL` to the API's URL.
+* **Database:** any managed Postgres with `pgvector` (Neon recommended). Either run `alembic upgrade head` and `python -m app.seed.seed --reset` against it, or open `GET /v1/internal/bootstrap` once on an empty DB. Auto-migrate upgrades schema revisions on first request (`AUTO_MIGRATE=false` to disable).
+* **API:** Vercel Python project with root `apps/api` (`api/index.py`, daily cron in `vercel.json`), or any container host using `apps/api/Dockerfile`.
+* **Web:** Vercel project with root `apps/web` (`GRIDEYE_API_URL` pointing to the API).
+* **PyPSA Simulation:** GitHub Actions workflows (`.github/workflows/simulate.yml` daily, `.github/workflows/risk-requests.yml` on-demand/scheduled) using `GRIDEYE_DATABASE_URL`.
 
 ## Integrations that need credentials
 
@@ -115,13 +120,17 @@ GRIDEYE is independent of the `energy-investment-platform` repository and its Ve
 |---|---|---|
 | LLM (Anthropic Claude) | `ANTHROPIC_API_KEY` | Deterministic extractive answers, still cited and permission-filtered |
 | Managed Postgres | `DATABASE_URL` | Local Postgres |
+| ENTSO-E Outages (free) | `ENTSOE_API_TOKEN` (or `ENTSOE_API_KEY`) | Outages panel reports *not connected*; nothing invented |
+| Reddit Community Listening (free) | `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET` | Social Pulse reports *not connected* honestly |
+| PyPSA Instant Dispatch | `GITHUB_DISPATCH_TOKEN` | Requests queue for next scheduled workflow run |
 | Email / SMS / Web Push | `SMTP_URL`, `SMS_PROVIDER_URL`, `VAPID_*` + `NOTIFICATION_MODE=live` | Sandbox: deliveries are recorded as *simulated* |
-| Live news feeds | network egress from the API host; per-feed terms review | Replay fixture (labelled synthetic) |
 
 ## Safety and data handling
 
 * Server-side authorization on every endpoint; the browser never sees the session token.
-* External text is treated as untrusted data: it is wrapped as `<untrusted_data>` for the LLM and never executed as instructions; citations are validated against the records actually retrieved.
+* No LLM arithmetic or invented probabilities: all financial, delay-cost, and power-flow numbers come from deterministic versioned engines.
+* Social posts (`category = "social"`) never corroborate events (`scoring-v2`) and never store personal usernames.
+* External text is wrapped as `<untrusted_data>` for the LLM; citations are validated against retrieved records.
 * Restricted records are filtered in SQL before they reach the AI layer.
+* Human confirmation is required before meeting extractions or colleague answers become organizational knowledge.
 * No external notification is sent unless `NOTIFICATION_MODE=live` and a provider is configured.
-* Secrets come from environment variables only.
