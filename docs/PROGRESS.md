@@ -234,3 +234,10 @@ Scenarios no longer spread each country's demand equally over its substations.
 - **Scenario runs** (`dcflow-gridkit-v1`) use it for every country; results carry `load_model` (version, definition, point loads) and per-country `load_allocation`. A substation outage now cuts off the load that substation really serves in the model, so Brussels-area outages are larger and coastal ones smaller than before. The stylised baseline has more overloaded lines in France (Paris load now concentrated); Belgium's baseline overloads went from 2 to 1.
 - **API**: `GET /v1/infra/load?country=BE[&total_mw=]` returns the estimated MW, share, population served and point loads per substation, with definition, assumptions and limitations.
 - Not yet: NUTS3 GDP (Eurostat is not reachable from the build sandbox), industrial sites as point loads, hourly sector profiles, calibration against Fluvius and DemandRegio, and the synthetic 10-bus model (`dcpf-synthetic-v1`) keeps its fixed shares. Research and plan: the "Estimating regional electricity load for GRIDEYE" doc.
+
+## Recommended actions (actions-v1, 2026-12-08)
+
+- Every scenario result card now opens with **What to do**: up to 3 ranked actions, each with the owning Elia team (National Control Centre, System Operations, Asset Management, Corporate Security, Grid Development, Regulatory Affairs, ...), a horizon (now, 24 h, weeks, months), the engine numbers that triggered it and the euros at stake, copied from the `elia-cost-v2` breakdown.
+- **Evidence gate:** when the triggering event is unverified or disputed, rank 1 is "verify the event first" and every other action reads "Prepare (do not execute yet)".
+- Security and weather events add a protect or pre-position action for the asset. When no rule fires, a single "keep watching" action says why.
+- Tests: `tests/test_actions.py` (5).

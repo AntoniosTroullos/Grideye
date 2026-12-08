@@ -56,6 +56,12 @@ export type LoadSiteResult = { name: string; substation?: string | null; kv?: nu
   land?: { inside_natura2000?: boolean; flag?: string | null; note?: string | null; [k: string]: unknown } | string | null };
 export type OverloadedLine = { id?: number; name: string; kv?: number | null; loading_pct: number; base_loading_pct?: number | null; delta_mw?: number | null; out_of_service?: boolean; coords?: number[][] };
 
+export type RecommendedAction = {
+  rank: number; action: string; owner: string; horizon: "now" | "24h" | "weeks" | "months" | string; horizon_label: string;
+  why: string[]; kind: "operate" | "plan" | "verify" | "monitor" | string; conditional: boolean; eur_at_stake: number | null; eur_basis: string;
+};
+export type ScenarioActions = { version: string; definition: string; evidence_status?: string | null; gated: boolean; actions: RecommendedAction[]; eur_at_stake_total?: number | null };
+
 export type ScenarioResult = {
   id: string | number;
   parent_id: string | number | null;
@@ -96,6 +102,8 @@ export type ScenarioResult = {
   assumptions?: string[];
   limitations?: string[];
   pypsa_request_id?: number | null;
+  /** Ranked recommended actions (actions-v1): rules on the engine outputs; euros copied from elia-cost. */
+  actions?: ScenarioActions | null;
   /** Reference inputs the run used (layer or series keys from `/v1/reference/*`, e.g. natura2000, era5_wind_100m). */
   inputs_used?: string[] | null;
   created_at: string;

@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from ..infra.network import network
 from ..reference import grid_projects
 from ..risk import simulate
-from . import costs, zonal
+from . import actions, costs, zonal
 from . import spec as S
 
 VERSION = "scenario-engine-v1"
@@ -172,13 +172,25 @@ def run(spec: S.ScenarioSpec, db: Session | None = None, pypsa_result: dict | No
         changes, mapping = zonal.to_changes(spec)
     except zonal.NotZonal as e:
         changes, mapping = None, str(e)
-    return {
+    card = {
         "version": VERSION, "spec_version": S.VERSION, "type": spec.type, "title": spec.title, "spec": spec.model_dump(mode="json"), "spec_hash": S.spec_hash(spec),
         "badge": badge, "badge_text": S.BADGES[badge], "engines": list(dict.fromkeys(engines)), "headline": _headline(spec, outputs, dc),
         "outputs": outputs, "surrogate": surrogate_info, "extra": extra, "zonal": {"changes": changes, "note": mapping, "confirmable": changes is not None},
         "load_flow": {"headline": dc["impact"]["headline"], "assumptions": dc["assumptions"], "limitations": dc["limitations"]} if dc else None,
         "notes": notes, "data_origin": "model",
     }
+    card["actions"] = actions.recommend(card["spec"], card, _event_context(db, spec.event_id), {"generation_trip": (dc or {}).get("generation_trip")})
+    return card
+
+
+def _event_context(db: Session | None, event_id: int | None) -> dict | None:
+    """Evidence status and type of the triggering event (only these fields reach the action rules)."""
+    if db is None or event_id is None:
+        return None
+    from ..core.models import Event
+
+    ev = db.get(Event, event_id)
+    return {"status": ev.status, "event_type": ev.event_type, "title": ev.title} if ev else None
 
 
 def _headline(spec: S.ScenarioSpec, o: dict, dc: dict | None) -> str:

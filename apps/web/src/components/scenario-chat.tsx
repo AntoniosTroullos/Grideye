@@ -9,7 +9,7 @@ import { ago } from "@/lib/format";
 import type { EventSummary } from "@/lib/types";
 import {
   BADGES, SCENARIO_TYPES, eur, followUp, getScenario, history as loadHistory, paramsOf, propose, runScenario, usingFallback,
-  type HistoryItem, type OverloadedLine, type Proposal, type ProposeResult, type ScenarioResult,
+  type HistoryItem, type OverloadedLine, type Proposal, type ProposeResult, type ScenarioActions, type ScenarioResult,
 } from "@/lib/scenarios";
 import type { ImpactLine, ImpactPoint } from "./impact-map";
 import { Badge, Button, Card, Empty, Kpi, OriginBadge, StatusBadge, Tabs } from "./ui";
@@ -351,6 +351,7 @@ function ResultCard({ r, onChanged, onShowData }: { r: ScenarioResult; onChanged
       {r.explanation && r.explanation !== r.headline && (
         <p className="mt-1 text-[12px] text-muted"><Sparkles className="mr-1 inline h-3.5 w-3.5 text-accent" />{r.explanation}</p>
       )}
+      {r.actions?.actions?.length ? <ActionList a={r.actions} /> : null}
       <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-3">
         <Kpi label="Cost for Elia" value={cost?.value != null ? eur(cost.value) : "—"} unit={cost?.value != null ? (cost.value === 0 ? `no operating cost over ${hours(r)}` : `${cost.unit} over ${hours(r)}`) : "needs a grid load flow (outages, large loads)"}
           definition={cost?.definition ?? "Redispatch + unserved energy at VoLL + reinforcement annuity over the scenario duration (elia-cost). " + missing} tone={cost?.value ? "warn" : null} />
@@ -456,6 +457,32 @@ function ResultCard({ r, onChanged, onShowData }: { r: ScenarioResult; onChanged
       ) : null}
       <p className="mt-2 flex items-start gap-1 text-[10.5px] text-faint"><Info className="mt-px h-3 w-3 shrink-0" />Model output for screening, not an Elia measurement. Claude drafts and explains; every number comes from the engines named above.</p>
     </Card>
+  );
+}
+
+function ActionList({ a }: { a: ScenarioActions }) {
+  return (
+    <div className="mt-3 rounded-md border border-line">
+      <div className="flex items-center justify-between border-b border-line px-2.5 py-1.5">
+        <p className="text-[12px] font-semibold">What to do</p>
+        <span className="text-[10.5px] text-faint" title={a.definition}>{a.version}{a.gated ? " · evidence gate on" : ""}</span>
+      </div>
+      <ol className="divide-y divide-line/60">
+        {a.actions.map((x) => (
+          <li key={x.rank} className="flex items-start gap-2 px-2.5 py-1.5 text-[12px]">
+            <span className={cn("mt-px w-4 shrink-0 text-right font-semibold tabular-nums", x.kind === "verify" ? "text-warn" : "text-accent")}>{x.rank}</span>
+            <div className="min-w-0 flex-1">
+              <p className="leading-snug">{x.action}</p>
+              <p className="mt-0.5 text-[10.5px] text-faint">{x.owner} · {x.horizon_label}{x.why.length ? ` · ${x.why.join("; ")}` : ""}</p>
+            </div>
+            <span className="shrink-0 text-right tabular-nums" title={x.eur_basis}>
+              {x.eur_at_stake != null ? <span className="font-medium">{eur(x.eur_at_stake)}</span> : <span className="text-faint">—</span>}
+              <span className="block text-[10px] text-faint">at stake</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
