@@ -1,0 +1,40 @@
+# Code owners: GitHub asks these people to review pull requests that touch their section.
+# See apps/api/README.md for the section map.
+#
+# HOW TO TURN THIS ON
+# 1. Add each teammate as a collaborator: repo Settings > Collaborators > Add people.
+# 2. Replace the placeholders below with their GitHub usernames (e.g. @narmin-gh) and remove the leading "# ".
+#    A line naming someone without write access is shown as an error by GitHub, so leave lines commented until then.
+#
+# Default: the project lead reviews everything not listed below.
+# *                                   @AntoniosTroullos
+#
+# Finance & economics (Narmin)
+# /apps/api/app/finance/              @NARMIN
+# /apps/api/app/procurement/          @NARMIN
+#
+# Data sources & pipeline (Mohammed)
+# /apps/api/app/market/               @MOHAMMED
+# /apps/api/app/ingestion/            @MOHAMMED
+# /apps/api/app/reference/            @MOHAMMED
+#
+# Intelligence, models & AI (Mohammed)
+# /apps/api/app/intel/                @MOHAMMED
+# /apps/api/app/ml/                   @MOHAMMED
+# /apps/api/app/ai/                   @MOHAMMED
+# /apps/api/app/knowledge/            @MOHAMMED
+#
+# Grid & scenario modelling (Narmin and Mohammed)
+# /apps/api/app/risk/                 @NARMIN @MOHAMMED
+# /apps/api/app/infra/                @NARMIN @MOHAMMED
+# /apps/api/app/engineering/          @NARMIN @MOHAMMED
+# /apps/sim/                          @NARMIN @MOHAMMED
+# (cost assumptions of the PyPSA model; listed after /apps/sim/ because the last matching line wins)
+# /apps/sim/grideye_sim/config.py     @NARMIN
+#
+# Signals, alerts & user-facing integration (Apostolos)
+# /apps/api/app/alerts/               @APOSTOLOS
+# /apps/api/app/briefings/            @APOSTOLOS
+# /apps/api/app/dashboards/           @APOSTOLOS
+# /apps/api/app/strategy/             @APOSTOLOS
+# /apps/web/                          @APOSTOLOS

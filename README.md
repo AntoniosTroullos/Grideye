@@ -30,6 +30,8 @@ See [docs/PROGRESS.md](docs/PROGRESS.md) for the detailed log, open items and bl
 
 ## Repository layout
 
+**Backend map for reviewers:** [`apps/api/README.md`](apps/api/README.md) groups the backend into sections (finance & economics, data sources, intelligence & AI, grid & scenario modelling, signals & alerts, platform core); every backend folder has its own README.
+
 ```
 apps/
   api/            FastAPI + SQLAlchemy + Alembic (Python 3.12+)
