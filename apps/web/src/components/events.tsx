@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Bookmark, BookmarkCheck, Building2, EyeOff, FileStack, MapPin, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Bookmark, BookmarkCheck, Building2, EyeOff, FileStack, MapPin, ThumbsDown, ThumbsUp, Zap } from "lucide-react";
 import { api, useAction, useApi } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { ago, COUNTRY, eurM, fmtDate, num } from "@/lib/format";
@@ -55,6 +55,7 @@ export function EventRow({ e, compact }: { e: EventSummary; compact?: boolean })
           {e.amount_m_eur ? <span>{eurM(e.amount_m_eur)}</span> : null}
           {e.capacity_mw ? <span>{num(e.capacity_mw)} MW</span> : null}
           {e.deadline && <span className="text-warn">deadline {fmtDate(e.deadline)}</span>}
+          {!compact && <Link href={`/scenario-builder?event=${e.id}`} className="flex items-center gap-0.5 text-accent opacity-70 hover:opacity-100" title="Draft what-if scenarios from this event"><Zap className="h-3 w-3" />Build scenario</Link>}
         </div>
       </div>
       {!compact && (

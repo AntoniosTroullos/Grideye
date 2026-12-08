@@ -80,6 +80,7 @@ function Selected({ sel, onClose }: { sel: { kind: string; p: Record<string, unk
         <div className="flex flex-wrap gap-1"><PriorityBadge p={String(p.priority)} /><StatusBadge s={String(p.status)} /><Badge>{String(p.event_type)}</Badge><OriginBadge o={String(p.data_origin)} /></div>
         <Link href={`/events/${p.id}`} className="mt-1 block font-medium hover:text-blue">{String(p.title)}</Link>
         <p className="mt-1 text-[11.5px] text-faint">Location precision: {String(p.geo_precision)} · relevance {String(p.relevance)}</p>
+        <Link href={`/scenario-builder?event=${p.id}`} className="mt-1.5 inline-block text-[12px] text-accent hover:underline">Build scenario from this event →</Link>
       </>)}
       {sel.kind === "companies" && (<><Link href={`/companies/${p.id}`} className="font-medium hover:text-blue">{String(p.name)}</Link><p className="text-[11.5px] text-muted">{String(p.company_type)} · relationship: {String(p.relationship)}</p><OriginBadge o={String(p.data_origin)} /></>)}
       {sel.kind === "projects" && (<><Link href={`/projects?focus=${p.id}`} className="font-medium hover:text-blue">{String(p.name)}</Link><p className="text-[11.5px] text-muted">{String(p.status)} · {String(p.risk_level)} risk · CAPEX {eurM(Number(p.capex_m_eur))}</p><OriginBadge o={String(p.data_origin)} /></>)}
