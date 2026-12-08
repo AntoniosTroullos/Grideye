@@ -103,3 +103,12 @@ def power_plants(country: str | None = None, fuel: str | None = None, min_mw: fl
     countries = {c.strip().upper() for c in country.split(",")} if country else None
     fuels = {f.strip().lower() for f in fuel.split(",")} if fuel else None
     return plant_ref.plants(companies, countries, fuels, min_mw)
+
+
+@router.get("/reference/data-centres")
+def data_centres(country: str | None = None, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Data centres mapped in OpenStreetMap (ODbL), latest weekly snapshot. Refreshed by /internal/refresh."""
+    from ..reference import data_centres as dc
+
+    p.require("map:read")
+    return dc.layer(db, {c.strip().upper() for c in country.split(",")} if country else None)

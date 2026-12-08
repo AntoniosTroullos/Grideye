@@ -1,0 +1,151 @@
+"""Data-centre reference layer from OpenStreetMap (``osm-data-centres-v1``).
+
+Data centres are large, fast-growing grid loads, so the infrastructure map shows where they are.
+The source is OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0), queried through the public
+Overpass API for the countries GRIDEYE covers. Each weekly snapshot is stored as one
+``MarketIngestRun`` (``source = "osm-data-centres"``) whose ``detail`` holds the compact rows, so
+the map reads the database and never waits for Overpass.
+
+What the data does and does not say:
+
+- A plain ``telecom=data_center`` or ``building=data_center`` tag means a mapper recorded an
+  existing site; it is shown as *existing (mapped)*, not as verified operational.
+- ``construction:*`` and ``planned:*`` lifecycle tags are shown as *under construction* / *planned*.
+- OSM rarely carries power demand, so no MW figure is invented; only a mapped ``capacity`` /
+  ``power`` tag in MW is passed through.
+
+PeeringDB is deliberately not used: its acceptable-use policy forbids redistribution.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import timedelta
+
+import httpx
+from sqlalchemy import desc, select
+from sqlalchemy.orm import Session
+
+from ..core.clock import utcnow
+from ..core.models import MarketIngestRun
+from ..core.settings import get_settings
+
+VERSION = "osm-data-centres-v1"
+SOURCE = "osm-data-centres"
+COUNTRIES = ("BE", "NL", "LU", "DE", "FR", "GB")
+EVERY = timedelta(days=7)
+RETRY = timedelta(hours=6)
+ATTRIBUTION = "Data centres: © OpenStreetMap contributors (ODbL 1.0), via the Overpass API"
+LICENSE = "ODbL 1.0"
+#: Public Overpass instances, tried in order.
+ENDPOINTS = ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter")
+
+_KEYS = ("telecom", "building", "construction:telecom", "construction:building", "planned:telecom", "proposed:telecom")
+
+
+def query(countries: tuple[str, ...] = COUNTRIES) -> str:
+    """One Overpass request; a ``make country`` marker precedes each country's elements so rows can be attributed."""
+    parts = []
+    for cc in countries:
+        sel = "".join(f'nwr["{k}"="data_center"](area.a);' for k in _KEYS)
+        parts.append(f'area["ISO3166-1"="{cc}"][admin_level=2]->.a;make country code="{cc}";out;({sel});out center tags;')
+    return "[out:json][timeout:50];" + "".join(parts)
+
+
+def _status(tags: dict) -> str:
+    if any(tags.get(k) == "data_center" for k in ("construction:telecom", "construction:building")) or tags.get("building") == "construction":
+        return "construction"
+    if any(tags.get(k) == "data_center" for k in ("planned:telecom", "proposed:telecom")):
+        return "planned"
+    return "existing"
+
+
+def _mw(tags: dict) -> float | None:
+    for k in ("power:capacity", "capacity:power", "power"):
+        m = re.fullmatch(r"\s*([\d.]+)\s*MW\s*", str(tags.get(k) or ""), re.I)
+        if m:
+            return float(m.group(1))
+    return None
+
+
+def parse(body: dict) -> list[dict]:
+    """Overpass JSON -> compact rows (deduplicated: a site mapped as both a node and a building keeps one row)."""
+    rows, seen, cc = [], set(), None
+    for el in body.get("elements", []):
+        if el.get("type") == "country":
+            cc = (el.get("tags") or {}).get("code")
+            continue
+        tags = el.get("tags") or {}
+        lat = el.get("lat", (el.get("center") or {}).get("lat"))
+        lon = el.get("lon", (el.get("center") or {}).get("lon"))
+        if lat is None or lon is None:
+            continue
+        osm_id = f"{el['type']}/{el['id']}"
+        name = tags.get("name") or tags.get("operator") or tags.get("brand")
+        # Same name within ~300 m is the same site mapped twice (e.g. a node inside the building outline).
+        key = ((name or "").lower(), round(lat, 3), round(lon, 3))
+        if osm_id in seen or (name and key in seen):
+            continue
+        seen.update({osm_id, key})
+        rows.append({"id": f"osm:{osm_id}", "name": name, "operator": tags.get("operator"), "country": cc, "status": _status(tags), "mw": _mw(tags),
+                     "lat": round(lat, 5), "lon": round(lon, 5), "url": f"https://www.openstreetmap.org/{osm_id}"})
+    return rows
+
+
+def fetch(timeout: float = 25) -> dict:
+    last: Exception | None = None
+    with httpx.Client(timeout=timeout, headers={"User-Agent": get_settings().ingestion_user_agent}, follow_redirects=True) as c:
+        for url in ENDPOINTS:
+            try:
+                r = c.post(url, data={"data": query()})
+                r.raise_for_status()
+                return r.json()
+            except Exception as e:  # try the next instance
+                last = e
+    raise last or RuntimeError("no Overpass endpoint")
+
+
+def last_run(db: Session, ok_only: bool = False) -> MarketIngestRun | None:
+    q = select(MarketIngestRun).where(MarketIngestRun.source == SOURCE)
+    if ok_only:
+        q = q.where(MarketIngestRun.status == "success")
+    return db.scalars(q.order_by(desc(MarketIngestRun.id)).limit(1)).first()
+
+
+def due(db: Session) -> bool:
+    last = last_run(db)
+    if not last or not last.started_at:
+        return True
+    return utcnow() - last.started_at >= (EVERY if last.status == "success" else RETRY) - timedelta(minutes=5)
+
+
+def refresh(db: Session, fetcher=fetch) -> MarketIngestRun:
+    """Take a new snapshot. A failure is recorded and the previous successful snapshot stays in use."""
+    r = MarketIngestRun(source=SOURCE)
+    db.add(r)
+    db.flush()
+    try:
+        rows = parse(fetcher())
+        if not rows:
+            raise ValueError("Overpass returned no data centres")
+        r.detail, r.points, r.status = rows, len(rows), "success"
+    except Exception as e:  # recorded, never fatal to the refresh
+        r.status, r.error, r.detail = "failed", f"{type(e).__name__}: {e}"[:300], []
+    r.finished_at = utcnow()
+    db.commit()
+    return r
+
+
+def layer(db: Session, countries: set[str] | None = None) -> dict:
+    """The latest successful snapshot as a GeoJSON FeatureCollection with its source and licence."""
+    snap = last_run(db, ok_only=True)
+    rows = [r for r in (snap.detail if snap else []) if not countries or r.get("country") in countries]
+    feats = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [r["lon"], r["lat"]]},
+              "properties": {k: r.get(k) for k in ("id", "name", "operator", "country", "status", "mw", "url")} | {"data_origin": "public_reference", "source": "OpenStreetMap"}}
+             for r in rows]
+    return {"type": "FeatureCollection", "features": feats, "version": VERSION, "available": snap is not None,
+            "as_of": snap.finished_at.isoformat() if snap and snap.finished_at else None,
+            "source": {"label": "OpenStreetMap", "url": "https://www.openstreetmap.org/copyright", "license": LICENSE, "attribution": ATTRIBUTION},
+            "definition": "Sites tagged as data centres in OpenStreetMap (telecom=data_center or building=data_center, with lifecycle prefixes). 'Existing' means mapped "
+                          "as existing, not verified operational. Coverage depends on volunteer mapping and is incomplete; MW only where mapped.",
+            "note": None if snap else "No snapshot yet: the weekly refresh fetches it from OpenStreetMap on its next run."}
