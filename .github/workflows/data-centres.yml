@@ -1,0 +1,41 @@
+name: Data centres (OpenStreetMap snapshot)
+
+# Overpass refuses connections from Vercel (overpass-api.de) or answers with error pages, so the weekly data-centre
+# snapshot is taken here and written straight to the database (secret GRIDEYE_DATABASE_URL). Runs when the fetch code
+# changes on main, every 6 hours while no fresh snapshot exists (--if-due), and on demand. Each run takes about a minute.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - apps/api/app/reference/data_centres.py
+      - .github/workflows/data-centres.yml
+  schedule:
+    - cron: "20 */6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: data-centres
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.GRIDEYE_DATABASE_URL }}
+      AUTO_MIGRATE: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/api/requirements.txt
+      - name: Install
+        run: pip install -r apps/api/requirements.txt
+      - name: Take snapshot
+        working-directory: apps/api
+        run: python -m app.reference.data_centres ${{ github.event_name == 'schedule' && '--if-due' || '' }}

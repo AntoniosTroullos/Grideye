@@ -191,3 +191,29 @@ def layer(db: Session, countries: set[str] | None = None) -> dict:
                           "as existing, not verified operational. Coverage depends on volunteer mapping and is incomplete; MW only where mapped.",
             "note": "No OpenStreetMap snapshot yet: showing a short curated list of well-known Belgian data centres (approximate locations) until the weekly refresh runs."
                     if fallback else None}
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Take the snapshot from outside Vercel (GitHub Actions): Overpass refuses or errors for Vercel's shared IPs.
+
+    ``--if-due`` skips the run while the last snapshot is fresh. Exit code 1 when the snapshot failed.
+    """
+    import argparse
+
+    from ..core.db import get_sessionmaker
+
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--if-due", action="store_true")
+    ap.add_argument("--budget", type=float, default=240)
+    args = ap.parse_args(argv)
+    with get_sessionmaker()() as db:
+        if args.if_due and not due(db):
+            print("Snapshot is fresh; nothing to do.")
+            return 0
+        r = refresh(db, fetcher=lambda: fetch(budget=args.budget))
+        print(f"{SOURCE}: {r.status}, {r.points} sites" + (f" ({r.error})" if r.error else ""))
+        return 0 if r.status == "success" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
