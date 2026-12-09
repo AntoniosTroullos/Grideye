@@ -22,6 +22,7 @@ export const NAV = [
   { href: "/threat-brief", label: "Daily Threat Brief", icon: Newspaper },
   { href: "/cases", label: "Case Tracking", icon: FolderOpen },
   { href: "/demonstrations", label: "Demonstration Forecast", icon: CalendarClock },
+  { href: "/forecast", label: "Risk Forecast", icon: TrendingUp },
   { href: "/bot", label: "Alert Bot", icon: Bot },
   { href: "/risk", label: "Project Risk Radar", icon: Gauge },
   { href: "/scenario-builder", label: "Scenario Builder", icon: Zap },

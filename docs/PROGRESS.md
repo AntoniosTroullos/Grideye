@@ -301,3 +301,10 @@ Scenarios no longer spread each country's demand equally over its substations.
 ## Demonstration forecast (2026-12-09)
 
 - `GET /v1/risk/demo-forecast?days=7` and page `/demonstrations` ("Demonstration Forecast"): per-day strip and agenda near Elia HQ and 50Hertz HQ. Berlin from the police assembly list (JSON export, HTML table fallback; snapshot every 6 h from `/v1/internal/refresh` or `/v1/internal/berlin-assemblies`), Brussels from news announcements with dates (EN/NL/FR/DE date parsing).
+
+## Risk forecast, forecast-v1 (2026-12-09)
+
+- `GET /v1/risk/forecast` and page `/forecast` ("Risk Forecast"): 1-7 day forecasts of protest events, violent incidents (GDELT, news-reported) and daily mean/peak load (Energy-Charts) for Belgium, Germany and 20 km around Elia HQ and 50Hertz HQ, with a calibrated P10-P90 band, drivers per day (EU summit, announced strike, holiday) and the backtest next to every number.
+- Built in GitHub Actions (`risk-forecast.yml`, daily 04:40 UTC): data 2022-01 to yesterday, cached; result in `market_ingest_runs` source `risk-forecast`. No schema change.
+- First real rolling-origin backtest (24 months, 23 monthly refits, run 291 on 9 Dec 2026): load MAPE 2.4 % (BE and DE) vs 4.2 % for same-weekday-last-week; protest and violence MAE 22-29 % below the naive baseline and 5-11 % below the 28-day mean (German protests: no better than the 28-day mean); P10-P90 bands hit 78-81 %. The "above normal" flag has skill for load only, so the page hides it for event targets.
+- Measured links: weather adds the most to load skill (30 % to 41 % vs the best baseline); EU summit days bring 2.4x the protest events near Elia HQ (43 days); Belgium +133 MW and Germany +667 MW per 1 °C colder.

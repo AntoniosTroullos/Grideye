@@ -50,6 +50,15 @@ def risk_demo_forecast(days: int = 7, p: Principal = Depends(get_principal), db:
     return demo_forecast.forecast(db, p.org_id, max(1, min(days, 14)))
 
 
+@router.get("/risk/forecast")
+def risk_forecast(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """forecast-v1: 1-7 day protest, violent-incident and load forecasts with their rolling-origin backtest (model output)."""
+    from ..forecast import service
+
+    p.require("events:read")
+    return service.latest(db)
+
+
 @router.get("/risk/social-pulse")
 def risk_social_pulse(days: int = 90, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     """Unverified community & institutional social listening pulse per tracked project (social-pulse-v1; never corroborates)."""
