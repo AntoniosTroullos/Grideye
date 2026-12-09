@@ -236,6 +236,17 @@ CATALOGUE_SOURCES = [
      '(Elia OR Fluvius OR CREG OR Ventilus OR "Boucle du Hainaut" OR "Princess Elisabeth" OR Nautilus OR TritonLink OR Doel OR Tihange) sourcecountry:belgium', 3, GDELT_INTERVAL, GDELT_TERMS),
 ]
 
+ACTIVIST_TERMS = ("Public press-release page of an activist coalition: headlines and links only, read at most every 2 hours and only where "
+                  "robots.txt allows it. An announcement is the group's own claim of intent, never confirmation that an action happened, and "
+                  "it never corroborates an event. The coalition is named as the publisher; no person names are stored.")
+#: Activist coalitions that announce actions publicly (Dec 2026). Code Rouge (Code Rood) announces mass blockades of fossil and
+#: logistics sites in Belgium; a new release is an early signal for the protest section of the threat brief.
+ACTIVIST_SOURCES = [
+    ("code-rouge-press", "Code Rouge press releases (announced actions, Belgium)", "Code Rouge (activist coalition)", "activist", "press_page",
+     "https://code-rouge.be/en/press/press-releases/", 3, 120, ACTIVIST_TERMS),
+]
+CATALOGUE_SOURCES += ACTIVIST_SOURCES
+
 SOCIAL_TERMS = ("Social listening, institutions and communities only: posts are attributed to the community (r/<name>) or the institution's account, "
                 "user names are never stored, and social posts never corroborate an event (scoring-v2).")
 #: Social sources (Dec 2026): Reddit live through its official Data API (free, non-commercial, key needed); X and Meta are designed connectors

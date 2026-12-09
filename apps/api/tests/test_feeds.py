@@ -110,6 +110,20 @@ def test_press_page_reads_items_below_the_listing_path():
     assert [i.url for i in items] == ["https://www.creg.be/en/publications/note-z3300"]
 
 
+def test_code_rouge_press_page_is_an_activist_source_that_never_corroborates():
+    from app.ingestion.adapters import parse_press_page
+    from app.seed.seed import CATALOGUE_SOURCES
+
+    row = next(r for r in CATALOGUE_SOURCES if r[0] == "code-rouge-press")
+    assert row[3] == "activist" and row[4] == "press_page" and row[6] == 3 and "never corroborates" in row[8]
+    html = ('<article><time>2026-12-08</time><a href="/en/press/press-releases/code-rouge-announces-new-mass-action/">'
+            'Code Rouge announces a new mass action against fossil infrastructure</a></article>'
+            '<a href="/en/press/press-releases/page/2/">Older press releases from the coalition archive</a>'
+            '<a href="/en/join/">Join the action and register for the training weekend</a>')
+    items = parse_press_page(html, row[5])
+    assert [i.url for i in items] == ["https://code-rouge.be/en/press/press-releases/code-rouge-announces-new-mass-action/"]
+
+
 def test_fluvius_der_series_are_running_totals():
     from app.market import fluvius
 

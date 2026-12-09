@@ -308,3 +308,7 @@ Scenarios no longer spread each country's demand equally over its substations.
 - Built in GitHub Actions (`risk-forecast.yml`, daily 04:40 UTC): data 2022-01 to yesterday, cached; result in `market_ingest_runs` source `risk-forecast`. No schema change.
 - First real rolling-origin backtest (24 months, 23 monthly refits, run 291 on 9 Dec 2026): load MAPE 2.4 % (BE and DE) vs 4.2 % for same-weekday-last-week; protest and violence MAE 22-29 % below the naive baseline and 5-11 % below the 28-day mean (German protests: no better than the 28-day mean); P10-P90 bands hit 78-81 %. The "above normal" flag has skill for load only, so the page hides it for event targets.
 - Measured links: weather adds the most to load skill (30 % to 41 % vs the best baseline); EU summit days bring 2.4x the protest events near Elia HQ (43 days); Belgium +133 MW and Germany +667 MW per 1 °C colder.
+
+## Activist action announcements (2026-12-09)
+- New source `code-rouge-press` (category `activist`, trust tier 3, `press_page` adapter, every 2 h): Code Rouge press releases at https://code-rouge.be/en/press/press-releases/. Headlines and links only, robots.txt honoured. An announcement is a claim of intent and never corroborates an event; the threat brief's existing "code rouge" rule routes items to the far-left / direct-action section.
+- Added via `sync_reference`, so the live tenant picks it up on the next bootstrap. Not yet fetched live: the build session's network cannot reach code-rouge.be.
