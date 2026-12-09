@@ -63,3 +63,8 @@ def test_dresden_list_joins_the_forecast_as_50hertz_area(db, client, as_user):
     row = next(a for a in f["agenda"] if a["city"] == "Dresden")
     assert row["relevance"] >= 2 and row["office"].startswith("50Hertz area") and f["counts"]["dresden_notified"] == 1
     assert "Veranstalter" not in str(row)
+
+
+def test_html_rows_accepts_a_td_header_row():
+    page = "<table><tr><td>Datum</td><td>Thema</td></tr><tr><td>12.12.2026</td><td>Demo</td></tr></table>"
+    assert df._html_rows(page) == [{"datum": "12.12.2026", "thema": "Demo"}]

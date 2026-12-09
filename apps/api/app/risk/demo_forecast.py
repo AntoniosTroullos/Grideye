@@ -172,8 +172,12 @@ def _html_rows(text: str) -> list[dict]:
     if not table:
         return []
     heads = [_clean(h).lower() for h in re.findall(r"<th[^>]*>(.*?)</th>", table.group(0), re.S | re.I)]
+    trs = re.findall(r"<tr[^>]*>(.*?)</tr>", table.group(0), re.S | re.I)
+    if not heads and trs:  # header row written with <td> (Dresden)
+        heads = [_clean(c).lower() for c in re.findall(r"<td[^>]*>(.*?)</td>", trs[0], re.S | re.I)]
+        trs = trs[1:]
     rows = []
-    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", table.group(0), re.S | re.I):
+    for tr in trs:
         cells = re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S | re.I)
         if cells and len(cells) == len(heads):
             rows.append(dict(zip(heads, cells, strict=True)))
@@ -209,7 +213,10 @@ def fetch_dresden(timeout: float = 20) -> list[dict]:
     if not rows:
         heads = [_clean(h)[:40] for h in re.findall(r"<th[^>]*>(.*?)</th>", r.text, re.S | re.I)][:15]
         tables = len(re.findall(r"<table", r.text, re.I))
-        raise ValueError(f"No assemblies recognised on the Dresden page: {tables} table(s), headers {heads}, {len(raw)} raw row(s)")
+        t = re.search(r"<table.*?</table>", r.text, re.S | re.I)
+        first = [_clean(c)[:40] for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", t.group(0) if t else "", re.S | re.I)][:12]
+        raise ValueError(f"No assemblies recognised on the Dresden page: {tables} table(s), headers {heads}, {len(raw)} raw row(s), "
+                         f"first cells {first}, raw keys {sorted(raw[0])[:10] if raw else []}")
     return rows
 
 
