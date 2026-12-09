@@ -9,7 +9,7 @@ import { cn } from "@/lib/cn";
 
 export function Page({ title, subtitle, actions, children }: { title: string; subtitle?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-[1600px] px-5 py-5">
+    <div className="mx-auto w-full max-w-[1600px] px-3 py-4 md:px-5 md:py-5">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[18px] font-semibold tracking-tight">{title}</h1>
@@ -24,9 +24,9 @@ export function Page({ title, subtitle, actions, children }: { title: string; su
 
 export function Card({ title, actions, children, className, bodyClass, subtitle }: { title?: React.ReactNode; subtitle?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode; className?: string; bodyClass?: string }) {
   return (
-    <section className={cn("rounded-lg border border-line bg-panel", className)}>
+    <section className={cn("min-w-0 rounded-lg border border-line bg-panel", className)}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-2.5">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3.5 py-2.5">
           <div className="min-w-0">
             {title && <h2 className="truncate text-[12.5px] font-semibold uppercase tracking-wide text-muted">{title}</h2>}
             {subtitle && <div className="text-[11.5px] text-faint">{subtitle}</div>}
@@ -94,10 +94,10 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 
 export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; onChange: (v: T) => void; tabs: { value: T; label: React.ReactNode }[] }) {
   return (
-    <div role="tablist" className="flex gap-1 border-b border-line">
+    <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]">
       {tabs.map((t) => (
         <button key={t.value} role="tab" aria-selected={value === t.value} onClick={() => onChange(t.value)}
-          className={cn("-mb-px border-b-2 px-3 py-2 text-[12.5px] font-medium", value === t.value ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg")}>
+          className={cn("-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-[12.5px] font-medium", value === t.value ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg")}>
           {t.label}
         </button>
       ))}
