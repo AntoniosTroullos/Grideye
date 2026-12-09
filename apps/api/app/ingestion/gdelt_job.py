@@ -18,11 +18,15 @@ def main(argv: list[str] | None = None) -> int:
     from ..core.db import get_sessionmaker
     from ..core.models import Organization, Source
     from ..seed.seed import sync_reference
+    from .adapters import GdeltAdapter
     from .pipeline import run_source
 
     ap = argparse.ArgumentParser(prog="python -m app.ingestion.gdelt_job")
     ap.add_argument("--only", default="", help="comma-separated source keys (default: every active GDELT source)")
+    ap.add_argument("--max-records", type=int, default=40, help="articles per query (GDELT allows up to 250; fewer keeps the run short)")
     a = ap.parse_args(argv)
+    # Shared runner IPs also hit GDELT's limit: wait longer between queries and retry a refused one twice.
+    GdeltAdapter.MIN_GAP, GdeltAdapter.RETRY_WAITS, GdeltAdapter.MAX_RECORDS = 10.0, (20.0, 45.0), a.max_records
     only = {k.strip() for k in a.only.split(",") if k.strip()}
     failed = total = 0
     with get_sessionmaker()() as db:

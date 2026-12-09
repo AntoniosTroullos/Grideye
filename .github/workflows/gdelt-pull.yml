@@ -1,7 +1,8 @@
 name: GDELT pull (threat brief sources)
 
 # GDELT answers Vercel's shared IPs with HTTP 429, so the security, protest and travel queries behind the daily threat
-# brief are pulled here instead: hourly during the hackathon (9-11 Dec), every 3 hours otherwise. About 2 minutes a run.
+# brief are pulled here instead: every 2 hours from 07:10 to 19:10 UTC during the hackathon (9-11 Dec), twice a day otherwise,
+# to stay inside the private repo's 2,000 Actions minutes a month. Importing a full query takes several minutes from the runner, so a run can take up to about 40 minutes.
 on:
   workflow_dispatch:
     inputs:
@@ -10,8 +11,8 @@ on:
         required: false
         default: ""
   schedule:
-    - cron: "10 * 9-11 12 *"
-    - cron: "10 */3 * * *"
+    - cron: "10 7-19/2 9-11 12 *"
+    - cron: "40 5,15 * * *"
 
 permissions:
   contents: read
@@ -23,7 +24,7 @@ concurrency:
 jobs:
   pull:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 50
     env:
       DATABASE_URL: ${{ secrets.GRIDEYE_DATABASE_URL }}
       AUTO_MIGRATE: "false"
