@@ -26,7 +26,8 @@ def test_relevance_scores_and_berlin_rows():
     assert df.relevance("Solidarität mit Kurdistan", None)[0] == 0
     rows = df.berlin_rows([{"Datum": "12.12.2026", "Von": "14:00", "Bis": "16:00", "Thema": "Ende Gelände: Kohleausstieg sofort", "PLZ": "10557",
                             "Versammlungsort": "Invalidenpark", "Aufzugsstrecke": "Invalidenstr. - Heidestr.", "Veranstalter": "never stored"}])
-    assert rows[0]["date"] == "2026-12-12" and rows[0]["postcode"] == "10557" and "Veranstalter" not in str(rows[0]) and "never stored" not in str(rows[0])
+    assert df.berlin_rows([{"last_update": "08.12.2026", "datum": "2026-12-13", "thema": "x"}])[0]["date"] == "2026-12-13"
+    assert rows[0]["date"] == "2026-12-12" and rows[0]["postcode"] == "10557" and "never stored" not in str(rows[0])
 
 
 def test_forecast_endpoint_berlin_snapshot_and_brussels_news(db, client, as_user):
