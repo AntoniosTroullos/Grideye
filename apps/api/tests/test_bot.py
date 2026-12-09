@@ -96,7 +96,7 @@ def test_alerts_once_per_item_and_calm_day_is_one_line(db, client, as_user):
 def test_unsubscribed_cannot_reply_and_unsubscribe_stops_messages(db, client, as_user):
     h = as_user("marc.vermeulen")
     assert client.post("/v1/bot/reply", json={"text": "help"}, headers=h).json()["ok"] is False
-    client.post("/v1/bot/subscribe", json={"on": True, "lang": "en"}, headers=h)
+    assert client.post("/v1/bot/subscribe", json={"on": True}, headers=h).json() == {"subscribed": True, "lang": "en"}
     client.post("/v1/bot/subscribe", json={"on": False}, headers=h)
     emp = db.scalar(select(Employee).where(Employee.email == "marc.vermeulen@grideye.demo"))
     assert all(e.id != emp.id for e, _ in brief_bot.recipients(db, emp.org_id))

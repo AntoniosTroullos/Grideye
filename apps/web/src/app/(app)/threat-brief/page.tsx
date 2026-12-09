@@ -18,12 +18,14 @@ type Item = {
   sources: Source[]; source_count: number; independent_sources: number; evidence_note: string; published_at: string | null; new: boolean; developing: boolean;
   place: { country: string | null; region: string | null; lat: number; lon: number; precision: string } | null;
   km_from: Record<string, number> | null; nearest_site: { name: string; kind: string; distance_km: number } | null; data_origin: string;
+  region: "BE" | "50HZ" | "OTHER"; region_label: string;
 };
 type Section = { key: string; title: string; items: Item[]; quiet: boolean; quiet_text: string | null; max_severity: number };
 type Brief = {
   version: string; generated_at: string; window_hours: number; lang: string;
   status: { value: "stay_alert" | "calm"; label: string; reason: string }; bottom_line: string;
-  counts: { items: number; attention: number; new: number; by_label: Record<string, number> };
+  counts: { items: number; attention: number; new: number; by_label: Record<string, number>; by_region: Record<string, number> };
+  regions: { key: string; label: string }[];
   sections: Section[]; map: { offices: BriefOffice[]; points: BriefPoint[] };
   definition: Record<string, string>; privacy: string; text: string;
 };
@@ -37,6 +39,7 @@ function ItemCard({ i, focused }: { i: Item; focused: boolean }) {
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={SEV_TONE[i.severity] ?? "neutral"} title={i.severity_reason.join("; ")}>Severity {i.severity}</Badge>
         <Badge tone={LABEL_TONE[i.label]} title={i.evidence_note}>{i.label.toUpperCase()}</Badge>
+        <Badge tone="neutral" title={i.region_label}>{i.region === "50HZ" ? "50Hertz" : i.region === "BE" ? "Belgium" : "Elsewhere"}</Badge>
         {i.new && <Badge tone="accent">New</Badge>}
         {i.developing && <Badge>Developing</Badge>}
         {i.km_from && <span className="text-xs text-[var(--color-muted)]">{i.km_from["elia-hq"]} km from Elia HQ · {i.km_from["50hertz-hq"]} km from 50Hertz HQ</span>}
@@ -65,9 +68,10 @@ function ItemCard({ i, focused }: { i: Item; focused: boolean }) {
 export default function ThreatBriefPage() {
   const [hours, setHours] = useState("48");
   const [lang, setLang] = useState("en");
+  const [region, setRegion] = useState("");
   const [focus, setFocus] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
-  const q = useApi<Brief>(`risk/threat-brief?hours=${hours}&lang=${lang}`, { refetchInterval: 5 * 60_000 });
+  const q = useApi<Brief>(`risk/threat-brief?hours=${hours}&lang=${lang}${region ? `&region=${region}` : ""}`, { refetchInterval: 5 * 60_000 });
 
   const pick = (id: number) => {
     setFocus(id);
@@ -78,6 +82,8 @@ export default function ThreatBriefPage() {
     <Page title="Daily Threat Brief" subtitle="What happened, what it means for Elia, what to do. Public sources only; every claim keeps its source and label."
       actions={<div className="flex flex-wrap items-center gap-2">
         <Select value={hours} onChange={setHours} options={[{ value: "24", label: "Last 24 h" }, { value: "48", label: "Last 48 h" }, { value: "72", label: "Last 72 h" }, { value: "168", label: "Last 7 days" }]} />
+        <Select label="Region" value={region} onChange={setRegion} options={[{ value: "", label: "All Elia Group regions" }, { value: "BE", label: "Belgium (Elia)" },
+          { value: "50HZ", label: "Eastern Germany and Hamburg (50Hertz)" }, { value: "OTHER", label: "Elsewhere (context)" }]} />
         <Select value={lang} onChange={setLang} options={[{ value: "en", label: "English" }, { value: "nl", label: "Nederlands" }, { value: "fr", label: "Français" }]} />
         <Button size="sm" variant="ghost" disabled={!q.data} onClick={() => { if (q.data) { navigator.clipboard.writeText(q.data.text); setCopied(true); setTimeout(() => setCopied(false), 1500); } }}>
           <Copy size={14} />{copied ? "Copied" : "Copy as text"}

@@ -150,7 +150,7 @@ GDELT_GLOBAL_OUTAGES_QUERY = ('(blackout OR "power outage" OR "power outages" OR
                               'OR "without power" OR "without electricity") sourcelang:english')
 GDELT_GLOBAL_WEATHER_QUERY = ('(storm OR hurricane OR typhoon OR cyclone OR wildfire OR heatwave OR flooding OR "ice storm" OR earthquake) '
                               '("power grid" OR "power lines" OR substation OR "without power" OR "power outages" OR "electricity supply" OR utility) sourcelang:english')
-# Daily threat brief (threat-brief-v1) and the demonstration forecast: one query per analyst section, BE and DE first.
+# Daily threat brief (threat-brief-v2) and the demonstration forecast: one query per analyst section, BE and DE first.
 GDELT_DIRECT_ACTION_QUERY = ('(Linksextremisten OR linksextrem OR "far-left" OR anarchist OR anarchists OR Bekennerschreiben OR "claimed responsibility" '
                              'OR Brandanschlag OR sabotage OR "Extinction Rebellion" OR "Code Rouge" OR "Letzte Generation") '
                              '(sourcecountry:belgium OR sourcecountry:germany OR sourcecountry:netherlands)')
@@ -162,6 +162,10 @@ GDELT_ME_TRAVEL_QUERY = ('(airspace OR flights OR "travel advice" OR evacuation 
                          '(Israel OR Iran OR Lebanon OR Qatar OR Dubai OR Jordan OR Iraq OR "Middle East") sourcelang:english')
 GDELT_PROTESTS_QUERY = ('(protest OR demonstration OR betoging OR manifestation OR Demo OR Kundgebung OR strike OR staking OR "grève") '
                         '(Brussels OR Bruxelles OR Brussel OR Berlin)')
+#: The 50Hertz control area (eastern Germany and Hamburg), in German, so the brief covers the whole Elia Group footprint.
+GDELT_50HZ_QUERY = ('(Brandanschlag OR Sabotage OR Anschlag OR Stromausfall OR Drohne OR Drohnen OR Blockade OR Linksextremisten) '
+                    '(Berlin OR Brandenburg OR Hamburg OR Sachsen OR Thüringen OR Mecklenburg OR "Sachsen-Anhalt" OR Leipzig OR Dresden OR Rostock '
+                    'OR Magdeburg OR Lubmin) sourcecountry:germany')
 GDELT_TERMS = "GDELT DOC 2.0 API: free and open; cite the GDELT Project. Headlines and links only; each outlet's own terms apply to the article."
 #: GDELT rate-limits shared cloud IPs (HTTP 429 seen on 2026-12-05): each query runs every 3 h, one query per refresh.
 GDELT_INTERVAL = 180
@@ -178,6 +182,7 @@ GDELT_SOURCES = [
     ("gdelt-brief-geopolitics", "GDELT: war and geopolitics affecting security in Belgium and Germany", GDELT_GEOPOLITICS_QUERY),
     ("gdelt-brief-me-travel", "GDELT: Middle East airspace, flights and travel advice", GDELT_ME_TRAVEL_QUERY),
     ("gdelt-protests-bru-ber", "GDELT: protests, demonstrations and strikes in Brussels and Berlin", GDELT_PROTESTS_QUERY),
+    ("gdelt-brief-50hertz-area", "GDELT: arson, sabotage, outages, drones and blockades in the 50Hertz area (eastern Germany, Hamburg)", GDELT_50HZ_QUERY),
 ]
 
 EU_REUSE = ("EU institution website: reuse authorised provided the source is acknowledged (Commission Decision 2011/833/EU). "
@@ -210,13 +215,14 @@ TED_GRID_QUERY = "classification-cpv IN (31321000 31170000 31214000 45231400) AN
 #: Further primary sources from the data-source catalogue (Dec 2026): (key, name, publisher, category, adapter, url, trust tier, minutes, terms).
 NEWS_TERMS = ("Public news feed published by the outlet for syndication: headline, summary and link only; the article stays on the "
               "outlet's site. Read at most every 30 minutes.")
-#: General news feeds for the daily threat brief (threat-brief-v1). GDELT rate-limits cloud IPs, so these carry the
+#: General news feeds for the daily threat brief (threat-brief-v2). GDELT rate-limits cloud IPs, so these carry the
 #: security, protest and geopolitics news for Brussels and Berlin directly. The brief's section rules pick what matters.
 BRIEF_NEWS_FEEDS = [
     ("brusselstimes-news", "The Brussels Times (Belgium news)", "The Brussels Times", "news", "rss", "https://www.brusselstimes.com/feed", 2, 30, NEWS_TERMS),
     ("politico-europe", "POLITICO Europe", "POLITICO Europe", "news", "rss", "https://www.politico.eu/feed/", 2, 30, NEWS_TERMS),
     ("rbb24-news", "rbb24 (Berlin and Brandenburg news)", "rbb24", "news", "rss", "https://www.rbb24.de/aktuell/index.xml/feed=rss.xml", 2, 30, NEWS_TERMS),
     ("vrt-nws", "VRT NWS (Flemish public broadcaster)", "VRT NWS", "news", "rss", "https://www.vrt.be/vrtnws/nl.rss.articles.xml", 2, 30, NEWS_TERMS),
+    ("mdr-news", "MDR (Saxony, Saxony-Anhalt and Thuringia news)", "MDR", "news", "rss", "https://www.mdr.de/nachrichten/index-rss.xml", 2, 30, NEWS_TERMS),
 ]
 CATALOGUE_SOURCES = [
     ("ted-grid-equipment", "EU tenders and awards: grid equipment (TED)", "EU Publications Office (TED)", "procurement", "ted", TED_GRID_QUERY, 1, 360, TED_TERMS),
