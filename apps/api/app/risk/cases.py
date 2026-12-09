@@ -71,8 +71,8 @@ def _log(c: SecurityCase, by: str, what: str) -> None:
 
 
 def ensure_starters(db: Session, org_id: int) -> int:
-    """Create the starter cases once for an organization that has none."""
-    if db.scalar(select(func.count()).select_from(SecurityCase).where(SecurityCase.org_id == org_id)):
+    """Create the starter cases once per organization (even if an analyst opened a case first, e.g. from the bot)."""
+    if db.scalar(select(func.count()).select_from(SecurityCase).where(SecurityCase.org_id == org_id, SecurityCase.origin == "starter")):
         return 0
     for s in STARTERS:
         c = SecurityCase(org_id=org_id, title=s["title"], section=s["section"], project_key=s.get("project_key"), severity=s["severity"],

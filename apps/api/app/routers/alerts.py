@@ -17,7 +17,7 @@ router = APIRouter(tags=["alerts"])
 
 @router.get("/notifications")
 def notifications(unread_only: bool = False, limit: int = 50, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
-    stmt = select(Notification).where(Notification.employee_id == p.employee_id)
+    stmt = select(Notification).where(Notification.employee_id == p.employee_id, Notification.kind.not_in(("bot_user", "bot_reply")))
     if unread_only:
         stmt = stmt.where(Notification.read_at.is_(None))
     rows = db.scalars(stmt.order_by(desc(Notification.created_at)).limit(limit)).all()
