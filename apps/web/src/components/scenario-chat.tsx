@@ -373,7 +373,7 @@ function ResultCard({ r, elapsed, onChanged, onShowData }: { r: ScenarioResult; 
           definition={cost?.definition ?? "Redispatch + unserved energy at VoLL + reinforcement annuity over the scenario duration (elia-cost). " + missing} tone={cost?.value ? "warn" : null} />
         <Kpi label="Overloaded lines" value={over?.value != null ? over.value.length : "—"} unit={over?.baseline_count != null ? `new, on top of ${over.baseline_count} in the baseline` : "new vs the baseline"}
           definition={over?.definition ?? missing} tone={over?.value?.length ? "warn" : null} />
-        <Kpi label="Curtailment" value={fmtOut(o.curtailment_mwh)} unit={o.curtailment_mwh?.value != null ? o.curtailment_mwh.unit : zonalHint} definition={o.curtailment_mwh?.definition ?? `Renewable energy that could not be used. ${missing}`} />
+        <Kpi label="Curtailment" value={fmtOut(o.curtailment_mwh)} unit={o.curtailment_mwh?.value != null ? (o.curtailment_mwh.value === 0 ? `${o.curtailment_mwh.unit}: winter base week, no renewable surplus` : o.curtailment_mwh.unit) : zonalHint} definition={o.curtailment_mwh?.definition ?? `Renewable energy that could not be used. ${missing}`} />
         <Kpi label="Price change" value={prices ? signed(prices.BE ?? Object.values(prices)[0]) : "—"}
           unit={prices ? `${o.price_change_eur_mwh?.unit ?? "EUR/MWh"} in ${prices.BE != null ? "BE" : Object.keys(prices)[0]}` : zonalHint}
           definition={o.price_change_eur_mwh?.definition ?? `Change in the average zonal day-ahead price vs the base case. ${missing}`} />
