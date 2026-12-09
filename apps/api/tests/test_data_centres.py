@@ -78,3 +78,26 @@ def test_large_consumers_publish_no_invented_demand(client, as_user):
         assert p["demand"] is None and p["location"].startswith("approximate") and p["url"].startswith("https://") and p["basis"]
         lon, lat = f["geometry"]["coordinates"]
         assert 49.4 < lat < 51.6 and 2.5 < lon < 6.5  # inside Belgium
+
+
+def test_fetch_treats_remark_as_failure_and_respects_budget(monkeypatch):
+    import httpx
+
+    calls = []
+
+    def handler(request):
+        calls.append(str(request.url))
+        return httpx.Response(200, json={"elements": [], "remark": "runtime error: Query timed out"})
+
+    real = httpx.Client
+    monkeypatch.setattr(dc.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    try:
+        dc.fetch(budget=50, endpoints=dc.ENDPOINTS[:2])
+        raise AssertionError("expected an error")
+    except RuntimeError as e:
+        assert "Overpass remark: runtime error" in str(e) and len(calls) == 2
+    calls.clear()
+    try:
+        dc.fetch(budget=3, endpoints=dc.ENDPOINTS[:2])
+    except RuntimeError as e:
+        assert "skipped (time budget)" in str(e) and not calls
