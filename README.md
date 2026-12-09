@@ -94,7 +94,7 @@ Requirements: Docker with Compose v2.24 or later. One command starts the whole s
 docker compose up --build -d        # first build takes a few minutes (PyPSA is large)
 ```
 
-Open http://localhost:3000 and pick a demo account (below).
+Open http://localhost:3100 and pick a demo account (below). The API is on http://localhost:8100 and Postgres on `localhost:5433`.
 
 | Container | Image | What it does |
 |---|---|---|
@@ -104,7 +104,8 @@ Open http://localhost:3000 and pick a demo account (below).
 | `sim` | `apps/sim/Dockerfile` | `grideye_sim.worker`: does the jobs that GitHub Actions and Vercel Cron do for the hosted deployment. It confirms queued risk scenarios every 30 s, runs the PyPSA simulation daily at 05:30 UTC (and at start when there is no run from the last 24 h), and calls `/v1/internal/ingest` daily at 06:00 UTC. |
 
 * Optional keys (`ANTHROPIC_API_KEY`, `ENTSOE_API_TOKEN`, …) come from the repository-root `.env`. The compose file sets the database and service addresses itself, so a `.env` written for local or Neon use still works.
-* Ports bind to `127.0.0.1` only. If a port is busy, change it: `WEB_PORT=3100 API_PORT=8100 DB_PORT=5433 docker compose up -d`.
+* The Compose project is `grideye-old` and the default host ports are 3100 (web), 8100 (api) and 5433 (db), so this stack runs next to the new GRIDEYE stack (project `grideye`, ports 3000, 3001, 5432, 6379, 8000, 11435).
+* Ports bind to `127.0.0.1` only. If a port is busy, change it: `WEB_PORT=3200 API_PORT=8200 DB_PORT=5434 docker compose up -d`.
 * Logs: `docker compose logs -f api sim`. Stop: `docker compose down`. Delete all data too: `docker compose down -v`.
 * Reset the demo tenant: `docker compose exec api python -m app.seed.seed --reset`.
 * Tests: `docker compose exec api pytest -q -p no:cacheprovider` and `docker compose exec sim python -m pytest -q -p no:cacheprovider`.
