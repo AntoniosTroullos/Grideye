@@ -25,18 +25,21 @@ Turn external signals into deduplicated, evidence-scored events; link them to th
 
 | Requirement | Implementation |
 |---|---|
-| Ingest news, announcements, regulatory publications | RSS adapter + replay adapter (`ingestion/`) |
-| Deduplicate and detect syndicated copies | Canonical URL, content hash, MinHash ≥ 0.55 |
-| Evidence status and confidence | `scoring-v1` evidence rules (see DATA_MODEL.md) |
-| Severity, relevance, urgency, priority with explanations | `scoring-v1`, explanation JSON shown in the event viewer |
-| Map with honest location precision | MapLibre, bundled basemap, precision encoded in size/opacity |
-| Company profiles with relationships, timeline, internal knowledge, gaps | `/companies/[id]` |
-| AI research with citations, tools, history | `ai/` (17 tools, citation registry, SSE) |
+| Ingest news, announcements, regulatory publications, tenders, social | RSS, GDELT (EN/NL/FR/DE), EU/TSO press, EU TED, Reddit/X + replay (`ingestion/`) |
+| Deduplicate and detect syndicated copies | Canonical URL, content hash, MinHash ≥ 0.55; ML noise filter (`noise-v1`) |
+| Evidence status and confidence | `scoring-v2` evidence rules (social posts never corroborate; see DATA_MODEL.md) |
+| Severity, relevance, urgency, priority with explanations | `scoring-v2`, explanation JSON shown in the event viewer |
+| Project Risk Radar, threats, corridor siting & Social Pulse | `/risk` (`risk-taxonomy-v1`, `risk-radar-v1`, `siting-v1`, `social-pulse-v1`) |
+| Delay & CAPEX budget impact, mitigation BCR & explicit-weight exposure | `/risk` (Delay & budget), `/scenarios` (`delay-v1`, `delay-cost-v1`, `finance-v2`) |
+| Scenario Lab (event → instant 220–380 kV load flow → PyPSA confirmation) | `/risk` (Scenario lab: `scenario-builder-v1`, `dcflow-gridkit-v1`, Belgian VoLL, `zonal-map-v1`) |
+| Map with honest location precision, hover cards & data centres | MapLibre (`/map`, `/infrastructure`, `/live-grid`), real 220–380 kV GridKit, 1,031 WRI plants, `osm-data-centres-v1` |
+| Company profiles with relationships, timeline, internal knowledge, gaps | `/companies/[id]`, `/strategy` (`strategy-profile-v1`) |
+| AI research with citations, tools, history | `ai/` (23 permission-gated tools, citation registry, SSE, memory panel) |
 | Organizational memory with human confirmation | Meeting notes, knowledge requests (`knowledge/`) |
-| Personalized daily brief | `briefings/service.py` |
+| Personalized daily brief & department AI view | `briefings/service.py`, `dept-insights-v1` |
 | P0–P3 alerts with routing reasons, escalation, multi-channel delivery | `alerts/engine.py`; external channels sandboxed |
-| Strategic and financial scenarios | `finance-v1` (deterministic) |
-| Engineering scenario | `dcpf-synthetic-v1` (synthetic 10-bus DC power flow, 15-min) |
+| Strategic and financial scenarios & comparison | `finance-v1` / `finance-v2` (deterministic, `POST /v1/scenarios/compare`) |
+| Engineering & market simulation | `ptdf-gridkit-v1` (220–380 kV), `dcpf-synthetic-v1` (10-bus, 15-min), `pypsa-zonal-v1` (`apps/sim`) |
 | Role-based and record-level access | `Principal`, `record_filter` (clearance + department + participant) |
 | Reports and sharing; audit | `/reports`, `audit_logs` |
 | Demo replay | Settings → Demo replay, stages 1–3 |

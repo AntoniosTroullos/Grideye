@@ -35,6 +35,15 @@ npm run lint && npm run typecheck && npm run build
 GRIDEYE_API_URL=http://127.0.0.1:8000 npm run dev
 ```
 
+Whole stack in Docker (db, api, web, sim; see README "Run with Docker"):
+
+```bash
+docker compose up --build -d                  # http://localhost:3000; WEB_PORT/API_PORT/DB_PORT if busy
+docker compose exec api pytest -q -p no:cacheprovider
+docker compose exec sim python -m pytest -q -p no:cacheprovider
+docker compose down                           # add -v to delete the database volume
+```
+
 ## Conventions
 
 - Python: typed SQLAlchemy 2 models, Pydantic request bodies, functions return plain dicts for JSON. Keep explanations (`{"value", "reason"}`) next to every score.

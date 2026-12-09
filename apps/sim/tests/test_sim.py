@@ -129,3 +129,12 @@ def test_library_solves_queued_entries_and_reports_weekly_targets():
     t1, t2 = saved[1][1]["targets"], saved[2][1]["targets"]
     assert t1["price_change_BE"] > 0 and t1["system_cost_eur"] > 0 and saved[1][1]["hours"] == 48
     assert t2["system_cost_eur"] > 0 and set(t2) >= {"curtailment_mwh", "unserved_mwh", "co2_t"}
+
+
+def test_worker_next_at_is_strictly_later_and_wraps_to_tomorrow():
+    from grideye_sim.worker import next_at
+
+    now = datetime(2026, 12, 9, 5, 30, tzinfo=UTC)
+    assert next_at("06:00", now) == datetime(2026, 12, 9, 6, 0, tzinfo=UTC)
+    assert next_at("05:30", now) == datetime(2026, 12, 10, 5, 30, tzinfo=UTC)
+    assert next_at("04:00", now) == datetime(2026, 12, 10, 4, 0, tzinfo=UTC)

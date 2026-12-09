@@ -1,0 +1,94 @@
+# GRIDEYE full stack in Docker: Postgres (pgvector), API, web and the simulation worker.
+#
+#   docker compose up --build -d        then open http://localhost:3000 (demo accounts in README.md)
+#
+# Optional keys (ANTHROPIC_API_KEY, ENTSOE_API_TOKEN, REDDIT_*, ...) come from the repository-root .env when it exists.
+# The values set below always win over that file, so a .env written for local or Neon use still works here.
+# Host ports: WEB_PORT (3000), API_PORT (8000), DB_PORT (5432); all bound to 127.0.0.1 only.
+
+name: grideye
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: grideye
+      POSTGRES_PASSWORD: grideye
+      POSTGRES_DB: grideye
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/initdb:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U grideye -d grideye"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build: ./apps/api
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://grideye:grideye@db:5432/grideye
+      TEST_DATABASE_URL: postgresql+psycopg://grideye:grideye@db:5432/grideye_test
+      API_CORS_ORIGINS: http://localhost:${WEB_PORT:-3000}
+      CRON_SECRET: ${CRON_SECRET:-grideye-docker-cron}
+      # The sim worker confirms risk scenarios against this database. Never start the GitHub workflow from here:
+      # it writes to the hosted database.
+      GITHUB_DISPATCH_TOKEN: ""
+      # Seed the synthetic demo tenant when the database is empty (never resets existing data).
+      SEED_DEMO: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 90s
+      retries: 6
+
+  sim:
+    build:
+      context: ./apps
+      dockerfile: sim/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://grideye:grideye@db:5432/grideye
+      GRIDEYE_API_URL: http://api:8000
+      CRON_SECRET: ${CRON_SECRET:-grideye-docker-cron}
+      SIM_POLL_SECONDS: "30"      # queued risk scenarios
+      SIM_DAILY_UTC: "05:30"      # daily simulation (as .github/workflows/simulate.yml)
+      INGEST_DAILY_UTC: "06:00"   # daily ingestion through the API (as the Vercel cron)
+    depends_on:
+      api:
+        condition: service_healthy
+
+  web:
+    build: ./apps/web
+    restart: unless-stopped
+    environment:
+      GRIDEYE_API_URL: http://api:8000
+      # Plain HTTP: browsers drop Secure cookies outside localhost. Set "true" behind HTTPS.
+      COOKIE_SECURE: "false"
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 6
+
+volumes:
+  pgdata:

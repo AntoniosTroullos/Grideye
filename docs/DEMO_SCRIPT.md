@@ -48,6 +48,15 @@ Everything in this part is real public data or a labelled model output. Nothing 
 | L5 | Regulatory & Policy | Open a European Commission item | Official EU feeds count as primary evidence. Legal stages stay distinct (draft ≠ consultation ≠ adopted ≠ in force). |
 | L6 | Strategy Profile | Scroll the three pillars | The organization's own competitor, partner and M&A brief (labelled *org. input*), matched against current events. |
 
+## Risk Radar, Delay & Budget, and Social Pulse tour (about 4 minutes)
+
+| # | Page / Tab | Do | Point out |
+|---|---|---|---|
+| R1 | Project Risk Radar (`/risk` → Projects) | Inspect Ventilus / Boucle du Hainaut / Princess Elisabeth Island cards | Multilingual risk taxonomy (`risk-taxonomy-v1`), permit ladder, and weighted 0–100 `risk-radar-v1` signal score (explicitly *not a probability*). |
+| R2 | `/risk` → **Delay & budget** | Click **Delay & budget** on Ventilus; edit CAPEX or case weights and click **Recalculate** | Deterministic `delay-v1` + `delay-cost-v1` pipeline: CAPEX overrun bar chart (baseline + equipment shock + delay carrying), Baseline vs. Risk vs. Mitigated BCR, and explicit user-weight expected ΔNPV (never LLM arithmetic or invented probabilities). |
+| R3 | `/risk` → **Social pulse** | Inspect community chatter index & connector status | `social-pulse-v1` separates unverified community chatter (`r/<community>`, zero usernames, `corroborates = false`) from verified news, and offers a one-click what-if delay stress prompt into **Delay & budget**. |
+| R4 | `/risk` → **Scenario lab** & `/infrastructure` | Run *"Zeebrugge substation out for 3 days with low wind"*; hover lines/data centres on Infrastructure | Instant (~0.3 s) 220–380 kV `dcflow-gridkit-v1` impact map + Belgian VoLL (€16,033/MWh) + queued PyPSA confirmation, plus OpenStreetMap data centres (`osm-data-centres-v1`) and source-badged hover cards. |
+
 ## Optional extras
 
 - **Scenarios:** run the finance scenario (`finance-v1`: NPV, IRR, payback, sensitivity) and the network scenario (`dcpf-synthetic-v1`, 15-min). Both are deterministic and labelled as model outputs.

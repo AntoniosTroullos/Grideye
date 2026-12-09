@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-01_
+_Last updated: 2026-12-09_
 
 ## Implemented and verified
 
@@ -12,6 +12,7 @@ _Last updated: 2026-12-01_
 - **Engines**: `finance-v1` (NPV, IRR, payback, sensitivity, inputs hash), `dcpf-synthetic-v1` (10-bus DC power flow, 96 × 15 min).
 - **Web**: Next.js 16 BFF proxy (HttpOnly cookie, SSE pass-through), shell with search, filters, notifications, role selector and assistant drawer; six role dashboards (every KPI has unit + definition); event viewer; map; company profiles; research; knowledge; meetings; alerts; scenarios; infrastructure; regulatory; projects; innovation; team; reports; settings with demo replay.
 - **Deployment files**: `apps/api/api/index.py` + `vercel.json` (daily cron to `/v1/internal/ingest`, secret-protected), `apps/api/Dockerfile`, `.env.example`.
+- **Docker stack (2026-12-09)**: `docker-compose.yml` runs `db` (pgvector/pgvector:pg17), `api`, `web` and `sim` with one command. The API image migrates and seeds an empty database on start; the web image is the Next.js standalone server (`NEXT_OUTPUT=standalone`, Vercel builds unchanged); `COOKIE_SECURE=false` allows the session cookie over plain HTTP. The sim image runs `grideye_sim.worker`, which does the GitHub Actions and Vercel cron jobs locally (risk scenarios every 30 s, daily simulation, daily ingestion call). Verified on arm64: all four containers healthy, demo login and an authenticated call through the web proxy, a PyPSA risk scenario queued from the web proxy and confirmed by the worker, `pytest` in the api (80 passed) and sim (6 passed, one of them new for the worker) containers.
 
 ## Milestone 2: real public data (2026-12-01)
 
@@ -116,6 +117,7 @@ GRIDEYE is a non-commercial hackathon prototype (presented Tuesday 8 Dec 2026), 
 | API | https://grideye-api.vercel.app (Vercel project `grideye-api`, root `apps/api`, region fra1, daily cron 06:00 UTC) |
 | Database | Neon project `grideye` (Frankfurt, free plan), migrated and seeded via `GET /v1/internal/bootstrap` |
 | Code | github.com/AntoniosTroullos/Grideye, pushes to `main` deploy both projects |
+| Self-contained | `docker compose up --build -d`: own Postgres, API, web and sim worker; independent of Vercel, Neon and GitHub Actions |
 
 Verified on the live stack: health through the web proxy, login page, 401 for unauthenticated API calls, database seeded (7 employees, 20 companies, 8 events). The Playwright demo flow has not yet been run against the live URLs (this build environment cannot reach `*.vercel.app`).
 
@@ -242,3 +244,17 @@ Scenarios no longer spread each country's demand equally over its substations.
 - Security and weather events add a protect or pre-position action for the asset. When no rule fires, a single "keep watching" action says why.
 - Tests: `tests/test_actions.py` (5).
 - **Impact now (one click):** alerts and event pages have an "Impact now" button (`/scenario-builder?event=<id>&run=1`). It drafts the scenarios for the event, runs the first one on the grid and opens the result card with its actions, showing "Event to impact in N s" (measured in the browser from opening the event to the result). Locally a seeded event took 0.6 s.
+
+## Wave 1: Project Delay, CAPEX Budget Impact & Research Data Pipelines (`delay-v1`, `delay-cost-v1`, `finance-v2`) (2026-12-08)
+
+- **`delay-v1` (`apps/api/app/risk/delay.py`):** deterministic, rule-based mapping from each tracked project's live `risk-radar-v1` signals (permit ladder stage + multilingual risk categories) to transparent base / stressed / severe schedule-slip ranges (months) and equipment price-shock bounds, each with an explicit written driver reason. Illustrative asset-class financial defaults are explicitly labelled `illustrative_screening_default` (not official Elia Group budgets).
+- **`delay-cost-v1` & `finance-v2` (`apps/api/app/finance/engine.py`):** backward-compatible extension of `finance-v1` adding CAPEX component breakdown (baseline + equipment price shock + monthly delay carrying cost), Baseline vs Unmitigated Risk vs Mitigated Case comparison with exact discounted benefit-to-cost ratio (BCR), explicit user-weight expected exposure (`Σ w_i × ΔNPV_i`, rejecting weight sums ≠ 1.0 and never inventing LLM probabilities), and multi-scenario comparison (`POST /v1/scenarios/compare`).
+- **API:** `GET /v1/risk/delay-impact/{project_key}`, `POST /v1/risk/delay-impact`, extended `POST /v1/finance/calculate`, and `POST /v1/scenarios/compare`.
+- **Web UI:** new **Delay & budget** tab on `/risk` (`apps/web/src/components/delay-budget.tsx`) with direct links from every Project Risk Radar card, CAPEX overrun bar chart, editable what-if & scenario-weight inputs, Baseline vs Risk vs Mitigated comparison table, and equipment-shock CAPEX breakdown on `/scenarios`.
+- **Research & calibration pipelines (`data/`):** reproducible public downloaders for BE + neighbour grid/market/congestion/gas/weather/EU TED tenders (`download_belgium_neighbors_grid_data.py`), 7-year ERA5 + 9 documented historical extreme-weather grid-impact events (`download_historical_weather_grid_impacts.py`, `historical_weather_grid_events_summary.csv`), and 5-year grid-impact commodities & EUR material index (`download_grid_commodities_data.py`, `grid_commodities_summary.csv`), plus team alignment reference (`docs/CONCEPT_AND_ALIGNMENT.md`).
+
+## Social Media & Community Pulse (`social-pulse-v1`) (2026-12-09)
+
+- **`social-pulse-v1` (`apps/api/app/risk/social.py`):** tracks unverified community and institutional social chatter (`SourceDocument.category == "social"`, e.g. Reddit `r/<community>` and institutional X accounts — zero personal usernames) per tracked Elia Group project with a 0–100 recency-weighted velocity index (30-day half-life, 1.5× weight on `opposition`, `permit_legal`, `sabotage_physical`, `cyber_hybrid`). Strictly separated from `scoring-v2` (`corroborates = false`; never modifies verified `risk_index` or event confirmation).
+- **What-if bridge to Wave 1:** when opposition or permitting chatter is active/surging around a project, proposes an optional what-if stress test (`+6 mo` / `+9 mo` permit appeal delay) opening **Delay & budget** without treating unverified social posts as fact.
+- **API & UI:** `GET /v1/risk/social-pulse?days=90`, compact unverified `social_pulse` attached to each project in `GET /v1/risk/radar`, new **Social pulse** tab on `/risk` (KPIs, honest connector status for Reddit/X/Meta, per-project community pulse cards, and the 5 TSO social-media grid-impact channels), plus unit/API test coverage in `tests/test_risk.py`.

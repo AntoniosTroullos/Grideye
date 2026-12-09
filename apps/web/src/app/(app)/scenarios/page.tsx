@@ -14,12 +14,14 @@ import { Badge, Button, Card, Field, Input, Modal, OriginBadge, Page, Q, StatusB
 import { useToast } from "@/components/toast";
 import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-type FinRes = { engine_version: string; inputs_hash: string; npv_m_eur: number; irr_pct: number | null; payback_years: number | null; total_capex_m_eur: number; baseline: { npv_m_eur: number; irr_pct: number | null; payback_years: number | null }; delta_vs_baseline: { npv_m_eur: number }; cash_flows_m_eur: number[]; exclusions: string[]; sensitivity: { variable: string; change_pct?: number; change_pct_points?: number; npv_m_eur: number }[] };
+type CapexBreakdown = { baseline_capex_m_eur: number; equipment_shock_m_eur: number; delay_carrying_m_eur: number; mitigation_cost_m_eur: number; total_capex_m_eur: number; overrun_m_eur: number; overrun_pct: number };
+type FinRes = { engine_version: string; inputs_hash: string; npv_m_eur: number; irr_pct: number | null; payback_years: number | null; total_capex_m_eur: number; capex_breakdown_m_eur?: CapexBreakdown; disruption_cost_m_eur?: number; baseline: { npv_m_eur: number; irr_pct: number | null; payback_years: number | null }; delta_vs_baseline: { npv_m_eur: number; capex_overrun_m_eur?: number }; cash_flows_m_eur: number[]; exclusions: string[]; sensitivity: { variable: string; change_pct?: number; change_pct_points?: number; npv_m_eur: number }[] };
 type Scenario = { id: number; name: string; scenario_type: string; description: string; assumptions: Record<string, number | string>; uncertainties: string[]; alternatives: string[]; evidence: EventSummary[]; created_at: string; data_origin: string; results: { id: number; engine: string; engine_version: string; inputs_hash: string; results: FinRes; created_at: string }[] };
 
 const FIELDS: [string, string, string][] = [
   ["capex_m_eur", "CAPEX", "EUR m"], ["annual_revenue_m_eur", "Annual revenue / allowed return", "EUR m/yr"], ["opex_m_eur_per_year", "OPEX", "EUR m/yr"], ["lifetime_years", "Asset lifetime", "years"],
   ["discount_rate_pct", "Discount rate (WACC)", "%"], ["construction_years", "Construction period", "years"], ["delay_months", "Delay", "months"], ["delay_cost_m_eur_per_month", "Delay cost", "EUR m/month"], ["revenue_escalation_pct", "Revenue escalation", "%/yr"],
+  ["equipment_share_pct", "Equipment share", "%"], ["equipment_price_shock_pct", "Equipment price shock", "%"],
 ];
 
 export default function ScenariosPage() {
@@ -91,7 +93,15 @@ function FinanceScenario({ s }: { s: Scenario }) {
                   <Metric label="IRR" v={r.irr_pct === null ? "n/a" : num(r.irr_pct, 2)} unit="%" base={r.baseline.irr_pct === null ? "n/a" : num(r.baseline.irr_pct, 2)} />
                   <Metric label="Payback" v={r.payback_years === null ? "none" : num(r.payback_years, 1)} unit="years" base={r.baseline.payback_years === null ? "none" : num(r.baseline.payback_years, 1)} />
                 </div>
-                <p className="mt-2 text-[12px]">Change vs baseline (no delay): <b className={r.delta_vs_baseline.npv_m_eur < 0 ? "text-crit" : "text-ok"}>{r.delta_vs_baseline.npv_m_eur > 0 ? "+" : ""}{num(r.delta_vs_baseline.npv_m_eur, 1)} EUR m NPV</b> · total CAPEX incl. delay {num(r.total_capex_m_eur, 1)} EUR m</p>
+                <p className="mt-2 text-[12px]">Change vs baseline (no delay/shock): <b className={r.delta_vs_baseline.npv_m_eur < 0 ? "text-crit" : "text-ok"}>{r.delta_vs_baseline.npv_m_eur > 0 ? "+" : ""}{num(r.delta_vs_baseline.npv_m_eur, 1)} EUR m NPV</b> · total CAPEX {num(r.total_capex_m_eur, 1)} EUR m</p>
+                {r.capex_breakdown_m_eur && r.capex_breakdown_m_eur.overrun_m_eur !== 0 && (
+                  <p className="mt-1 text-[11.5px] text-muted">
+                    CAPEX breakdown: base {num(r.capex_breakdown_m_eur.baseline_capex_m_eur, 1)}
+                    {r.capex_breakdown_m_eur.equipment_shock_m_eur !== 0 ? ` + equip. shock ${num(r.capex_breakdown_m_eur.equipment_shock_m_eur, 1)}` : ""}
+                    {r.capex_breakdown_m_eur.delay_carrying_m_eur !== 0 ? ` + delay ${num(r.capex_breakdown_m_eur.delay_carrying_m_eur, 1)}` : ""}
+                    {` = ${num(r.capex_breakdown_m_eur.total_capex_m_eur, 1)} EUR m (${r.capex_breakdown_m_eur.overrun_pct >= 0 ? "+" : ""}${num(r.capex_breakdown_m_eur.overrun_pct, 1)}%)`}
+                  </p>
+                )}
                 <div className="mt-2 h-[150px]">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={r.cash_flows_m_eur.map((v, i) => ({ year: i, v }))} margin={{ top: 4, right: 4, left: -16, bottom: 0 }}>

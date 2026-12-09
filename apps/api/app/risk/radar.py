@@ -30,7 +30,7 @@ from ..core.clock import utcnow
 from ..core.models import Event
 from ..infra.network import _km, dataset
 from ..reference import grid_projects
-from . import taxonomy
+from . import social, taxonomy
 
 VERSION = "risk-radar-v1"
 SITING_VERSION = "siting-v1"
@@ -124,6 +124,7 @@ def project_risk(db: Session, org_id: int, pr: dict, days: int = 180) -> dict:
                          "status": stage["status"]} if stage else None,
         "signals": signals[:12],
         "signal_count": len(signals),
+        "social_pulse": social.project_social_pulse(db, org_id, pr, min(days, 180)),
     }
 
 
