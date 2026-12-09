@@ -36,11 +36,11 @@ SOURCE = "osm-data-centres"
 #: south, west, north, east
 BBOX = (41.3, -10.7, 61.0, 16.0)
 EVERY = timedelta(days=7)
-RETRY = timedelta(hours=6)
+RETRY = timedelta(minutes=30)
 ATTRIBUTION = "Data centres: © OpenStreetMap contributors (ODbL 1.0), via the Overpass API"
 LICENSE = "ODbL 1.0"
 #: Public Overpass instances, tried in order.
-ENDPOINTS = ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter")
+ENDPOINTS = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter")
 
 _KEYS = ("telecom", "building", "construction:telecom", "construction:building", "planned:telecom", "proposed:telecom")
 
@@ -91,17 +91,25 @@ def parse(body: dict) -> list[dict]:
 
 
 def fetch(timeout: float = 45, endpoints: tuple[str, ...] = ENDPOINTS) -> dict:
-    last: Exception | None = None
-    with httpx.Client(timeout=timeout, headers={"User-Agent": get_settings().ingestion_user_agent}, follow_redirects=True) as c:
+    """POST the query to each Overpass instance in turn; the error names what every instance answered."""
+    tried: list[str] = []
+    headers = {"User-Agent": get_settings().ingestion_user_agent, "Accept": "application/json"}
+    with httpx.Client(timeout=timeout, headers=headers, follow_redirects=True) as c:
         for url in endpoints:
+            host = url.split("/")[2]
             try:
                 r = c.post(url, data={"data": query()})
-                r.raise_for_status()
-                return r.json()
-            except Exception as e:  # try the next instance
-                last = e
-    raise last or RuntimeError("no Overpass endpoint")
-
+            except Exception as e:
+                tried.append(f"{host}: {type(e).__name__}")
+                continue
+            if r.status_code == 200:
+                try:
+                    return r.json()
+                except ValueError:
+                    pass
+            snippet = re.sub(r"<[^>]+>|\s+", " ", r.text[:400]).strip()[:120]
+            tried.append(f"{host}: HTTP {r.status_code} {r.headers.get('content-type', '')} {snippet}")
+    raise RuntimeError("; ".join(tried) or "no Overpass endpoint")
 
 def last_run(db: Session, ok_only: bool = False) -> MarketIngestRun | None:
     q = select(MarketIngestRun).where(MarketIngestRun.source == SOURCE)

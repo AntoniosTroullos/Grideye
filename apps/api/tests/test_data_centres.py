@@ -46,3 +46,21 @@ def test_refresh_keeps_last_good_snapshot_and_layer_reports_source(db, client, a
     assert body["available"] and len(body["features"]) == 2
     f = body["features"][0]["properties"]
     assert f["source"] == "OpenStreetMap" and f["data_origin"] == "public_reference" and "ODbL" in body["source"]["license"]
+
+
+def test_fetch_error_names_each_instance(monkeypatch):
+    import httpx
+
+    def handler(request):
+        if "overpass-api.de" in str(request.url):
+            return httpx.Response(429, text="<html><body>Too Many Requests</body></html>", headers={"content-type": "text/html"})
+        return httpx.Response(200, text="<?xml version='1.0'?><osm><remark>runtime error</remark></osm>", headers={"content-type": "application/osm3s+xml"})
+
+    real = httpx.Client
+    monkeypatch.setattr(dc.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    try:
+        dc.fetch(endpoints=dc.ENDPOINTS[:2])
+        raise AssertionError("expected an error")
+    except RuntimeError as e:
+        msg = str(e)
+    assert "overpass-api.de: HTTP 429" in msg and "Too Many Requests" in msg and "overpass.kumi.systems: HTTP 200" in msg and "runtime error" in msg
