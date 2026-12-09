@@ -107,3 +107,10 @@ def test_error_text_keeps_the_overpass_error_line():
     html = ("<html><body><p>The data included in this document is from www.openstreetmap.org.</p>\n"
             "<p><strong style=\"color:#FF0000\">Error</strong>: runtime error: Query timed out in \"query\" at line 1 after 40 seconds.</p></body></html>")
     assert "Query timed out" in dc._error_text(html) and "openstreetmap.org" not in dc._error_text(html)
+
+
+def test_cli_skips_when_fresh_and_reports_failure(monkeypatch, capsys):
+    monkeypatch.setattr(dc, "due", lambda db: False)
+    assert dc.main(["--if-due"]) == 0 and "fresh" in capsys.readouterr().out
+    monkeypatch.setattr(dc, "fetch", lambda budget: (_ for _ in ()).throw(RuntimeError("mirror down")))
+    assert dc.main([]) == 1 and "failed" in capsys.readouterr().out
