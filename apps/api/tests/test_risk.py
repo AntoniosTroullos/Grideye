@@ -202,7 +202,7 @@ def test_social_pulse_tracks_opposition_chatter_without_corroborating(db, client
                 author=None,
                 language="en",
                 published_at=now - timedelta(days=i + 1),
-                content_hash=f"socialpulsehash{i:060d}",
+                content_hash=f"socialpulsehash{i:049d}",
                 is_independent=True,
                 trust_tier=4,
                 category="social",
