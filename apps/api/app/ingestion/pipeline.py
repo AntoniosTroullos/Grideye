@@ -343,7 +343,7 @@ def recompute_event(db: Session, event: Event) -> None:
     prio, prio_reason = scoring.priority(sev, rel, urg)
     event.severity, event.relevance, event.urgency, event.priority = sev, rel, urg, prio
     event.scoring = {
-        "version": "scoring-v2",
+        "version": "scoring-v3",
         "severity": sev_expl,
         "evidence": ev_expl,
         "relevance": rel_expl,

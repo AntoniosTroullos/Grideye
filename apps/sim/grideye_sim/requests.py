@@ -20,7 +20,7 @@ MAX_PER_RUN = 5
 
 
 def _summary(s: dict) -> dict:
-    return {k: s[k] for k in ("system_cost_meur", "co2_kt", "shed_mwh") if k in s} | {"zones": {z: {"avg_price": v.get("avg_price")} for z, v in s.get("zones", {}).items()}}
+    return {k: s[k] for k in ("system_cost_meur", "co2_kt", "shed_mwh", "curtailment_mwh") if k in s} | {"zones": {z: {"avg_price": v.get("avg_price")} for z, v in s.get("zones", {}).items()}}
 
 
 def process(conn, inp=None) -> int:
@@ -41,7 +41,7 @@ def process(conn, inp=None) -> int:
             solve(n1)
             risk, _ = results(n1, pr)
             diff = {"system_cost_meur": round(risk["system_cost_meur"] - base["system_cost_meur"], 2), "co2_kt": round(risk["co2_kt"] - base["co2_kt"], 1),
-                    "shed_mwh": round(risk["shed_mwh"] - base["shed_mwh"], 1),
+                    "shed_mwh": round(risk["shed_mwh"] - base["shed_mwh"], 1), "curtailment_mwh": round(risk["curtailment_mwh"] - base["curtailment_mwh"], 1),
                     "avg_price": {z: round(v["avg_price"] - base["zones"][z]["avg_price"], 2) for z, v in risk["zones"].items() if z in base["zones"]}}
             result = {"base": _summary(base), "risk": _summary(risk), "vs_base": diff, "solve_seconds": round(time.time() - t0, 1),
                       "period": [pr.snapshots[0].isoformat(), pr.snapshots[-1].isoformat()], "calibration_factor": cal["factor"],

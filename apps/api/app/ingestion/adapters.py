@@ -204,7 +204,9 @@ def parse_gdelt(payload: dict) -> list[RawItem]:
 class GdeltAdapter:
     """Queries the GDELT DOC 2.0 API (free, attribution to the GDELT Project). ``url`` holds the query string."""
 
-    def __init__(self, query: str, timespan: str = "1d", max_records: int = 75):
+    #: Each query runs every few hours at best (one GDELT call per refresh, rotating), so look back 3 days; URLs already
+    #: stored are skipped by the pipeline, so the overlap costs nothing.
+    def __init__(self, query: str, timespan: str = "3d", max_records: int = 75):
         self.query, self.timespan, self.max_records = query, timespan, max_records
 
     #: GDELT asks for at most one request every 5 seconds; consecutive sources wait their turn.
@@ -245,7 +247,8 @@ _DATE_PATTERNS = (
     (re.compile(r"(20\d{2})-(\d{2})-(\d{2})"), lambda m: (int(m[1]), int(m[2]), int(m[3]))),
 )
 _MONTHS = {m: i for i, m in enumerate(["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"], 1)}
-_TEXT_DATE = re.compile(r"(\d{1,2})\s+(" + "|".join(_MONTHS) + r")\s+(20\d{2})", re.I)
+_MONTHS |= {m[:3]: i for m, i in list(_MONTHS.items())} | {"sept": 9}
+_TEXT_DATE = re.compile(r"(\d{1,2})\s+(" + "|".join(sorted(_MONTHS, key=len, reverse=True)) + r")\.?\s+(20\d{2})", re.I)
 
 
 def _guess_date(*texts: str) -> datetime | None:
@@ -312,7 +315,10 @@ def parse_press_page(html: str, page_url: str, max_items: int = 30) -> list[RawI
         if u.path.rstrip("/") == listing or "/page/" in path or not (under_listing or any(k in path for k in PRESS_PATH_WORDS) or path.endswith(".pdf")):
             continue
         seen.add(url)
-        out.append(RawItem(url=url, title=strip_html(text), summary=strip_html(text), content=strip_html(text), published_at=_guess_date(url, around, text)))
+        from ..intel.quality import clean_title
+
+        title, _ = clean_title(strip_html(text))
+        out.append(RawItem(url=url, title=title, summary=strip_html(text), content=strip_html(text), published_at=_guess_date(url, text, around)))
         if len(out) >= max_items:
             break
     return out

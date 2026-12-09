@@ -7,6 +7,9 @@ import type { Topology, GeometryCollection } from "topojson-specification";
 import { attachHover, evidenceBadge, mw, originBadge, PRIORITY_TONE, statusBadge, TONE, type HoverBadge, type HoverItem } from "./map-hover";
 
 export type Layers = Record<string, GeoJSON.FeatureCollection>;
+/** Where to move the map: a view preset or one event. ``key`` changes on every request so the same place can be asked for twice. */
+export type Focus = { center: [number, number]; zoom: number; key: number };
+export type Bounds = { west: number; south: number; east: number; north: number };
 export type Toggle = { events: boolean; companies: boolean; relationships: boolean; assets: boolean; lines: boolean; projects: boolean; plants: boolean };
 
 export const FUEL_COLOR: Record<string, string> = { Nuclear: "#a78bfa", Gas: "#f59e0b", Coal: "#78716c", Oil: "#57534e", Hydro: "#3b82f6", Wind: "#22d3ee", Solar: "#facc15", Biomass: "#65a30d", Waste: "#64748b", Storage: "#94a3b8" };
@@ -50,19 +53,23 @@ function describeIntel(layer: string, p: Record<string, unknown>): HoverItem | n
 }
 
 /** MapLibre map with a bundled Natural Earth basemap (no external tile server). */
-export function IntelMap({ data, show, onSelect }: { data?: Layers; show: Toggle; onSelect: (kind: string, props: Record<string, unknown>) => void }) {
+export function IntelMap({ data, show, onSelect, focus, highlight, onBounds }: {
+  data?: Layers; show: Toggle; onSelect: (kind: string, props: Record<string, unknown>) => void;
+  focus?: Focus; highlight?: number | null; onBounds?: (b: Bounds) => void;
+}) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MLMap | null>(null);
   const ready = useRef(false);
-  const latest = useRef({ data, show, onSelect });
-  useEffect(() => { latest.current = { data, show, onSelect }; });
+  const latest = useRef({ data, show, onSelect, onBounds });
+  useEffect(() => { latest.current = { data, show, onSelect, onBounds }; });
 
   useEffect(() => {
     if (!el.current || map.current) return;
     const m = new maplibregl.Map({
       container: el.current,
       style: { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#060a12" } }] },
-      center: [7.5, 51.2], zoom: 4.2, minZoom: 1.5, maxZoom: 10, attributionControl: false,
+      // Opens on the whole world: the map is global; Europe and Belgium are one click away.
+      center: [15, 25], zoom: 0.9, minZoom: 0.6, maxZoom: 10, attributionControl: false,
     });
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     m.addControl(new maplibregl.AttributionControl({ customAttribution: "Basemap: Natural Earth via world-atlas" }), "bottom-right");
@@ -88,6 +95,12 @@ export function IntelMap({ data, show, onSelect }: { data?: Layers; show: Toggle
         "circle-color": ["case", [">", ["get", "p0"], 0], "#f05252", [">", ["get", "p1"], 0], "#e3a33b", "#4f8cff"], "circle-opacity": 0.35,
         "circle-stroke-color": ["case", [">", ["get", "p0"], 0], "#f05252", [">", ["get", "p1"], 0], "#e3a33b", "#4f8cff"], "circle-stroke-width": 1.5 } });
       m.addLayer({ id: "events", type: "circle", source: "events", filter: ["!", ["has", "point_count"]], paint: { "circle-radius": EVENT_RADIUS, "circle-color": PRIORITY_COLOR, "circle-opacity": PRECISION_OPACITY, "circle-stroke-color": PRIORITY_COLOR, "circle-stroke-width": 1.2, "circle-stroke-opacity": 0.9 } });
+      // The event picked in the list: a white ring on top (an unclustered copy, so it shows at any zoom).
+      m.addSource("events-highlight", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      m.addLayer({ id: "events-highlight", type: "circle", source: "events-highlight", paint: { "circle-radius": 11, "circle-color": "transparent", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2.2 } });
+      const report = () => { const b = m.getBounds(); latest.current.onBounds?.({ west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() }); };
+      m.on("moveend", report);
+      report();
       m.on("click", "events-cluster", async (e) => {
         const f = e.features?.[0];
         if (!f) return;
@@ -122,6 +135,20 @@ export function IntelMap({ data, show, onSelect }: { data?: Layers; show: Toggle
   }, []);
 
   useEffect(() => { (map.current as unknown as { __apply?: () => void } | null)?.__apply?.(); }, [data, show]);
+
+  useEffect(() => {
+    if (focus && map.current) map.current.flyTo({ center: focus.center, zoom: focus.zoom, duration: 900 });
+  }, [focus]);
+
+  useEffect(() => {
+    const m = map.current;
+    const set = () => {
+      const f = highlight == null ? undefined : latest.current.data?.events?.features.find((x) => x.properties?.id === highlight);
+      (m?.getSource("events-highlight") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: f ? [f] : [] });
+    };
+    if (m && ready.current) set();
+    else m?.once("load", set);
+  }, [highlight, data]);
 
   return <div ref={el} className="h-full w-full" />;
 }

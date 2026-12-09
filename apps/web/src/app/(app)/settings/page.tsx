@@ -67,7 +67,7 @@ function Prefs() {
   );
 }
 
-type Source = { id: number; key: string; name: string; publisher: string; category: string; adapter: string; url: string; trust_tier: number; is_active: boolean; last_fetched_at: string | null; last_success_at: string | null; last_error: string | null; consecutive_failures: number; item_count: number; terms_note: string; data_origin: string };
+type Source = { id: number; key: string; name: string; publisher: string; category: string; adapter: string; url: string; trust_tier: number; is_active: boolean; last_fetched_at: string | null; last_success_at: string | null; last_error: string | null; consecutive_failures: number; item_count: number; terms_note: string; data_origin: string; reliability?: { score: number | null; grade: string | null; parts: Record<string, { value: number; max: number; reason: string }> | null; definition: string } };
 type Run = { id: number; source: string; started_at: string; finished_at: string | null; status: string; fetched: number; new_documents: number; duplicates: number; syndicated: number; events_created: number; events_updated: number; alerts_created: number; error: string | null };
 
 function Sources() {
@@ -88,13 +88,14 @@ function Sources() {
         <Q q={src}>
           {(rows) => (
             <table className="w-full text-[12.5px]">
-              <thead className="text-left text-[11px] text-faint"><tr className="border-b border-line"><th className="px-3.5 py-2 font-medium">Source</th><th className="font-medium">Adapter</th><th className="font-medium">Tier</th><th className="font-medium">Last success</th><th className="font-medium">Items</th><th className="font-medium">Status</th><th className="px-3.5" /></tr></thead>
+              <thead className="text-left text-[11px] text-faint"><tr className="border-b border-line"><th className="px-3.5 py-2 font-medium">Source</th><th className="font-medium">Adapter</th><th className="font-medium">Tier</th><th className="font-medium" title="Source reliability (signal-quality-v1): tier, fetch success, items kept after filtering, corroboration. 0-100.">Reliability</th><th className="font-medium">Last success</th><th className="font-medium">Items</th><th className="font-medium">Status</th><th className="px-3.5" /></tr></thead>
               <tbody>
                 {rows.map((s) => (
                   <tr key={s.id} className={cn("border-b border-line last:border-0", !s.is_active && "opacity-60")}>
                     <td className="px-3.5 py-2"><div className="font-medium">{s.name}</div><div className="max-w-md truncate text-[11px] text-faint" title={s.terms_note}>{s.url}</div></td>
                     <td>{s.adapter} <OriginBadge o={s.data_origin} /></td>
                     <td>{s.trust_tier}</td>
+                    <td>{s.reliability?.grade ? <Badge tone={s.reliability.grade === "A" ? "ok" : s.reliability.grade === "D" ? "warn" : undefined} title={[s.reliability.definition, ...Object.values(s.reliability.parts ?? {}).map((x) => `${x.value}/${x.max}: ${x.reason}`)].join("\n")}>{s.reliability.grade} · {s.reliability.score}/100</Badge> : "–"}</td>
                     <td className="text-muted">{ago(s.last_success_at)}</td>
                     <td className="tabular-nums">{s.item_count}</td>
                     <td>{s.last_error ? <Badge tone="crit" title={s.last_error}>{s.consecutive_failures} failure(s)</Badge> : s.is_active ? <Badge tone="ok">active</Badge> : <Badge>paused</Badge>}</td>

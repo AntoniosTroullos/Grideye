@@ -2,7 +2,8 @@
 
 Data centres are large, fast-growing grid loads, so the infrastructure map shows where they are.
 The source is OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0), queried through the public
-Overpass API for the countries GRIDEYE covers. Each weekly snapshot is stored as one
+Overpass API over a box around Central-Western Europe (BE, NL, LU, DE, FR, GB and their borders). A
+box with a tag filter answers in seconds; per-country area lookups took longer than a 60 s function. Each weekly snapshot is stored as one
 ``MarketIngestRun`` (``source = "osm-data-centres"``) whose ``detail`` holds the compact rows, so
 the map reads the database and never waits for Overpass.
 
@@ -32,7 +33,8 @@ from ..core.settings import get_settings
 
 VERSION = "osm-data-centres-v1"
 SOURCE = "osm-data-centres"
-COUNTRIES = ("BE", "NL", "LU", "DE", "FR", "GB")
+#: south, west, north, east
+BBOX = (41.3, -10.7, 61.0, 16.0)
 EVERY = timedelta(days=7)
 RETRY = timedelta(hours=6)
 ATTRIBUTION = "Data centres: © OpenStreetMap contributors (ODbL 1.0), via the Overpass API"
@@ -43,13 +45,11 @@ ENDPOINTS = ("https://overpass-api.de/api/interpreter", "https://overpass.privat
 _KEYS = ("telecom", "building", "construction:telecom", "construction:building", "planned:telecom", "proposed:telecom")
 
 
-def query(countries: tuple[str, ...] = COUNTRIES) -> str:
-    """One Overpass request; a ``make country`` marker precedes each country's elements so rows can be attributed."""
-    parts = []
-    for cc in countries:
-        sel = "".join(f'nwr["{k}"="data_center"](area.a);' for k in _KEYS)
-        parts.append(f'area["ISO3166-1"="{cc}"][admin_level=2]->.a;make country code="{cc}";out;({sel});out center tags;')
-    return "[out:json][timeout:50];" + "".join(parts)
+def query(bbox: tuple[float, float, float, float] = BBOX) -> str:
+    """One Overpass request over the box: every lifecycle tag for data centres, with centres for ways and relations."""
+    b = ",".join(str(x) for x in bbox)
+    sel = "".join(f'nwr["{k}"="data_center"]({b});' for k in _KEYS)
+    return f"[out:json][timeout:40];({sel});out center tags;"
 
 
 def _status(tags: dict) -> str:
@@ -70,12 +70,10 @@ def _mw(tags: dict) -> float | None:
 
 def parse(body: dict) -> list[dict]:
     """Overpass JSON -> compact rows (deduplicated: a site mapped as both a node and a building keeps one row)."""
-    rows, seen, cc = [], set(), None
+    rows, seen = [], set()
     for el in body.get("elements", []):
-        if el.get("type") == "country":
-            cc = (el.get("tags") or {}).get("code")
-            continue
         tags = el.get("tags") or {}
+        cc = (tags.get("addr:country") or "").upper()[:2] or None  # only when mapped; never guessed from position
         lat = el.get("lat", (el.get("center") or {}).get("lat"))
         lon = el.get("lon", (el.get("center") or {}).get("lon"))
         if lat is None or lon is None:
@@ -92,10 +90,10 @@ def parse(body: dict) -> list[dict]:
     return rows
 
 
-def fetch(timeout: float = 25) -> dict:
+def fetch(timeout: float = 45, endpoints: tuple[str, ...] = ENDPOINTS) -> dict:
     last: Exception | None = None
     with httpx.Client(timeout=timeout, headers={"User-Agent": get_settings().ingestion_user_agent}, follow_redirects=True) as c:
-        for url in ENDPOINTS:
+        for url in endpoints:
             try:
                 r = c.post(url, data={"data": query()})
                 r.raise_for_status()
@@ -137,6 +135,7 @@ def refresh(db: Session, fetcher=fetch) -> MarketIngestRun:
 
 
 def layer(db: Session, countries: set[str] | None = None) -> dict:
+    """``countries`` filters on the mapped ``addr:country`` only, so sites without it drop out of a filtered view."""
     """The latest successful snapshot as a GeoJSON FeatureCollection with its source and licence."""
     snap = last_run(db, ok_only=True)
     rows = [r for r in (snap.detail if snap else []) if not countries or r.get("country") in countries]

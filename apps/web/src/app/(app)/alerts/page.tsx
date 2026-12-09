@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ChevronDown, ChevronRight, ShieldAlert } from "lucide-react";
+import { ChevronDown, ChevronRight, ShieldAlert, Zap } from "lucide-react";
 import { api, useAction, useApi } from "@/lib/api";
 import { ago, fmtDate, ROLE_LABELS } from "@/lib/format";
 import type { EventSummary, Notification } from "@/lib/types";
@@ -63,6 +63,7 @@ function AlertCard({ a }: { a: Alert }) {
             <div><span className="text-faint">Why it matters (relevance factors)</span>
               <ul className="mt-0.5 space-y-0.5 text-[11.5px]">{Object.entries(ex.why_it_matters).map(([k, f]) => <li key={k}><span className="inline-block w-20 text-muted">{k.replace("_", " ")}</span> <span className="tabular-nums">+{String(f.value)}</span> <span className="text-faint">· {f.reason}</span></li>)}</ul></div>
             <div className="flex gap-2 pt-1">
+              <Link href={`/scenario-builder?event=${a.event.id}&run=1`}><Button size="sm" variant="primary" title="Run the most likely scenario for this alert: MW, euros and what to do"><Zap className="h-3.5 w-3.5" />Impact now</Button></Link>
               <Link href={`/events/${a.event.id}`}><Button size="sm">Open event</Button></Link>
               {me.permissions.includes("alerts:escalate") && a.status !== "escalated" && <Button size="sm" variant="danger" loading={esc.isPending} onClick={() => esc.mutate(undefined, { onSuccess: () => toast("Alert escalated"), onError: (e) => toast((e as Error).message, "error") })}>Escalate</Button>}
             </div>

@@ -141,6 +141,15 @@ GDELT_SECURITY_QUERY = ('(sabotage OR arson OR Brandanschlag OR brandstichting O
                         '(sourcecountry:belgium OR sourcecountry:germany OR sourcecountry:netherlands OR sourcecountry:france)')
 GDELT_PERMITS_QUERY = ('(Ventilus OR "Boucle du Hainaut" OR "Princess Elisabeth" OR "Prinses Elisabeth" OR SuedOstLink OR Gezelle OR 50Hertz OR Elia) '
                        '(appeal OR beroep OR recours OR Klage OR protest OR vergunning OR permis OR permit OR Genehmigung OR schorsing)')
+# Global Intelligence Map (global-map-v1): grid security and reliability worldwide, not only the home market. English-language
+# outlets everywhere; event location comes from the headline (intel/geo.py), never from the outlet's country.
+GDELT_GLOBAL_THREATS_QUERY = ('(sabotage OR arson OR attack OR attacked OR cyberattack OR drone OR drones OR explosion OR vandalism OR theft OR missile) '
+                              '("power grid" OR substation OR substations OR "power line" OR "power lines" OR "transmission line" OR pylon OR pylons '
+                              'OR "power plant" OR "power station" OR "electricity grid" OR "subsea cable" OR "undersea cable" OR interconnector) sourcelang:english')
+GDELT_GLOBAL_OUTAGES_QUERY = ('(blackout OR "power outage" OR "power outages" OR "power cut" OR "power cuts" OR "load shedding" OR "grid failure" OR "grid collapse" '
+                              'OR "without power" OR "without electricity") sourcelang:english')
+GDELT_GLOBAL_WEATHER_QUERY = ('(storm OR hurricane OR typhoon OR cyclone OR wildfire OR heatwave OR flooding OR "ice storm" OR earthquake) '
+                              '("power grid" OR "power lines" OR substation OR "without power" OR "power outages" OR "electricity supply" OR utility) sourcelang:english')
 GDELT_TERMS = "GDELT DOC 2.0 API: free and open; cite the GDELT Project. Headlines and links only; each outlet's own terms apply to the article."
 #: GDELT rate-limits shared cloud IPs (HTTP 429 seen on 2026-12-05): each query runs every 3 h, one query per refresh.
 GDELT_INTERVAL = 180
@@ -149,6 +158,9 @@ GDELT_SOURCES = [
     ("gdelt-strategy", "GDELT: partner and M&A target segments", GDELT_STRATEGY_QUERY),
     ("gdelt-grid-security", "GDELT: sabotage, theft, drone and cyber threats to grid assets (BE, NL, DE, FR)", GDELT_SECURITY_QUERY),
     ("gdelt-project-permits", "GDELT: permits, appeals and opposition on Elia Group projects (all languages)", GDELT_PERMITS_QUERY),
+    ("gdelt-global-grid-threats", "GDELT: attacks, sabotage, drones and cyber incidents on power grids worldwide", GDELT_GLOBAL_THREATS_QUERY),
+    ("gdelt-global-outages", "GDELT: blackouts and large power outages worldwide", GDELT_GLOBAL_OUTAGES_QUERY),
+    ("gdelt-global-weather", "GDELT: storms, wildfires and other extreme weather hitting power grids worldwide", GDELT_GLOBAL_WEATHER_QUERY),
 ]
 
 EU_REUSE = ("EU institution website: reuse authorised provided the source is acknowledged (Commission Decision 2011/833/EU). "

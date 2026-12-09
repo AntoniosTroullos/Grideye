@@ -880,3 +880,74 @@ class SimScenario(Base):
     summary: Mapped[dict] = mapped_column(JSONB, default=dict)
     hourly: Mapped[dict] = mapped_column(JSONB, default=dict)
     __table_args__ = (UniqueConstraint("run_id", "key"),)
+
+
+class WhatIf(Base):
+    """A saved scenario from the event-driven scenario engine (``scenario-spec-v2``): its spec, its result and the chat that made it.
+
+    Scenarios form a tree: a follow-up ("make it 5 data centres") is a child of the scenario it changes. Personal by default;
+    ``shared_department`` makes it readable to everyone in the author's department.
+    """
+
+    __tablename__ = "what_ifs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), index=True)
+    author_id: Mapped[int | None] = mapped_column(ForeignKey("employees.id", ondelete="SET NULL"), index=True)
+    department: Mapped[str] = mapped_column(String(40), default="")
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("what_ifs.id", ondelete="SET NULL"), index=True)
+    event_id: Mapped[int | None] = mapped_column(ForeignKey("events.id", ondelete="SET NULL"))
+    type: Mapped[str] = mapped_column(String(30))
+    title: Mapped[str] = mapped_column(String(300))
+    spec: Mapped[dict] = mapped_column(JSONB, default=dict)
+    spec_hash: Mapped[str] = mapped_column(String(64), index=True)
+    message: Mapped[str] = mapped_column(Text, default="")  # the chat message that created it, if any
+    drafted_by: Mapped[str] = mapped_column(String(40), default="user")  # claude, rules, user
+    badge: Mapped[str] = mapped_column(String(20), default="estimate")  # estimate, precomputed, confirmed
+    result: Mapped[dict] = mapped_column(JSONB, default=dict)
+    sim_request_id: Mapped[int | None] = mapped_column(ForeignKey("sim_requests.id", ondelete="SET NULL"))
+    shared_department: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=_now())
+    data_origin: Mapped[str] = mapped_column(String(24), default="model")
+
+
+class ScenarioLibraryRun(Base):
+    """One nightly scenario-library build: drafted specs solved in the zonal PyPSA model, then surrogate-v1 trained on them."""
+
+    __tablename__ = "scenario_library_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    status: Mapped[str] = mapped_column(String(20), default="queued", index=True)  # queued, running, solved, success, failed
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=_now())
+    started_at: Mapped[datetime | None] = mapped_column(TS)
+    finished_at: Mapped[datetime | None] = mapped_column(TS)
+    runner: Mapped[str] = mapped_column(String(80), default="")
+    drafted_by: Mapped[str] = mapped_column(String(20), default="rules")  # rules, claude, claude+rules
+    period_start: Mapped[datetime | None] = mapped_column(TS)
+    period_end: Mapped[datetime | None] = mapped_column(TS)
+    base: Mapped[dict] = mapped_column(JSONB, default=dict)  # base-case summary, average load per zone, calibration
+    surrogate: Mapped[dict] = mapped_column(JSONB, default=dict)  # trained surrogate-v1 (trees, feature ranges)
+    surrogate_card: Mapped[dict] = mapped_column(JSONB, default=dict)  # holdout errors, sample counts
+    error: Mapped[str | None] = mapped_column(Text)
+
+
+class ScenarioLibraryEntry(Base):
+    """A precomputed scenario: its spec (scenario-spec-v2), the zonal changes solved, and the PyPSA result vs the base case."""
+
+    __tablename__ = "scenario_library"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("scenario_library_runs.id", ondelete="CASCADE"), index=True)
+    org_id: Mapped[int | None] = mapped_column(ForeignKey("organizations.id"), index=True)  # set when drafted from an organization's event
+    event_id: Mapped[int | None] = mapped_column(Integer)
+    spec_hash: Mapped[str] = mapped_column(String(64), index=True)
+    type: Mapped[str] = mapped_column(String(30))
+    title: Mapped[str] = mapped_column(String(300))
+    origin: Mapped[str] = mapped_column(String(20))  # sample (training design), standard (curated), event (drafted from news)
+    drafted_by: Mapped[str] = mapped_column(String(20), default="rules")  # rules, claude, design
+    spec: Mapped[dict] = mapped_column(JSONB, default=dict)
+    features: Mapped[dict] = mapped_column(JSONB, default=dict)  # surrogate-v1 inputs
+    changes: Mapped[list] = mapped_column(JSONB, default=list)  # zonal changes the PyPSA model applies
+    mapping_note: Mapped[str] = mapped_column(Text, default="")
+    inputs_used: Mapped[list] = mapped_column(JSONB, default=list)  # data layers and series behind the run
+    status: Mapped[str] = mapped_column(String(20), default="queued")  # queued, success, failed
+    result: Mapped[dict] = mapped_column(JSONB, default=dict)  # weekly differences vs base and the risk summary
+    error: Mapped[str | None] = mapped_column(Text)
+    __table_args__ = (UniqueConstraint("run_id", "spec_hash"),)

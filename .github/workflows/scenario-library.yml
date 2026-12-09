@@ -1,0 +1,55 @@
+name: Scenario library (nightly PyPSA + surrogate)
+
+# Builds the precomputed scenario library so engineers' what-ifs answer instantly:
+#   1. draft  (apps/api, app.scenarios.library): curated scenarios for the top problem types, scenarios Claude drafts
+#             from the most important recent events (rules when ANTHROPIC_API_KEY is not set), and a seeded training design;
+#   2. solve  (apps/sim, grideye_sim.library): latest observed week, calibrated base case, every queued scenario in PyPSA;
+#   3. train  (apps/api): surrogate-v1 on the solved scenarios, with its 5-fold holdout error.
+# Budget: about 15-25 minutes per run on the 2-CPU runner; extra runs on 7 and 8 Dec 2026 before the demo.
+on:
+  workflow_dispatch:
+    inputs:
+      samples:
+        description: "Training scenarios in the design (default 160)"
+        required: false
+        default: "160"
+  schedule:
+    - cron: "30 1 * * *"
+    - cron: "0 12 7,8 12 *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scenario-library
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      DATABASE_URL: ${{ secrets.GRIDEYE_DATABASE_URL }}
+      GRIDEYE_DATABASE_URL: ${{ secrets.GRIDEYE_DATABASE_URL }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      AUTO_MIGRATE: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            apps/api/requirements.txt
+            apps/sim/requirements.txt
+      - name: Install
+        run: pip install -r apps/api/requirements.txt -r apps/sim/requirements.txt
+      - name: Draft tonight's scenarios
+        working-directory: apps/api
+        run: python -m app.scenarios.library draft --samples "${{ github.event.inputs.samples || '160' }}"
+      - name: Solve them in PyPSA
+        working-directory: apps/sim
+        run: python -m grideye_sim.library --budget-min 60
+      - name: Train surrogate-v1
+        working-directory: apps/api
+        run: python -m app.scenarios.library train

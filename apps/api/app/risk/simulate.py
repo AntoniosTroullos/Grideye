@@ -8,9 +8,10 @@ Base case (stated assumptions, shown with every result):
 * Generation: every reference power plant (WRI, 2021) is attached to the nearest modelled substation in its
   country within 60 km and runs at a typical availability for its fuel (``AVAILABILITY``), modified by the
   chosen conditions (low or high wind, low or high demand).
-* Demand: each country's generation is balanced by an equal load at each of its modelled substations, so there
-  are no cross-border schedules in the base case. Where live total load is stored for BE, DE, NL or FR, that
-  country's generation is scaled to it.
+* Demand: each country's generation is balanced by its load, so there are no cross-border schedules in the base
+  case. Where live total load is stored for BE, DE, NL or FR, that country's generation is scaled to it. The
+  country's load is allocated to substations by ``infra.load_allocation`` (``load-allocation-v1``): known large
+  loads at their substation, the rest by the population and economic activity each substation serves.
 * Network: lines in service with typical ratings per voltage level (see ``infra.network``).
 
 Disruptions: a coordinated trip of distributed inverter-based generation in one country (e.g. a cyber attack on
@@ -31,7 +32,8 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from ..core.models import MarketObservation
-from ..infra.network import BASE_MVA, LIMITATIONS, _km, network
+from ..infra import load_allocation
+from ..infra.network import BASE_MVA, LIMITATIONS, _km, network, station_buses
 from ..reference.plants import dataset as plant_dataset
 
 ENGINE = "dcflow-gridkit-v1"
@@ -56,15 +58,14 @@ VOLL_EUR_MWH = {"BE": {"value": 16033.0, "source": "Belgian VoLL, Commission Dec
 #: Continental Europe dimensions its frequency containment reserve (FCR) for a 3,000 MW reference incident.
 FCR_REFERENCE_MW = 3000.0
 
-#: Offshore buses (wind-farm platforms) carry no demand.
-OFFSHORE = ("bank", "offshore", "owf", "platform", "borssele")
 LIMITATIONS = [x for x in LIMITATIONS if not x.startswith("Results are the incremental")] + [
     "The base case is a stylised average hour, not today's actual dispatch, so some baseline overloads are artefacts; compare baseline and risk, not absolute values.",
 ]
 
 ASSUMPTIONS = [
     "Plants run at a typical availability for their fuel (nuclear 85%, coal 45%, gas 40%, wind 30%, solar 10%, hydro 35%), changed by the chosen conditions.",
-    "Each country's demand equals its modelled generation and is spread equally over its onshore modelled substations: no cross-border schedules in the base case.",
+    "Each country's demand equals its modelled generation: no cross-border schedules in the base case.",
+    "Demand is allocated to substations by load-allocation-v1: data centres with a mapped MW figure at their substation, the rest 40% by population and 60% by an economic-activity proxy in each substation's catchment (model estimate).",
     "Where live total load is stored (BE, DE, NL, FR), that country's generation is scaled to it.",
     "Plants come from the WRI database (data to 2021): closures since then, such as Belgian nuclear units retired in 2022-2025, are not reflected.",
     "Steady state only: frequency dynamics, inertia, voltage and oscillations (the mechanisms of the 2025 Iberian blackout) are not modelled.",
@@ -113,8 +114,10 @@ def _live_load(db: Session | None) -> dict[str, float]:
     return out
 
 
-def _injections(conditions: str, live: dict[str, float], lost_plants: set[str], lost_buses: set[int]) -> tuple[np.ndarray, dict]:
-    """Net injection per bus (MW) and a per-country summary. Lost plants are re-dispatched within their country."""
+def _injections(conditions: str, live: dict[str, float], lost_plants: set[str], lost_buses: set[int],
+                point_loads: list[dict] | None = None) -> tuple[np.ndarray, dict]:
+    """Net injection per bus (MW) and a per-country summary. Lost plants are re-dispatched within their country.
+    Each country's load is allocated to substations by ``load-allocation-v1`` (``point_loads`` placed first)."""
     net = network()
     mod = CONDITIONS.get(conditions, {})
     demand_factor = mod.get("_demand", 1.0)
@@ -136,10 +139,11 @@ def _injections(conditions: str, live: dict[str, float], lost_plants: set[str], 
         scale = target / run_total
         for p in running:
             gen[net.idx[p.bus]] += avail[id(p)] * scale
-        buses = [net.idx[b] for b in net.bus_ids if (net.buses[b].get("country") or "") == cc and not any(w in net.buses[b]["name"].lower() for w in OFFSHORE)]
-        if buses:
-            load[buses] += target / len(buses)
+        bus_mw, alloc = load_allocation.allocate({cc: target}, point_loads)
+        for b, mw in bus_mw.items():
+            load[net.idx[b]] += mw
         summary[cc] = {"demand_mw": round(target), "generation_mw": round(target), "load_source": "live (latest stored hour)" if cc in live else "balanced to modelled generation",
+                       "load_allocation": load_allocation.VERSION, "point_load_mw": (alloc.get(cc) or {}).get("point_load_mw", 0.0),
                        "plants_running": len(running), "plants_lost": len(ps) - len(running)}
     return gen - load, summary
 
@@ -212,10 +216,11 @@ def disruption_targets(params: dict) -> tuple[set[int], set[str], set[int], dict
         bus = int(params.get("bus_id") or -1)
         if bus not in net.idx:
             raise ValueError("Unknown substation, or it is not part of the modelled synchronous network.")
-        lost_buses.add(bus)
-        opened |= {k for k, br in enumerate(net.branches) if bus in (br[2], br[3])}
-    elif kind == "generation_trip":
-        pass  # handled in run(): distributed inverter-based generation lost in one country
+        site = {b for b in station_buses(bus) if b in net.idx}  # every voltage level of the substation
+        lost_buses |= site
+        opened |= {k for k, br in enumerate(net.branches) if br[2] in site or br[3] in site}
+    elif kind in ("generation_trip", "none"):
+        pass  # generation_trip is handled in run(); "none" = no disruption (large loads and stress cases add their own changes)
     elif kind == "plant_outage":
         name = str(params.get("plant_name") or "")
         if not any(p.name == name for p in _plants()):
@@ -223,6 +228,9 @@ def disruption_targets(params: dict) -> tuple[set[int], set[str], set[int], dict
         lost_plants.add(name)
     else:
         raise ValueError(f"Unknown disruption type {kind}.")
+    for name in params.get("lost_plant_names") or []:  # extra plants out (winter stress)
+        if any(p.name == name for p in _plants()):
+            lost_plants.add(name)
     return opened, lost_plants, lost_buses, derate
 
 
@@ -233,10 +241,11 @@ def run(params: dict, db: Session | None = None, top: int = 15) -> dict:
     hours = max(1.0, min(float(params.get("duration_hours", 24)), 24 * 365))
     opened, lost_plants, lost_buses, derate = disruption_targets(params)
     live = _live_load(db)
+    point_loads = load_allocation.data_centre_loads(load_allocation.data_centre_rows(db))
 
-    inj0, summ0 = _injections(conditions, live, set(), set())
+    inj0, summ0 = _injections(conditions, live, set(), set(), point_loads)
     f0, _ = _solve(inj0, set())
-    inj1, summ1 = _injections(conditions, live, lost_plants, lost_buses)
+    inj1, summ1 = _injections(conditions, live, lost_plants, lost_buses, point_loads)
     trip = None
     if params.get("disruption") == "generation_trip":
         cc = str(params.get("country") or "BE").upper()
@@ -251,6 +260,16 @@ def run(params: dict, db: Session | None = None, top: int = 15) -> dict:
         trip = {"country": cc, "mw": mw, "fuel": params.get("fuel", "solar and wind (inverter-based)"), "fcr_reference_mw": FCR_REFERENCE_MW,
                 "exceeds_reference_incident": mw > FCR_REFERENCE_MW,
                 "reason": f"{mw:,.0f} MW lost at once vs the {FCR_REFERENCE_MW:,.0f} MW reference incident Continental Europe's FCR is sized for"}
+    # New large loads (scenario engine): withdrawn at their substation, supplied pro rata by the running plants of their country.
+    for el in params.get("extra_loads") or []:
+        b, mw = int(el["bus_id"]), float(el["mw"])
+        if b not in net.idx or mw <= 0:
+            continue
+        inj1[net.idx[b]] -= mw
+        cc = net.buses[b].get("country") or ""
+        ps = [p for p in _plants() if p.country == cc and p.name not in lost_plants and p.bus not in lost_buses] or [p for p in _plants() if p.name not in lost_plants]
+        w = np.array([p.mw for p in ps])
+        np.add.at(inj1, np.array([net.idx[p.bus] for p in ps]), mw * w / w.sum())
     # A lost substation also loses its load: keep it out of the injection so the rest of the grid is balanced.
     f1, island = _solve(inj1, opened)
 
@@ -287,7 +306,9 @@ def run(params: dict, db: Session | None = None, top: int = 15) -> dict:
             by_cc_delta[cc] = by_cc_delta.get(cc, 0.0) + abs(float(delta[k]))
 
     return {
-        "engine": ENGINE, "data_origin": "model", "params": params | {"duration_hours": hours, "conditions": conditions},
+        "engine": ENGINE, "load_model": {"version": load_allocation.VERSION, "definition": load_allocation.DEFINITION, "point_loads": point_loads,
+                                          "source": load_allocation.SOURCE},
+        "data_origin": "model", "params": params | {"duration_hours": hours, "conditions": conditions},
         "disruption": {"open_branches": [net.branch_info(k) | _branch_geo(k) for k in sorted(opened)], "lost_plants": sorted(lost_plants),
                        "lost_substations": [{"bus_id": b, "name": net.buses[b]["name"], "kv": net.buses[b]["kv"], "lat": net.buses[b]["lat"], "lon": net.buses[b]["lon"]} for b in lost_buses],
                        "derated": [net.branch_info(k) | {"remaining_rating_pct": round(s * 100)} for k, s in derate.items()]},

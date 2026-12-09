@@ -18,12 +18,15 @@ SEVERITY_BASE = {
     "grid_incident": 4, "supply_disruption": 2, "acquisition": 3, "regulatory": 3, "capital_markets": 2,
     "investment": 2, "contract_award": 2, "partnership": 2, "project_milestone": 2, "technology": 2,
     "market_entry": 2, "leadership": 1, "general": 1,
+    # scoring-v3: risk types for the security risk radar; reports and studies are background.
+    "security_threat": 4, "extreme_weather": 3, "permit_decision": 3, "publication": 1,
 }
 
 TYPE_RELEVANCE = {
     "regulatory": 15, "grid_incident": 15, "supply_disruption": 15, "acquisition": 12, "investment": 10,
     "capital_markets": 8, "technology": 8, "contract_award": 8, "partnership": 8, "project_milestone": 8,
     "market_entry": 8, "leadership": 3, "general": 2,
+    "security_threat": 15, "extreme_weather": 12, "permit_decision": 15, "publication": 5,
 }
 
 RELATIONSHIP_POINTS = {"partner": 30, "supplier": 30, "competitor": 25, "target": 25, "watch": 20, "peer": 15}

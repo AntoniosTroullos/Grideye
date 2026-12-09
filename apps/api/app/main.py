@@ -9,7 +9,8 @@ from starlette.concurrency import run_in_threadpool
 
 from .core.migrate import ensure_schema_once
 from .core.settings import get_settings
-from .routers import admin, alerts, auth, infra, intel, knowledge, market, ml, risk, sim, strategy, workspace
+from .routers import admin, alerts, auth, infra, intel, knowledge, market, ml, risk, scenarios, sim, strategy, workspace
+from .routers import library as library_router
 
 # httpx logs every request URL at INFO; some upstream APIs (ENTSO-E) take the key as a query parameter.
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -34,7 +35,7 @@ async def schema_guard(request: Request, call_next):
     return await call_next(request)
 
 
-for r in (auth.router, intel.router, knowledge.router, alerts.router, workspace.router, market.router, infra.router, risk.router, strategy.router, ml.router, sim.router, admin.router):
+for r in (auth.router, intel.router, knowledge.router, alerts.router, workspace.router, market.router, infra.router, risk.router, scenarios.router, strategy.router, ml.router, sim.router, library_router.router, admin.router):
     app.include_router(r, prefix="/v1")
 # Unprefixed health for platform probes.
 app.add_api_route("/health", admin.health, methods=["GET"])

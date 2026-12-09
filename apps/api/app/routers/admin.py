@@ -39,18 +39,35 @@ def _run_dict(r: IngestionRun, s: Source | None = None) -> dict:
 
 def _retrain_noise(db: Session, org_id: int) -> dict:
     """Retrain the organization's noise filter on the latest items and feedback (cheap: well under a second)."""
+    from ..intel import quality
     from ..ml import noise
 
+    q = quality.run(db, org_id)  # tidy titles, re-type 'general' items, merge duplicate stories
     m = noise.train(db, org_id)
+    if m is None:
+        noise.score(db, org_id)  # rule gates (synthetic, off-topic, section pages) still apply without a model
     db.commit()
-    return {"trained": m is not None, "hidden": db.scalar(select(func.count()).select_from(Event).where(Event.org_id == org_id, Event.is_noise.is_(True))) or 0}
+    return {"quality": {"titles_cleaned": q["titles_cleaned"], "retyped": q["retyped"], "merged": len(q["merged"])}, "trained": m is not None, "hidden": db.scalar(select(func.count()).select_from(Event).where(Event.org_id == org_id, Event.is_noise.is_(True))) or 0}
+
+
+@router.get("/sources/reliability")
+def sources_reliability(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Reliability grade per source (signal-quality-v1), best first, with the factor-by-factor reason."""
+    from ..intel import quality
+
+    rows = sorted(quality.source_reliability(db, p.org_id), key=lambda r: -r["score"])
+    return {"version": quality.VERSION, "definition": quality.RELIABILITY_DEFINITION, "sources": rows}
 
 
 @router.get("/sources")
 def sources(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    from ..intel import quality
+
+    rel = {r["id"]: r for r in quality.source_reliability(db, p.org_id)}
     out = []
     for s in db.scalars(select(Source).where(Source.org_id == p.org_id).order_by(Source.adapter, Source.name)):
-        out.append({"id": s.id, "key": s.key, "name": s.name, "publisher": s.publisher, "category": s.category, "adapter": s.adapter, "url": s.url, "trust_tier": s.trust_tier, "is_active": s.is_active,
+        r = rel.get(s.id, {})
+        out.append({"reliability": {"score": r.get("score"), "grade": r.get("grade"), "parts": r.get("parts"), "definition": quality.RELIABILITY_DEFINITION}, "id": s.id, "key": s.key, "name": s.name, "publisher": s.publisher, "category": s.category, "adapter": s.adapter, "url": s.url, "trust_tier": s.trust_tier, "is_active": s.is_active,
                     "last_fetched_at": iso(s.last_fetched_at), "last_success_at": iso(s.last_success_at), "last_error": s.last_error, "consecutive_failures": s.consecutive_failures, "item_count": s.item_count,
                     "terms_note": s.terms_note, "data_origin": s.data_origin})
     return out
@@ -222,6 +239,21 @@ def _elia_catalog(db: Session, fluvius: bool = False) -> dict:
     return {"status": run.status, "datasets": run.points, "error": run.error}
 
 
+@router.get("/internal/data-centres")
+def refresh_data_centres(db: Session = Depends(get_db)):
+    """Take the weekly OpenStreetMap data-centre snapshot on its own, with the whole function time for Overpass.
+
+    No credentials, like /internal/refresh: it does nothing while the last snapshot is fresh.
+    """
+    from ..reference import data_centres
+
+    if not data_centres.due(db):
+        last = data_centres.last_run(db)
+        return {"refreshed": False, "detail": "Snapshot is fresh; it refreshes weekly.", "status": last.status if last else None, "points": last.points if last else 0}
+    r = data_centres.refresh(db)
+    return {"refreshed": True, "status": r.status, "points": r.points, "error": r.error}
+
+
 @router.get("/internal/refresh")
 def public_refresh(db: Session = Depends(get_db)):
     """Refresh public data (market series, live news sources) without credentials, each on its own interval (market every 25 min, feeds as often as their sources publish).
@@ -252,8 +284,9 @@ def public_refresh(db: Session = Depends(get_db)):
     feed_out = feeds.refresh_due(db, started + 30)
     from ..reference import data_centres
 
-    # Data centres from OpenStreetMap: one weekly snapshot, only when the steps above left room.
-    dc_run = data_centres.refresh(db) if data_centres.due(db) and time.monotonic() - started < 20 else None
+    # Data centres from OpenStreetMap: one weekly snapshot, one Overpass instance, only when the steps above left room.
+    dc_run = data_centres.refresh(db, fetcher=lambda: data_centres.fetch(timeout=20, endpoints=data_centres.ENDPOINTS[:1])) \
+        if data_centres.due(db) and time.monotonic() - started < 10 else None
     if dc_run:
         feed_out = [*feed_out, {"feed": data_centres.SOURCE, "status": dc_run.status, "points": dc_run.points, "error": dc_run.error}]
     out: list[dict] = []

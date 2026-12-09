@@ -287,3 +287,46 @@ def hosting_ranking(country: str | None = None, free_headroom_pct: float = 30.0,
                     "hosting_capacity_n0_mw": round(float(min(cap[j], 99999))), "limiting_line": net.branch_info(lines[j])["name"]})
     out.sort(key=lambda r: -r["hosting_capacity_n0_mw"])
     return {"engine": ENGINE, "data_origin": "model", "free_headroom_pct": free * 100, "kind": kind, "substations": out[:limit], "count": len(out), "limitations": LIMITATIONS}
+
+
+def station_buses(bus: int) -> set[int]:
+    """All voltage levels of the substation a bus belongs to (GridKit station id), so a substation outage takes the
+    whole site out, not only one voltage level."""
+    net = network()
+    st = net.buses.get(bus, {}).get("station")
+    if st is None:
+        return {bus}
+    return {k for k, v in net.buses.items() if v.get("station") == st}
+
+
+def islanded(lost: set[int]) -> set[int]:
+    """Buses cut off from the main synchronous grid once ``lost`` buses (and their branches) are out. Buses already
+    isolated in the intact model are not counted."""
+    net = network()
+
+    def small_components(out: set[int]) -> set[int]:
+        adj: dict[int, set[int]] = {}
+        for br in net.branches:
+            a, b = br[2], br[3]
+            if a in out or b in out:
+                continue
+            adj.setdefault(a, set()).add(b)
+            adj.setdefault(b, set()).add(a)
+        seen: set[int] = set()
+        comps: list[set[int]] = []
+        for s in net.buses:
+            if s in seen or s in out:
+                continue
+            comp, stack = {s}, [s]
+            seen.add(s)
+            while stack:
+                for v in adj.get(stack.pop(), ()):
+                    if v not in seen:
+                        seen.add(v)
+                        comp.add(v)
+                        stack.append(v)
+            comps.append(comp)
+        comps.sort(key=len, reverse=True)
+        return {b for c in comps[1:] for b in c}
+
+    return small_components(lost) - small_components(set())

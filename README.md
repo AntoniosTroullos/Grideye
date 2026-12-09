@@ -51,6 +51,8 @@ Team leads: **Antonis** (alignment, checkpoints, integration & freeze) · **Moha
 
 ## Repository layout
 
+**Backend map for reviewers:** [`apps/api/README.md`](apps/api/README.md) groups the backend into sections (finance & economics, data sources, intelligence & AI, grid & scenario modelling, signals & alerts, platform core); every backend folder has its own README.
+
 ```
 apps/
   api/            FastAPI + SQLAlchemy 2 + Alembic (Python 3.12+)
