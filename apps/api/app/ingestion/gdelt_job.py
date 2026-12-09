@@ -23,7 +23,7 @@ def main(argv: list[str] | None = None) -> int:
 
     ap = argparse.ArgumentParser(prog="python -m app.ingestion.gdelt_job")
     ap.add_argument("--only", default="", help="comma-separated source keys (default: every active GDELT source)")
-    ap.add_argument("--max-records", type=int, default=40, help="articles per query (GDELT allows up to 250; fewer keeps the run short)")
+    ap.add_argument("--max-records", type=int, default=20, help="articles per query (GDELT allows up to 250; fewer keeps the run short)")
     a = ap.parse_args(argv)
     # Shared runner IPs also hit GDELT's limit: wait longer between queries and retry a refused one twice.
     GdeltAdapter.MIN_GAP, GdeltAdapter.RETRY_WAITS, GdeltAdapter.MAX_RECORDS = 10.0, (20.0, 45.0), a.max_records
