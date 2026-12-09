@@ -37,7 +37,7 @@ def run(since: date, months: int, cache: Path, gdelt_budget_s: float, areas: lis
     load, wx, city_wx = {}, {}, {}
     for c in ("BE", "DE"):
         load[c], e = data.load_history(c, since, end, cache / "load")
-        log += e
+        log += e[:10] + ([f"... {len(e) - 10} more load gaps for {c}"] if len(e) > 10 else [])
         wx[c], city_wx[c], e = data.weather_history(c, since, end)
         log += e
         print(f"{c}: load {len(load[c])} days, weather {len(wx[c])} days", flush=True)
@@ -61,7 +61,7 @@ def run(since: date, months: int, cache: Path, gdelt_budget_s: float, areas: lis
         ],
         "method": {
             "model": "Gradient-boosted trees (scikit-learn HistGradientBoosting, seed 42): median, P10 and P90 (quantile loss) "
-                     "and a classifier for 'above normal' (above the 80th percentile of the last 90 days)",
+                     "with the band calibrated on the last 90 days (conformalized quantile regression), and a classifier for 'above normal' (above the 80th percentile of the last 90 days)",
             "horizon": "1-7 days, one direct model per area and target with the horizon as an input",
             "backtest": f"Rolling origin: each of the last {months} months is forecast by a model fitted only on earlier data",
             "baselines": {"naive7": "same weekday last week", "mean28": "mean of the last 28 days"},

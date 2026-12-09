@@ -206,16 +206,21 @@ def load_history(country: str, start: date, end: date, cache: Path) -> tuple[dic
                 days = json.loads(path.read_text())
             else:
                 try:
-                    r = client.get(ENERGY_CHARTS, params={"country": country.lower(), "start": m.isoformat(), "end": nxt.isoformat()})
+                    # Energy-Charts answers 429 to fast series of requests: wait and retry, and pace every request.
+                    for attempt in range(5):
+                        r = client.get(ENERGY_CHARTS, params={"country": country.lower(), "start": m.isoformat(), "end": nxt.isoformat()})
+                        if r.status_code != 429:
+                            break
+                        time.sleep(float(r.headers.get("retry-after") or 0) or 20.0 * (attempt + 1))
                     r.raise_for_status()
                     per = parse_load(r.json(), country)
                     days = {d.isoformat(): {"load_mean": sum(v) / len(v) / 1000, "load_peak": max(v) / 1000, "n": len(v)}
                             for d, v in per.items() if m <= d < nxt}
                     if not current:
                         path.write_text(json.dumps(days))
-                    time.sleep(1.0)
+                    time.sleep(3.0)
                 except Exception as e:
-                    errors.append(f"load {country} {m:%Y-%m}: {type(e).__name__}: {e}"[:200])
+                    errors.append(f"load {country} {m:%Y-%m}: {type(e).__name__}: {str(e).splitlines()[0]}"[:160])
                     days = {}
             # A day with less than 90% of its quarter-hours is incomplete (usually the latest day): drop it.
             for k, v in days.items():

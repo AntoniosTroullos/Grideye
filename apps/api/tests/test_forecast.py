@@ -102,3 +102,15 @@ def test_backtest_beats_baselines_on_synthetic_drivers():
     pb = model.backtest(f, "protest", months=4)
     assert pb["status"] == "ok" and pb["mae"] < pb["mae_naive7"]
     assert model.effect_checks({"BE": f})[0]["key"] == "strike_load_be"
+
+
+def test_forecast_endpoint_reads_latest_stored_run(db, client, as_user):
+    from app.core.models import MarketIngestRun
+
+    r = client.get("/v1/risk/forecast", headers=as_user("pieter.claes")).json()
+    assert r["status"] == "not_run" and r["data_origin"] == "model"
+    db.add(MarketIngestRun(source="risk-forecast", status="success", points=7, detail=[{"version": "forecast-v1", "data_origin": "model", "areas": {}}]))
+    db.add(MarketIngestRun(source="risk-forecast", status="failed", points=0, detail=[{}], error="boom"))
+    db.commit()
+    r = client.get("/v1/risk/forecast", headers=as_user("pieter.claes")).json()
+    assert r["status"] == "ok" and r["version"] == "forecast-v1" and r["run"]["last_status"] == "failed"

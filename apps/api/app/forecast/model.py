@@ -217,6 +217,22 @@ def _clf():
                                           early_stopping=False)
 
 
+CAL_DAYS = 90
+
+
+def _cqr(X: np.ndarray, z: np.ndarray, fit: np.ndarray, cal_: np.ndarray, Xp: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Conformalized quantile regression: P10/P90 models fitted on ``fit`` rows, then widened (or narrowed) by the
+    80% quantile of the conformity scores on the most recent ``cal_`` rows, so the band hits ~80% out of sample."""
+    lo_m = _reg("quantile", 0.1).fit(X[fit], z[fit])
+    hi_m = _reg("quantile", 0.9).fit(X[fit], z[fit])
+    adj = 0.0
+    if cal_.sum() >= 50:
+        e = np.maximum(lo_m.predict(X[cal_]) - z[cal_], z[cal_] - hi_m.predict(X[cal_]))
+        n = len(e)
+        adj = float(np.quantile(e, min(1.0, 0.8 * (n + 1) / n)))
+    return lo_m.predict(Xp) - adj, hi_m.predict(Xp) + adj
+
+
 def _mae(a: np.ndarray, b: np.ndarray) -> float:
     m = ~(np.isnan(a) | np.isnan(b))
     return float(np.abs(a[m] - b[m]).mean()) if m.any() else float("nan")
@@ -258,8 +274,10 @@ def backtest(f: Frame, target: str, months: int = 24) -> dict:
             r = rows_by_stage[s]
             mdl = _reg().fit(r.X[tr], r.z[tr])
             preds[s].append(back(target, mdl.predict(r.X[te]), r.base[te]))
-        q10s.append(back(target, _reg("quantile", 0.1).fit(ref.X[tr], ref.z[tr]).predict(ref.X[te]), ref.base[te]))
-        q90s.append(back(target, _reg("quantile", 0.9).fit(ref.X[tr], ref.z[tr]).predict(ref.X[te]), ref.base[te]))
+        cal_ = tr & (day_arr >= ms.toordinal() - CAL_DAYS)
+        zl, zh = _cqr(ref.X, ref.z, tr & ~cal_, cal_, ref.X[te])
+        q10s.append(back(target, zl, ref.base[te]))
+        q90s.append(back(target, zh, ref.base[te]))
         el_tr = tr & ~np.isnan(ref.elevated)
         if len(set(ref.elevated[el_tr])) == 2:
             probs.append(_clf().fit(ref.X[el_tr], ref.elevated[el_tr].astype(int)).predict_proba(ref.X[te])[:, 1])
@@ -322,8 +340,9 @@ def fit_and_forecast(f: Frame, target: str, origin: int) -> list[dict]:
     if tr.sum() < 200 or len(live.h) == 0:
         return []
     med = back(target, _reg().fit(r.X[tr], r.z[tr]).predict(live.X), live.base)
-    q10 = back(target, _reg("quantile", 0.1).fit(r.X[tr], r.z[tr]).predict(live.X), live.base)
-    q90 = back(target, _reg("quantile", 0.9).fit(r.X[tr], r.z[tr]).predict(live.X), live.base)
+    cal_ = tr & (day_arr > f.days[origin].toordinal() - CAL_DAYS)
+    zl, zh = _cqr(r.X, r.z, tr & ~cal_, cal_, live.X)
+    q10, q90 = back(target, zl, live.base), back(target, zh, live.base)
     el_tr = tr & ~np.isnan(r.elevated)
     prob = _clf().fit(r.X[el_tr], r.elevated[el_tr].astype(int)).predict_proba(live.X)[:, 1]
     out = []
