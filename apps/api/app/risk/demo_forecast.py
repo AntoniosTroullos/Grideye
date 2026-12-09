@@ -122,10 +122,15 @@ def _clean(s) -> str:
 
 
 def _pick(row: dict, *keys: str) -> str:
-    low = {k.lower(): v for k, v in row.items()}
+    """Value of the first matching column: exact name first, then a name that starts with the key (never a substring
+    anywhere, so 'date' does not pick 'last_update')."""
+    low = {str(k).lower().strip(): v for k, v in row.items()}
+    for k in keys:
+        if k in low:
+            return _clean(low[k])
     for k in keys:
         for name, v in low.items():
-            if k in name:
+            if name.startswith(k):
                 return _clean(v)
     return ""
 
@@ -139,19 +144,22 @@ def _parse_day(s: str) -> date | None:
 
 
 def berlin_rows(raw: list[dict]) -> list[dict]:
-    """Rows of the police list -> compact, organiser-free records."""
+    """Rows of the police list -> compact, organiser-free records. The first row also keeps the list's column names
+    (``_columns``) so a layout change can be seen in the stored snapshot."""
     out = []
     for r in raw:
-        day = _parse_day(_pick(r, "datum", "date"))
+        day = _parse_day(_pick(r, "datum", "date", "tag"))
         if not day:
             continue
         topic = _pick(r, "thema", "topic")
         plz = _pick(r, "plz", "postleitzahl")[:5]
-        place = _pick(r, "versammlungsort", "ort", "strasse", "place")
+        place = _pick(r, "versammlungsort", "strasse_nr", "strasse", "ort", "place")
         route = _pick(r, "aufzugsstrecke", "strecke", "route")
         key = hashlib.sha1(f"{day}|{topic}|{plz}|{place}".encode()).hexdigest()[:16]
         out.append({"id": key, "date": day.isoformat(), "from": _pick(r, "von", "beginn", "start")[:5], "to": _pick(r, "bis", "ende", "end")[:5],
                     "topic": topic[:400], "postcode": plz, "place": place[:300], "route": route[:600]})
+    if out and raw:
+        out[0]["_columns"] = sorted(str(k) for k in raw[0])[:20]
     return out
 
 
