@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Download, Printer, Send } from "lucide-react";
@@ -11,21 +11,28 @@ import { ago } from "@/lib/format";
 import { Badge, Button, Card, Empty, Kpi, Page, Q, Tabs } from "@/components/ui";
 import { EventAlertMap, type AlertLine, type AlertPoint } from "@/components/event-alert-map";
 
-type Factor = { factor: string; points: number; reason: string };
+type Factor = { factor: string; points: number | null; reason: string };
 type Likelihood = { value: number; band: string; credibility: string; factors: Factor[]; calibrated: boolean };
-type Delivery = { key: string; name: string; group: string; channel: "message" | "call" | "email"; contact: string; why: string };
+type Delivery = { key: string; name: string; group: string; channel: "whatsapp" | "call" | "email"; contact: string; why: string };
 type Action = { team: string; do: string; by: string };
 type Alert = {
   id: string; title: string; date: string; time: string; hours_to_event: number; horizon: string; place: string; country: string; source: string;
   source_url: string | null; event_id: number | null; data_origin: string; likelihood: Likelihood; credibility: string; confirmation: string;
   relevance: { value: number; why: string[] }; severity: { value: number; why: string };
   substation: { name: string; kv: number; km: number } | null; substation_note: string | null;
-  routing: { tier: string; deliveries: Delivery[]; note: string }; actions: Action[];
+  routing: { tier: string; channels: string[]; deliveries: Delivery[]; note: string }; actions: Action[];
+  hazard: { kind: string; label: string; pct: number; line: { name: string; kv: number } | null; active_hours: number; peak_at: string } | null;
+};
+type Hazards = {
+  tables: { warn_at_pct: number; icing: { temperature: { band: string; base_pct: number }[]; humidity: { band: string; factor: number | string }[];
+    wind: { band: string; factor: number }[]; precipitation: string; switch_on: string };
+    coverage: { cause: string; rule: string; data: string; simulated: string; status: string }[] };
+  forecast_error: string | null;
 };
 type Board = {
   version: string; generated_at: string; threshold: number; alerts: Alert[];
   counts: { total: number; above_threshold: number; within_24h: number; synthetic: number };
-  calibration: { status: string; note: string }; definitions: Record<string, string>; routing_rule: string;
+  calibration: { status: string; note: string }; definitions: Record<string, string>; routing_rule: string; hazards: Hazards;
 };
 type Line = { name: string; kv: number | null; status: string; base_mw: number | null; risk_mw: number; delta_mw: number | null; risk_loading_pct: number };
 type Grid = {
@@ -50,12 +57,13 @@ type Report = {
 type Team = "paper" | "security" | "grid_ops" | "finance" | "management";
 const SEV = ["neutral", "cyan", "warn", "crit"] as const;
 const LABEL_TONE: Record<string, "ok" | "blue" | "warn"> = { confirmed: "ok", reported: "blue", unconfirmed: "warn" };
-const CH: Record<string, string> = { message: "Message", call: "Call", email: "Email" };
+const CH: Record<string, string> = { whatsapp: "WhatsApp", call: "Phone call", email: "Email" };
+const tierLabel = (chs: string[]) => chs.map((c) => CH[c] ?? c).join(" + ");
 const eur = (v: number) => `EUR ${v.toLocaleString("en-GB")}`;
 
 function LikelihoodBadge({ l, threshold }: { l: Likelihood; threshold: number }) {
   return (
-    <div title={l.factors.map((f) => `${f.points >= 0 ? "+" : ""}${f.points} ${f.factor}: ${f.reason}`).join("\n")}
+    <div title={l.factors.map((f) => `${f.points == null ? "" : `${f.points >= 0 ? "+" : ""}${f.points} `}${f.factor}: ${f.reason}`).join("\n")}
       className={cn("w-14 shrink-0 rounded-lg border px-2 py-1 text-center", l.value >= threshold ? "border-warn text-warn" : "border-line text-muted")}>
       <div className="text-lg font-semibold leading-none">{l.value}</div>
       <div className="text-[10px]">/100</div>
@@ -77,6 +85,23 @@ function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
 function ActionList({ actions }: { actions: Action[] }) {
   return actions.length === 0 ? <Empty>No actions for this team.</Empty> : (
     <Table head={["Team", "Action", "By"]} rows={actions.map((a) => [a.team.replace("_", " "), a.do, a.by])} />
+  );
+}
+
+function HazardTables({ h }: { h: Hazards }) {
+  const t = h.tables;
+  return (
+    <Card title="Weather and grid hazards (grid-hazards-v1)" subtitle={`Rule-based from the 3-day forecast per Elia Group region. A hazard at or above ${t.warn_at_pct} % becomes an event above and is simulated as the nearest line out.${h.forecast_error ? ` ${h.forecast_error}.` : ""}`} className="print:hidden">
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div><div className="text-xs font-medium text-muted">Icing: base chance by temperature</div><Table head={["Temperature", "Base %"]} rows={t.icing.temperature.map((r) => [r.band, r.base_pct])} /></div>
+        <div><div className="text-xs font-medium text-muted">x humidity</div><Table head={["Humidity", "Factor"]} rows={t.icing.humidity.map((r) => [r.band, r.factor])} /></div>
+        <div><div className="text-xs font-medium text-muted">x wind</div><Table head={["Wind", "Factor"]} rows={t.icing.wind.map((r) => [r.band, r.factor])} />
+          <p className="mt-1 text-[11px] text-faint">{t.icing.precipitation}. Switches on when {t.icing.switch_on}.</p></div>
+      </div>
+      <div className="mt-4 text-xs font-medium text-muted">Causes of line failure: what is covered and simulated</div>
+      <Table head={["Cause", "Rule", "Data", "Simulated as", "Status"]} rows={t.coverage.map((c) => [c.cause, c.rule, c.data, c.simulated,
+        <Badge key="s" tone={c.status.startsWith("covered") ? "ok" : c.status === "proposed" ? "warn" : "neutral"}>{c.status}</Badge>])} />
+    </Card>
   );
 }
 
@@ -174,6 +199,8 @@ function ReportView({ id, demo }: { id: string; demo: boolean }) {
 export default function EventAlertsPage() {
   const [demo, setDemo] = useState(true);
   const [pick, setPick] = useState<string | null>(null);
+  // Deep link from the pop-up: /event-alerts?pick=<id>
+  useEffect(() => { const id = new URLSearchParams(window.location.search).get("pick"); if (id) setPick(id); }, []);
   const q = useApi<Board>(`risk/event-alerts?days=7&demo=${demo}`, { refetchInterval: 10 * 60_000 });
   const box = useApi<{ deliveries: { at: string; title: string; party_name: string; channel: string; status: string }[] }>("risk/event-alerts/outbox");
   return (
@@ -203,7 +230,8 @@ export default function EventAlertsPage() {
                             <Badge tone={LABEL_TONE[a.confirmation] ?? "warn"}>{a.confirmation.toUpperCase()}</Badge>
                             <Badge tone={SEV[a.severity.value]} title={a.severity.why}>Severity {a.severity.value}</Badge>
                             <Badge tone={SEV[a.relevance.value]} title={a.relevance.why.join("; ")}>Relevance {a.relevance.value}</Badge>
-                            <Badge tone={a.routing.tier === "email" ? "neutral" : "accent"} title={a.routing.note}>{a.routing.tier === "email" ? "Email" : "Message + call"}</Badge>
+                            {a.hazard && <Badge tone="cyan">{a.hazard.label}</Badge>}
+                            <Badge tone={a.routing.tier === "email" ? "neutral" : "accent"} title={a.routing.note}>{tierLabel(a.routing.channels)}</Badge>
                           </div>
                           {a.substation && <div className="mt-1 text-[11px] text-faint">Substation {a.substation.name} ({a.substation.kv} kV), {a.substation.km} km{a.substation_note ? ` · ${a.substation_note}` : ""}</div>}
                           {a.event_id && <Link href={`/events/${a.event_id}`} className="text-[11px] underline decoration-dotted" onClick={(e) => e.stopPropagation()}>Source event</Link>}
@@ -221,6 +249,7 @@ export default function EventAlertsPage() {
               <Table head={["When", "Event", "Party", "Channel", "Status"]} rows={o.deliveries.slice(0, 20).map((d) => [ago(d.at), d.title, d.party_name, CH[d.channel] ?? d.channel, d.status])} />
             )}</Q>
           </Card>
+          <HazardTables h={b.hazards} />
           <Card title="Definitions" className="print:hidden">
             <ul className="space-y-1 text-xs text-muted">{Object.entries(b.definitions).map(([k, v]) => <li key={k}><b className="text-fg">{k}:</b> {v}</li>)}</ul>
           </Card>

@@ -9,7 +9,7 @@ import { Badge, Card, Empty, Kpi, Q } from "@/components/ui";
 
 type AlertRow = {
   id: string; title: string; date: string; time: string; horizon: string; place: string; data_origin: string;
-  likelihood: { value: number; band: string }; severity: { value: number }; confirmation: string; routing: { tier: string };
+  likelihood: { value: number; band: string }; severity: { value: number }; confirmation: string; routing: { tier: string; channels: string[] }; hazard: { label: string } | null;
   substation: { name: string; kv: number; km: number } | null;
 };
 type Board = { threshold: number; alerts: AlertRow[]; counts: { total: number; above_threshold: number; within_24h: number }; calibration: { status: string; note: string }; routing_rule: string };
@@ -22,11 +22,11 @@ const LABEL_TONE: Record<string, "ok" | "blue" | "warn"> = { confirmed: "ok", re
 
 /** The workflow, in order: what each step does and where it lives. */
 const STEPS = [
-  { n: 1, href: "/threat-brief", icon: Newspaper, title: "Signals", text: "News, police assembly lists, activist announcements and the 7-day forecast, each labelled confirmed, reported or unconfirmed." },
+  { n: 1, href: "/threat-brief", icon: Newspaper, title: "Signals", text: "News, police lists, activist announcements, and weather hazards such as icing, storms, wildfire and heat, each labelled." },
   { n: 2, href: "/event-alerts", icon: Siren, title: "Likelihood", text: "Each upcoming event gets a likelihood score from 0 to 100 with its factors, plus severity and relevance for Elia." },
   { n: 3, href: "/event-alerts", icon: Zap, title: "Grid impact", text: "The nearest substation goes out in the grid model: load, affected substations and lines, and next-day wind and solar." },
   { n: 4, href: "/event-alerts", icon: FileText, title: "Report", text: "One incident report with a view per team: security, grid operations, finance and management." },
-  { n: 5, href: "/event-alerts", icon: Send, title: "Routing", text: "70 or above: message to executives, call to operational teams. Below 70: email. Simulated, nothing is sent." },
+  { n: 5, href: "/event-alerts", icon: Send, title: "Routing", text: "By likelihood, severity and time left: phone call, WhatsApp or email. Simulated, nothing is sent." },
   { n: 6, href: "/cases", icon: FolderOpen, title: "Case", text: "Follow the event as a case until it is closed, with the Alert Bot for analysts." },
 ];
 
@@ -88,7 +88,8 @@ export default function Home() {
                             {a.data_origin === "synthetic" && <Badge tone="warn">SYNTHETIC</Badge>}
                             <Badge tone={LABEL_TONE[a.confirmation] ?? "warn"}>{a.confirmation.toUpperCase()}</Badge>
                             <Badge tone={SEV[a.severity.value]}>Severity {a.severity.value}</Badge>
-                            <Badge tone={a.routing.tier === "email" ? "neutral" : "accent"}>{a.routing.tier === "email" ? "Email" : "Message + call"}</Badge>
+                            {a.hazard && <Badge tone="cyan">{a.hazard.label}</Badge>}
+                            <Badge tone={a.routing.tier === "email" ? "neutral" : "accent"}>{a.routing.channels.map((c) => ({ whatsapp: "WhatsApp", call: "Phone call", email: "Email" } as Record<string, string>)[c] ?? c).join(" + ")}</Badge>
                           </div>
                         </div>
                       </Link>

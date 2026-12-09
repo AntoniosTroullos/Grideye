@@ -322,3 +322,10 @@ Scenarios no longer spread each country's demand equally over its substations.
 - Home is rebuilt as the workflow page: six steps, threat-brief status, upcoming events by likelihood, open cases and the routing outbox.
 - Removed pages: Companies & Partners, Strategy Profile, AI Research, Strategic Scenarios, Market Simulation, Regulatory & Policy, Projects & Portfolio, Innovation & Technology, Organizational Knowledge, Meetings & Calendar, Team & Resources, Project Risk Radar, plus the components only they used. Links to them became plain text; AI citations that point to them render as text.
 - The API is unchanged: the noise filter, AI assistant tools, seed and tests still use the company, knowledge, meeting and finance packages.
+
+## Weather and grid hazards, channels and pop-up (2026-12-09)
+
+- `risk/hazards.py` (`grid-hazards-v1`): rule-based icing table (temperature band x humidity x wind + precipitation) plus storm gusts, wildfire weather, heat sag and neighbouring-blackout cascade per Elia Group region, from the Open-Meteo 72 h forecast and ENTSO-E forced outages. Each hazard at 25 % or more joins `/v1/risk/event-alerts` as an event, is simulated as the nearest line out, and gets hazard-specific actions. The page shows the tables and which failure causes are covered, simulated or only proposed (lightning, flooding, geomagnetic).
+- `routing-v2`: phone call, WhatsApp or email by likelihood, severity and time left (sandbox only).
+- Pop-up (`components/alert-popup.tsx`): a new event with likelihood 70+ (or severity 2+ within 24 h) opens a card that runs its grid scenario and proposes the first actions and the channel; dismissals are remembered per browser.
+- A synthetic icing demonstration (Ardennes, -2.5 °C, RH 97 %, 11 m/s, freezing rain) shows the chain when the real forecast is calm.

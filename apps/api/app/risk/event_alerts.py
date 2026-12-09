@@ -41,12 +41,13 @@ from ..core.models import Event, MarketIngestRun
 from ..core.settings import get_settings
 from ..infra.network import _km, network
 from . import demo_forecast as dfc
+from . import hazards as hz
 from . import simulate
 from .threat_brief import LABELS, OFFICES
 
 VERSION = "event-alerts-v1"
 LIKELIHOOD_VERSION = "likelihood-v1"
-ROUTING_VERSION = "routing-v1"
+ROUTING_VERSION = "routing-v2"
 COST_VERSION = "event-cost-v1"
 THRESHOLD = 70
 OUTBOX_SOURCE = "event-alert-outbox"
@@ -155,18 +156,30 @@ PARTIES = [
 ]
 
 
-def routing(score: int, severity_value: int) -> dict:
-    """Who is told, how: >= THRESHOLD message to executives + call to operational parties; below, one email to all."""
+def channel_for(group: str, score: int, severity_value: int, hours: float | None) -> tuple[str, str]:
+    """Channel by likelihood, severity and time left to act (routing-v2)."""
+    soon = hours is not None and hours <= 24
+    if score >= THRESHOLD:
+        if group == "executive":
+            return "whatsapp", f"likelihood {score} >= {THRESHOLD}: executives get a WhatsApp message"
+        return ("call", f"likelihood {score} >= {THRESHOLD} and under 24 h to act: phone call") if soon else \
+            ("whatsapp", f"likelihood {score} >= {THRESHOLD}, more than 24 h to act: WhatsApp message")
+    if severity_value >= 2 and hours is not None and hours <= 6 and group != "executive":
+        return "whatsapp", f"likelihood {score} < {THRESHOLD} but severity {severity_value} and under 6 h to act: WhatsApp message"
+    return "email", f"likelihood {score} < {THRESHOLD}: email (Gmail) with the report"
+
+
+def routing(score: int, severity_value: int, hours: float | None = None) -> dict:
+    """Who is told, how: >= THRESHOLD WhatsApp to executives + phone call (or WhatsApp if > 24 h) to operational parties; below, email."""
     high = score >= THRESHOLD
     parties = [p for p in PARTIES if high or p["key"] != "police_liaison" or severity_value >= 2]
     out = []
     for p in parties:
-        channel = ("message" if p["group"] == "executive" else "call") if high else "email"
-        out.append(p | {"channel": channel, "contact": "not configured (sandbox)",
-                        "why": (f"likelihood {score} >= {THRESHOLD}: " + ("executives get an automated message" if channel == "message" else "operational parties get an automated call"))
-                        if high else f"likelihood {score} < {THRESHOLD}: email (Gmail) with the report"})
-    return {"version": ROUTING_VERSION, "threshold": THRESHOLD, "tier": "message+call" if high else "email", "deliveries": out,
-            "mode": "sandbox", "note": "Simulated: deliveries are logged in the outbox and never sent. Live calls and email need a provider, contacts and the user's approval."}
+        channel, why = channel_for(p["group"], score, severity_value, hours)
+        out.append(p | {"channel": channel, "contact": "not configured (sandbox)", "why": why})
+    chans = sorted({d["channel"] for d in out}, key=["call", "whatsapp", "email"].index)
+    return {"version": ROUTING_VERSION, "threshold": THRESHOLD, "tier": "+".join(chans), "channels": chans, "deliveries": out,
+            "mode": "sandbox", "note": "Simulated: deliveries are logged in the outbox and never sent. Live calls, WhatsApp and email need a provider, contacts and the user's approval."}
 
 
 def horizon(hours: float | None) -> str:
@@ -179,6 +192,29 @@ def horizon(hours: float | None) -> str:
     if hours <= 7 * 24:
         return "3-7 days"
     return "more than 7 days"
+
+
+HAZARD_ACTIONS = {
+    "icing": ["Switch on de-icing current or load shifting on the exposed lines (where the line allows it)", "Pre-position line crews, ice-load inspection by drone or helicopter",
+              "Check ice-load and galloping limits for the exposed spans; reduce loading if needed"],
+    "storm": ["Pre-position line crews and tree-cutting teams", "Postpone planned outages and works on parallel lines", "Prepare switching to restore around tripped lines"],
+    "wildfire": ["Agree with the fire service which lines may be switched off near a fire", "Patrol rights of way; clear dry vegetation where possible",
+                 "Prepare reduced loading on lines through forests and heath"],
+    "heat": ["Apply seasonal/dynamic line ratings; check sag on critical spans", "Avoid planned outages that push flow onto heated lines"],
+    "cascade": ["Coordinate with the neighbouring TSO control room (and Coreso) on the outage", "Check N-1 with the border line out; prepare redispatch and counter-trading",
+                "Arm defence-plan settings (under-frequency load shedding) review with the control room"],
+}
+
+
+def hazard_actions(kind: str, hours: float | None, score: int, line: str | None) -> list[dict]:
+    target = f"line {line}" if line else "the exposed lines"
+    by = "now" if hours is not None and hours <= 24 else "before the window"
+    out = [{"team": "grid_ops", "do": f"Run the N-1 check with {target} out; line up redispatch", "by": by}]
+    out += [{"team": "site_team" if i == 1 else "grid_ops", "do": a if score >= THRESHOLD or i != 1 else "Prepare to " + a[0].lower() + a[1:], "by": by}
+            for i, a in enumerate(HAZARD_ACTIONS.get(kind, []))]
+    out.append({"team": "management", "do": "Inform the crisis cell; decide on public communication if supply is at risk" if score >= THRESHOLD else "Keep watching the forecast",
+                "by": by})
+    return out
 
 
 def actions(hours: float | None, score: int, severity_value: int, substation: str | None) -> list[dict]:
@@ -323,9 +359,40 @@ def candidates(db: Session, org_id: int, days: int = 7, include_demo: bool = Tru
                     "source_url": a.get("source_url"), "event_id": a.get("event_id"), "data_origin": "live", "relevance_0_3": a["relevance"], "relevance_why": a.get("why") or [],
                     "evidence": [{"label": a.get("label", "unconfirmed"), "text": f"{a['source']}: {a['topic'][:160]}"}]})
     out += _activist_announcements(db, org_id, today, days, {c["id"] for c in out}, now)
+    out += hazard_candidates(db, now, include_demo)
     if include_demo:
         out += _demo_cases(now)
     return out
+
+
+def _hazard_candidate(h: dict, now: datetime, synthetic: bool = False) -> dict:
+    reg = h["region"]
+    hours = (h["starts_at"] - now).total_seconds() / 3600
+    line = hz.nearest_line(reg["lat"], reg["lon"])
+    return {"id": h["id"], "title": f"{'Scenario demonstration: ' if synthetic else ''}{h['label']} risk {h['pct']} % in {reg['name']}",
+            "date": h["starts_at"].date().isoformat(), "time": h["starts_at"].strftime("%H:%M") + " UTC", "hours": hours, "place": reg["name"],
+            "lat": reg["lat"], "lon": reg["lon"], "country": reg["country"], "geo": "region", "source_kind": "hazard", "label": "forecast",
+            "independent": 1, "disruptive": False, "energy": True, "momentum": 0, "disputed": False, "source": h["source"], "source_url": None, "event_id": None,
+            "data_origin": "synthetic" if synthetic else "model", "hazard": h | {"line": line},
+            "evidence": [{"label": "forecast", "text": f"{f['factor']}: {f['value']} ({f['rule']}, {f['effect']})"} for f in h["factors"]]}
+
+
+def hazard_candidates(db: Session, now: datetime, include_demo: bool = True) -> list[dict]:
+    """Weather and cascade hazards per region (grid-hazards-v1), as events. Forecast failures are recorded, never fatal."""
+    found, err = hz.hazards(db, now)
+    out = [_hazard_candidate(h, now) for h in found]
+    if include_demo:
+        r = hz.icing(-2.5, 97, 11, 1.2)
+        reg = next(x for x in hz.REGIONS if x["key"] == "BE-ARD")
+        start = now + timedelta(hours=8)
+        out.append(_hazard_candidate({"id": "demo-icing-ardennes", "kind": "icing", "label": hz.LABEL["icing"], "region": reg, "pct": r["pct"], "factors": r["factors"],
+                                      "peak_at": start + timedelta(hours=3), "starts_at": start, "active_hours": 9,
+                                      "source": "Scenario demonstration (synthetic forecast hour, real rule table)"}, now, synthetic=True))
+    _HAZARD_STATUS["error"] = err
+    return out
+
+
+_HAZARD_STATUS: dict = {"error": None}
 
 
 def _site(lat: float | None, lon: float | None) -> dict | None:
@@ -349,9 +416,19 @@ def score(c: dict) -> dict:
     else:
         near = f"{km:.0f} km from substation {site['name']}" if site and km is not None and km <= NEAR_SUBSTATION_KM else None
         rel, rel_why = dfc.relevance(c["title"], near)
-    lk = likelihood(c["source_kind"], independent_sources=c["independent"], disruptive_group=c["disruptive"], momentum=c["momentum"],
-                    hours_to_event=c["hours"], disputed=c["disputed"])
-    sev, sev_why = severity(km, c["disruptive"], c["energy"])
+    hzd = c.get("hazard")
+    if hzd:
+        pct = hzd["pct"]
+        lk = {"value": pct, "band": "high" if pct >= THRESHOLD else "elevated" if pct >= 50 else "possible" if pct >= 30 else "low", "credibility": "weather model",
+              "factors": [{"factor": f["factor"], "points": None, "reason": f"{f['value']}: {f['rule']} -> {f['effect']}"} for f in hzd["factors"]],
+              "version": hz.VERSION, "calibrated": False}
+        sev = 3 if pct >= THRESHOLD else 2 if pct >= 45 else 1
+        sev_why = f"{hzd['label']} chance {pct} % on the lines of {hzd['region']['name']}; {hzd['active_hours']} forecast hour(s) at or above {hz.WARN_PCT} %"
+        rel, rel_why = 3, [f"{hzd['label'].lower()} on Elia Group overhead lines"]
+    else:
+        lk = likelihood(c["source_kind"], independent_sources=c["independent"], disruptive_group=c["disruptive"], momentum=c["momentum"],
+                        hours_to_event=c["hours"], disputed=c["disputed"])
+        sev, sev_why = severity(km, c["disruptive"], c["energy"])
     office = min(OFFICES, key=lambda o: _km(c["lat"], c["lon"], o["lat"], o["lon"])) if c.get("lat") is not None else None
     return {
         "id": c["id"], "title": c["title"], "date": c["date"], "time": c["time"], "hours_to_event": round(c["hours"], 1), "horizon": horizon(c["hours"]),
@@ -362,7 +439,11 @@ def score(c: dict) -> dict:
         "substation_note": None if site is None else (None if site["km"] <= NEAR_SUBSTATION_KM else
                                                       f"No modelled 220-380 kV substation within {NEAR_SUBSTATION_KM:.0f} km; the nearest is shown"),
         "nearest_office": {"name": office["name"], "km": round(_km(c["lat"], c["lon"], office["lat"], office["lon"]), 1)} if office else None,
-        "evidence": c["evidence"], "routing": routing(lk["value"], sev), "actions": actions(c["hours"], lk["value"], sev, site["name"] if site else None),
+        "evidence": c["evidence"], "routing": routing(lk["value"], sev, c["hours"]),
+        "actions": hazard_actions(hzd["kind"], c["hours"], lk["value"], (hzd.get("line") or {}).get("name")) if hzd
+        else actions(c["hours"], lk["value"], sev, site["name"] if site else None),
+        "hazard": {"kind": hzd["kind"], "label": hzd["label"], "pct": hzd["pct"], "line": hzd.get("line"), "active_hours": hzd["active_hours"],
+                   "peak_at": hzd["peak_at"].isoformat()} if hzd else None,
     }
 
 
@@ -384,7 +465,8 @@ def board(db: Session, org_id: int, days: int = 7, include_demo: bool = True, no
             "relevance": "0-3 for Elia: energy topic, near a site or office, blockade/direct-action group (demo-forecast-v1 rules).",
             "severity": "0-3: what it could do to Elia if it happens (tactic and distance to a 220-380 kV substation), not how likely it is.",
         },
-        "routing_rule": f"Likelihood >= {THRESHOLD}: automated message to executives, automated call to operational parties. Below: one email. Sandbox only.",
+        "hazards": {"tables": hz.tables(), "forecast_error": _HAZARD_STATUS.get("error")},
+        "routing_rule": f"Likelihood >= {THRESHOLD}: WhatsApp to executives, phone call to operational parties (WhatsApp if more than 24 h to act). Below: email, or WhatsApp to operational parties when severity >= 2 and under 6 h to act. Sandbox only.",
     }
 
 
@@ -452,7 +534,12 @@ def grid_impact(alert: dict, db: Session | None = None, duration_hours: float = 
     if not site:
         return {"available": False, "reason": "The event has no location, so no substation can be modelled."}
     now = now or utcnow()
-    params = {"disruption": "substation_outage", "bus_id": site["bus_id"], "conditions": "normal", "duration_hours": duration_hours}
+    hzd = alert.get("hazard")
+    line = (hzd or {}).get("line")
+    if line:
+        params = {"disruption": "line_outage", "line_id": line["line_id"], "conditions": "normal", "duration_hours": duration_hours}
+    else:
+        params = {"disruption": "substation_outage", "bus_id": site["bus_id"], "conditions": "normal", "duration_hours": duration_hours}
     base = simulate.run(params, db, top=12)
     hours, wx_error = [], None
     try:
@@ -521,7 +608,8 @@ def grid_impact(alert: dict, db: Session | None = None, duration_hours: float = 
                           "(load-allocation-v1, model estimate); unserved = load on substations cut off from the grid."}
     return {
         "available": True, "engine": simulate.ENGINE, "load": load, "affected_substations": list(affected.values())[:30], "affected_lines": lines[:30], "data_origin": "model", "label": "Model output (dcflow-gridkit-v1), not an Elia measurement",
-        "scenario": f"Worst case: {site['name']} ({site['kv']} kV) forced out of service for {duration_hours:g} h: zero flow through it.",
+        "scenario": (f"{hzd['label']}: line {line['name']} ({line['kv']} kV) trips for {duration_hours:g} h: zero flow through it." if line else
+                     f"Worst case: {site['name']} ({site['kv']} kV) forced out of service for {duration_hours:g} h: zero flow through it."),
         "substation": site, "duration_hours": duration_hours,
         "result": {"headline": base["impact"]["headline"], "unserved_mw": base["risk"]["unserved_mw"], "unserved_mwh": base["risk"]["unserved_mwh"],
                    "islanded_substations": base["risk"]["islanded_substations"], "new_overloads": over, "largest_flow_changes": base["impact"]["largest_flow_changes"],
@@ -529,7 +617,8 @@ def grid_impact(alert: dict, db: Session | None = None, duration_hours: float = 
         "redispatch_mw": round(excess, 1), "renewable_outlook": outlook, "weather_note": wx_error or ("Open-Meteo forecast at the substation: wind at 100 m and solar "
                                                                                                     "radiation, turned into capacity factors (assumed power curves)."),
         "mitigation": mitigation, "assumptions": base["assumptions"] + [
-            "Worst case: the substation is forced out (intrusion, sabotage or safety shutdown). A peaceful blockade usually leaves it in service.",
+            ("The hazard is assumed to trip the modelled line nearest to the region's weather point; real exposure depends on the span, conductor and terrain."
+             if line else "Worst case: the substation is forced out (intrusion, sabotage or safety shutdown). A peaceful blockade usually leaves it in service."),
             "Wind and solar capacity factors from the site's forecast are applied to every wind and solar plant in the model.",
             "Wind: cut-in 3 m/s, rated 12 m/s, cut-out 25 m/s, 0.9 maximum; solar: GHI/1000 x 0.8."],
         "limitations": base["limitations"],
@@ -618,7 +707,8 @@ def report(alert: dict, team: str = "all", db: Session | None = None, weather_fe
     }
     by_team = {
         "security": {
-            "headline": f"Send the team to {s['name']} ({s['km']} km from the event)" if s else "Location not stated: confirm the place with police first",
+            "headline": (f"Send line crews to {alert['hazard']['line']['name']} ({alert['hazard']['line']['kv']} kV) in {alert['place']}" if (alert.get("hazard") or {}).get("line")
+                         else f"Send the team to {s['name']} ({s['km']} km from the event)" if s else "Location not stated: confirm the place with police first"),
             "deploy_to": s, "parties": alert["routing"]["deliveries"], "actions": [a for a in alert["actions"] if a["team"] in ("security", "site_team", "management")],
             "staffing": deployment(alert["horizon"], alert["likelihood"]["value"] >= THRESHOLD), "nearest_office": alert["nearest_office"],
         },
@@ -682,7 +772,7 @@ def paper(rep: dict) -> str:
           f"| Relevance for Elia | {rep['relevance']['value']}/3 ({'; '.join(rep['relevance']['why']) or 'place only'}) |",
           f"| Severity | {sev['value']}/3 ({sev['why']}) |",
           f"| Routing | {rep['routing']['tier']} ({rep['routing']['mode']}) |", ""]
-    L += ["## 2. Why this likelihood", ""] + [f"- {f['factor']}: {f['points']:+d} ({f['reason']})" for f in lk["factors"]] + ["", f"_{rep['calibration']['note']}_", ""]
+    L += ["## 2. Why this likelihood", ""] + [f"- {f['factor']}: {'' if f['points'] is None else format(f['points'], '+d') + ' '}({f['reason']})" for f in lk["factors"]] + ["", f"_{rep['calibration']['note']}_", ""]
     L += ["## 3. Evidence", ""] + [f"- [{e['label'].upper()}] {e['text']}" for e in rep["evidence"]] + [""]
     if grid.get("available"):
         ld = grid["load"]
@@ -734,7 +824,7 @@ def dispatch(db: Session, alert: dict, by: str) -> dict:
     now = utcnow()
     rows = [{"at": now.isoformat(), "alert_id": alert["id"], "title": alert["title"][:200], "party": d["key"], "party_name": d["name"], "channel": d["channel"],
              "status": "simulated", "mode": "sandbox", "likelihood": alert["likelihood"]["value"], "by": by,
-             "text": (f"[GridEye {'CALL' if d['channel'] == 'call' else 'ALERT'}] {alert['title'][:120]} - {alert['place']} {alert['date']} {alert['time']}. "
+             "text": (f"[GridEye {'CALL' if d['channel'] == 'call' else 'WHATSAPP' if d['channel'] == 'whatsapp' else 'EMAIL'}] {alert['title'][:120]} - {alert['place']} {alert['date']} {alert['time']}. "
                       f"Likelihood {alert['likelihood']['value']} (uncalibrated), severity {alert['severity']['value']}/3, {alert['confirmation'].upper()}. "
                       f"First action: {alert['actions'][0]['do'] if alert['actions'] else 'watch'}.")}
             for d in alert["routing"]["deliveries"]]

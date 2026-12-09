@@ -16,6 +16,7 @@ import { Badge, Loading, PriorityBadge, Select } from "./ui";
 import { LiveTicker } from "./live-ticker";
 import { ChatDock } from "./floating-assistant";
 import { SearchPalette } from "./search-palette";
+import { AlertPopup } from "./alert-popup";
 
 export const NAV = [
   { href: "/", label: "Home", icon: LayoutDashboard },
@@ -110,6 +111,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </div>
       {mobileNav && <MobileNav path={path} onClose={() => setMobileNav(false)} />}
       <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <AlertPopup />
       <ChatDock open={assistant.open} ctx={assistant.ctx} navWidth={collapsed ? 52 : 228} onOpen={(c) => (c === null ? setAssistant((a) => ({ open: true, ctx: a.ctx })) : ctx.openAssistant(c))} onClose={closeAssistant} />
     </ShellCtx.Provider>
   );
