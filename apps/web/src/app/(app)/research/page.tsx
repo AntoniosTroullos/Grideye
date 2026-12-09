@@ -19,7 +19,7 @@ function Research() {
   const [key, setKey] = useState(0);
   return (
     <div className="flex h-[calc(100vh-76px)]">
-      <div className="flex w-[260px] shrink-0 flex-col border-r border-line bg-panel">
+      <div className="hidden w-[260px] shrink-0 flex-col border-r border-line bg-panel md:flex">
         <div className="flex items-center justify-between border-b border-line p-3">
           <h1 className="text-[14px] font-semibold">AI Research</h1>
           <Button size="sm" onClick={() => { setActive(null); setKey((k) => k + 1); }}><Plus className="h-3.5 w-3.5" />New</Button>
@@ -37,6 +37,16 @@ function Research() {
         <p className="border-t border-line p-3 text-[11px] leading-snug text-faint">Tools run with your permissions. Restricted records are never sent to the model or shown in answers.</p>
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
+        {/* Phones: title, past conversations as a picker, and New, above the chat. */}
+        <div className="flex items-center gap-2 border-b border-line bg-panel px-3 py-2 md:hidden">
+          <h1 className="shrink-0 text-[14px] font-semibold">AI Research</h1>
+          <select aria-label="Past conversations" value={active ?? ""} onChange={(e) => { setActive(e.target.value ? Number(e.target.value) : null); setKey((k) => k + 1); }}
+            className="h-9 min-w-0 flex-1 rounded-md border border-line-strong bg-bg px-2 text-fg">
+            <option value="">{list.data?.length ? "Past conversations…" : "No past conversations"}</option>
+            {list.data?.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+          </select>
+          <Button size="sm" onClick={() => { setActive(null); setKey((k) => k + 1); }}><Plus className="h-3.5 w-3.5" />New</Button>
+        </div>
         <ResearchChat key={key} conversationId={active} initialQuestion={active ? undefined : initial} onConversation={(id) => setActive(id)} />
       </div>
     </div>

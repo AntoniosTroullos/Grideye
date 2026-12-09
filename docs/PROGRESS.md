@@ -264,3 +264,19 @@ Scenarios no longer spread each country's demand equally over its substations.
 
 - `GET /v1/risk/threat-brief?hours=48&lang=en|nl|fr` (`threat-brief-v1`) and page `/threat-brief`: bottom line, Stay alert / Calm, five analyst sections, what happened / what it means / what to do per item, sources with confirmed/reported/unconfirmed, km from Elia HQ and 50Hertz HQ, map, copy-as-text for messaging.
 - GDELT answers Vercel with HTTP 429, so the security queries were empty. `.github/workflows/gdelt-pull.yml` runs `python -m app.ingestion.gdelt_job` (hourly 9-11 Dec, then every 3 h) and adds five brief queries (direct action, hybrid, geopolitics, Middle East travel, Brussels/Berlin protests). Needs repo secret `GRIDEYE_DATABASE_URL` (already used by the scenario library).
+
+## Mobile layout (2026-12-09)
+
+- Phones (< 768 px): side navigation becomes a drawer from a menu button in the top bar; the drawer also holds the time window, geography, role and sign-out. Search and notifications stay in the top bar.
+- Global Intelligence Map and Infrastructure map: map on top (about 60 % of the screen), filters, layers and the event list below; the selected-item panel opens as a bottom sheet.
+- Map hover cards (`map-hover.ts`): on touch screens a tap opens the same card; pan, zoom or a tap on empty map closes it.
+- Full chat: the chat list and memory are a drawer; the AI Research page uses a conversation picker. Scenario Builder scrolls to the result card when a run finishes below the xl breakpoint and hides the global chat bar on phones (it has its own composer).
+- Global CSS: grid children can shrink, wide tables scroll inside their card, tab bars scroll sideways, fields are 16 px on touch screens so iOS does not zoom.
+- Verified at 390 x 844: every page in the nav fits the screen width (was 1087 px). Desktop layout unchanged.
+
+## Largest generators, large consumers, layer fallbacks (2026-12-09)
+
+- **Largest generators (≥ 1 GW)**: every WRI plant of 1 GW or more, ringed in its fuel colour, independent of the fuel filter.
+- **Large consumers** (`GET /v1/reference/large-consumers`, `large-sites-v1`): 14 publicly known energy-intensive sites in Belgium with sector, operator, why they are listed and a company link. Site-level demand is not published (Elia does not publish directly connected users), so no MW is shown; the aggregate is about 27 TWh for large industry on the Elia grid (Synergrid 2015). Locations approximate.
+- **Data centres fallback**: until the first OpenStreetMap snapshot exists, the layer shows four well-known Belgian data centres from the same curated list, labelled *Curated public ref.*, so it is never empty.
+- Hover cards cover the new layers; Overpass failures now name what each instance answered.
