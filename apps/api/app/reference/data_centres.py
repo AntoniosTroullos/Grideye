@@ -21,6 +21,7 @@ PeeringDB is deliberately not used: its acceptable-use policy forbids redistribu
 from __future__ import annotations
 
 import re
+import time
 from datetime import timedelta
 
 import httpx
@@ -40,7 +41,12 @@ RETRY = timedelta(hours=6)
 ATTRIBUTION = "Data centres: © OpenStreetMap contributors (ODbL 1.0), via the Overpass API"
 LICENSE = "ODbL 1.0"
 #: Public Overpass instances, tried in order.
-ENDPOINTS = ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter")
+ENDPOINTS = (
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+)
 
 _KEYS = ("telecom", "building", "construction:telecom", "construction:building", "planned:telecom", "proposed:telecom")
 
@@ -90,17 +96,35 @@ def parse(body: dict) -> list[dict]:
     return rows
 
 
-def fetch(timeout: float = 45, endpoints: tuple[str, ...] = ENDPOINTS) -> dict:
-    last: Exception | None = None
-    with httpx.Client(timeout=timeout, headers={"User-Agent": get_settings().ingestion_user_agent}, follow_redirects=True) as c:
+def _reply(url: str, r: httpx.Response) -> dict:
+    """Overpass answers busy/limit errors as HTML, sometimes with status 200: say what came back instead of a bare JSON error."""
+    host = httpx.URL(url).host
+    ctype = r.headers.get("content-type", "")
+    if r.status_code != 200 or "json" not in ctype:
+        snippet = re.sub(r"<[^>]+>|\s+", " ", r.text[:400]).strip()[:120]
+        raise RuntimeError(f"{host}: HTTP {r.status_code} {ctype or 'no content-type'}: {snippet}")
+    body = r.json()
+    if not body.get("elements") and body.get("remark"):
+        raise RuntimeError(f"{host}: {body['remark'][:120]}")
+    return body
+
+
+def fetch(budget: float = 50, endpoints: tuple[str, ...] = ENDPOINTS) -> dict:
+    """Try each public instance in turn within ``budget`` seconds (the Vercel function stops at 60 s)."""
+    errors: list[str] = []
+    end = time.monotonic() + budget
+    with httpx.Client(headers={"User-Agent": get_settings().ingestion_user_agent, "Accept": "application/json"},
+                      follow_redirects=True) as c:
         for url in endpoints:
+            left = end - time.monotonic()
+            if left < 5:
+                errors.append(f"{httpx.URL(url).host}: skipped, out of time")
+                break
             try:
-                r = c.post(url, data={"data": query()})
-                r.raise_for_status()
-                return r.json()
-            except Exception as e:  # try the next instance
-                last = e
-    raise last or RuntimeError("no Overpass endpoint")
+                return _reply(url, c.post(url, data={"data": query()}, timeout=left))
+            except Exception as e:  # try the next instance, keep every reason
+                errors.append(str(e) if isinstance(e, RuntimeError) else f"{httpx.URL(url).host}: {type(e).__name__}: {e}")
+    raise RuntimeError(" | ".join(errors) or "no Overpass endpoint")
 
 
 def last_run(db: Session, ok_only: bool = False) -> MarketIngestRun | None:
@@ -128,7 +152,7 @@ def refresh(db: Session, fetcher=fetch) -> MarketIngestRun:
             raise ValueError("Overpass returned no data centres")
         r.detail, r.points, r.status = rows, len(rows), "success"
     except Exception as e:  # recorded, never fatal to the refresh
-        r.status, r.error, r.detail = "failed", f"{type(e).__name__}: {e}"[:300], []
+        r.status, r.error, r.detail = "failed", f"{type(e).__name__}: {e}"[:1000], []
     r.finished_at = utcnow()
     db.commit()
     return r

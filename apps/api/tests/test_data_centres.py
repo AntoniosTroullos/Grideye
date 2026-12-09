@@ -46,3 +46,28 @@ def test_refresh_keeps_last_good_snapshot_and_layer_reports_source(db, client, a
     assert body["available"] and len(body["features"]) == 2
     f = body["features"][0]["properties"]
     assert f["source"] == "OpenStreetMap" and f["data_origin"] == "public_reference" and "ODbL" in body["source"]["license"]
+
+
+def test_fetch_falls_through_html_replies_and_says_why(monkeypatch):
+    import httpx
+
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.host)
+        if request.url.host == "overpass-api.de":
+            return httpx.Response(200, headers={"content-type": "text/html"}, text="<html><p>rate_limited</p></html>")
+        return httpx.Response(200, json=PAYLOAD)
+
+    real = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    assert dc.fetch() == PAYLOAD
+    assert calls == ["overpass-api.de", "overpass.kumi.systems"]
+
+    monkeypatch.setattr(httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(
+        lambda r: httpx.Response(429, headers={"content-type": "text/html"}, text="<h1>Too many requests</h1>")), **kw))
+    try:
+        dc.fetch()
+        raise AssertionError("expected failure")
+    except RuntimeError as e:
+        assert "overpass-api.de: HTTP 429" in str(e) and "Too many requests" in str(e) and "private.coffee" in str(e)
