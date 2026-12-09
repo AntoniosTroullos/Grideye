@@ -150,6 +150,18 @@ GDELT_GLOBAL_OUTAGES_QUERY = ('(blackout OR "power outage" OR "power outages" OR
                               'OR "without power" OR "without electricity") sourcelang:english')
 GDELT_GLOBAL_WEATHER_QUERY = ('(storm OR hurricane OR typhoon OR cyclone OR wildfire OR heatwave OR flooding OR "ice storm" OR earthquake) '
                               '("power grid" OR "power lines" OR substation OR "without power" OR "power outages" OR "electricity supply" OR utility) sourcelang:english')
+# Daily threat brief (threat-brief-v1) and the demonstration forecast: one query per analyst section, BE and DE first.
+GDELT_DIRECT_ACTION_QUERY = ('(Linksextremisten OR linksextrem OR "far-left" OR anarchist OR anarchists OR Bekennerschreiben OR "claimed responsibility" '
+                             'OR Brandanschlag OR sabotage OR "Extinction Rebellion" OR "Code Rouge" OR "Letzte Generation") '
+                             '(sourcecountry:belgium OR sourcecountry:germany OR sourcecountry:netherlands)')
+GDELT_HYBRID_QUERY = ('(drone OR drones OR "spy ship" OR "shadow fleet" OR "undersea cable" OR "subsea cable" OR cyberattack OR espionage OR "hybrid attack") '
+                      '(Belgium OR Germany OR "North Sea" OR Baltic OR Netherlands) sourcelang:english')
+GDELT_GEOPOLITICS_QUERY = ('(NATO OR Ukraine OR Russia OR Iran) (Belgium OR Germany OR Europe) (threat OR attack OR missile OR sabotage OR "threat level") '
+                           'sourcelang:english')
+GDELT_ME_TRAVEL_QUERY = ('(airspace OR flights OR "travel advice" OR evacuation OR embassy OR airport) '
+                         '(Israel OR Iran OR Lebanon OR Qatar OR Dubai OR Jordan OR Iraq OR "Middle East") sourcelang:english')
+GDELT_PROTESTS_QUERY = ('(protest OR demonstration OR betoging OR manifestation OR Demo OR Kundgebung OR strike OR staking OR "grève") '
+                        '(Brussels OR Bruxelles OR Brussel OR Berlin)')
 GDELT_TERMS = "GDELT DOC 2.0 API: free and open; cite the GDELT Project. Headlines and links only; each outlet's own terms apply to the article."
 #: GDELT rate-limits shared cloud IPs (HTTP 429 seen on 2026-12-05): each query runs every 3 h, one query per refresh.
 GDELT_INTERVAL = 180
@@ -161,6 +173,11 @@ GDELT_SOURCES = [
     ("gdelt-global-grid-threats", "GDELT: attacks, sabotage, drones and cyber incidents on power grids worldwide", GDELT_GLOBAL_THREATS_QUERY),
     ("gdelt-global-outages", "GDELT: blackouts and large power outages worldwide", GDELT_GLOBAL_OUTAGES_QUERY),
     ("gdelt-global-weather", "GDELT: storms, wildfires and other extreme weather hitting power grids worldwide", GDELT_GLOBAL_WEATHER_QUERY),
+    ("gdelt-brief-direct-action", "GDELT: far-left extremism, sabotage and direct action (BE, DE, NL)", GDELT_DIRECT_ACTION_QUERY),
+    ("gdelt-brief-hybrid", "GDELT: drones, spy ships, subsea cables, cyber and espionage around BE and DE", GDELT_HYBRID_QUERY),
+    ("gdelt-brief-geopolitics", "GDELT: war and geopolitics affecting security in Belgium and Germany", GDELT_GEOPOLITICS_QUERY),
+    ("gdelt-brief-me-travel", "GDELT: Middle East airspace, flights and travel advice", GDELT_ME_TRAVEL_QUERY),
+    ("gdelt-protests-bru-ber", "GDELT: protests, demonstrations and strikes in Brussels and Berlin", GDELT_PROTESTS_QUERY),
 ]
 
 EU_REUSE = ("EU institution website: reuse authorised provided the source is acknowledged (Commission Decision 2011/833/EU). "

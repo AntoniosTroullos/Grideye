@@ -11,7 +11,7 @@ from ..auth.service import get_principal
 from ..core.db import get_db
 from ..core.models import SimRequest
 from ..core.settings import get_settings
-from ..risk import builder, delay, radar, simulate, social, zonal
+from ..risk import builder, delay, radar, simulate, social, threat_brief, zonal
 from .common import iso
 
 router = APIRouter(tags=["risk"])
@@ -29,6 +29,14 @@ def risk_threats(days: int = 120, p: Principal = Depends(get_principal), db: Ses
     """Sabotage, theft, drone, cyber and subsea-cable items in the region, with the nearest project and substation."""
     p.require("events:read")
     return radar.threats(db, p.org_id, max(7, min(days, 730)))
+
+
+@router.get("/risk/threat-brief")
+def risk_threat_brief(hours: int = 48, lang: str = "en", p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Daily threat brief: bottom line, Stay alert / Calm, five analyst sections, labels and km from Elia HQ (threat-brief-v1)."""
+    p.require("events:read")
+    b = threat_brief.build(db, p.org_id, max(6, min(hours, 24 * 14)), lang)
+    return b | {"text": threat_brief.to_text(b)}
 
 
 @router.get("/risk/social-pulse")
