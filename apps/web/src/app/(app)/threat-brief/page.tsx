@@ -55,6 +55,7 @@ function ItemCard({ i, focused }: { i: Item; focused: boolean }) {
           </a>
         ))}
         <Link href={`/events/${i.event_id}`} className="underline decoration-dotted hover:text-[var(--color-fg)]">Event</Link>
+        <Link href={`/cases?event=${i.event_id}`} className="underline decoration-dotted hover:text-fg">Open case</Link>
         <Link href={`/scenario-builder?event=${i.event_id}&run=1`} className="inline-flex items-center gap-1 underline decoration-dotted hover:text-[var(--color-fg)]"><Zap size={11} />Impact now</Link>
       </div>
     </div>
