@@ -76,6 +76,13 @@ TRAVEL = _rx(r"\btravel", r"\btravellers?", r"reisadvies", r"\breizigers", r"\bv
              r"\bflug", r"airspace", r"luchtruim", r"espace a[ée]rien", r"luftraum", r"evacuat", r"[ée]vacu", r"\bembass", r"ambassade",
              r"botschaft", r"advisory", r"travel warning", r"reisewarnung", r"airport", r"luchthaven", r"a[ée]roport", r"flughafen",
              r"kidnap", r"\bterror")
+#: Drones as a work tool, not a threat (inspection, imagery, delivery).
+BENIGN_DRONE = _rx(r"drones? (imagery|inspection|inspections|survey|surveys|footage|delivery|deliveries|mapping|photos?)", r"drone-based",
+                   r"(inspect|survey|monitor|map)\w* (with|using|by) drones?", r"drones? (for|to) (inspect|survey|monitor|map)")
+#: Home region for data-centre news (other markets' data centres are not this brief's business).
+HOME = _rx(r"\bbelgi", r"\bbelgique", r"\bgerman", r"\bdeutschland", r"\bduitsland", r"\ballemagne", r"\bnetherlands", r"\bnederland",
+           r"\bdutch\b", r"\bluxemb", r"\bbrussel", r"\bbruxelles", r"\bberlin", r"\bflanders", r"\bvlaanderen", r"\bwallon", r"\bantwerp",
+           r"\bantwerpen", r"\bghent\b", r"\bgent\b", r"\bli[eè]ge", r"\bmons\b", r"\bcharleroi", r"\bbrandenburg", r"\bhamburg", r"\beurope")
 DATA_CENTRES = _rx(r"data ?cent(er|re)s?", r"datacenter", r"rechenzentr", r"centres? de donn[ée]es")
 ENERGY_ASSET = _rx(r"substation", r"umspannwerk", r"\bpylons?\b", r"strommast", r"hoogspanning", r"haute[- ]tension", r"power lines?",
                    r"transmission line", r"\bpower grid", r"stromnetz", r"electricity grid", r"elektriciteitsnet", r"r[ée]seau [ée]lectrique",
@@ -130,9 +137,11 @@ def _project(text: str) -> dict | None:
     return None
 
 
-def classify(text: str) -> tuple[str | None, list[str]]:
+def classify(text: str, country: str | None = None) -> tuple[str | None, list[str]]:
     """The one section an item belongs to (strongest first) and the words that put it there."""
     cats = taxonomy.tag(text)
+    if "cyber_hybrid" in cats and BENIGN_DRONE.search(text) and not hits_any(text, (r"\bcyber", r"ransomware", r"\bhack", r"espionage", r"sabota")):
+        cats.pop("cyber_hybrid")
 
     def hits(rx: re.Pattern) -> list[str]:
         return sorted({m.group(0).lower() for m in rx.finditer(text)})[:4]
@@ -142,13 +151,18 @@ def classify(text: str) -> tuple[str | None, list[str]]:
         return "far_left", hits(FAR_LEFT) or cats.get("sabotage_physical", [])
     if "cyber_hybrid" in cats or (hits(STATE_ACTOR) and hits(STATE_ACT)):
         return "state_hybrid", (hits(STATE_ACTOR) + cats.get("cyber_hybrid", hits(STATE_ACT)))[:4]
-    if pr or hits(DATA_CENTRES):
+    home = (country or "").upper() in ("BE", "DE", "NL", "LU", "FR") or bool(HOME.search(text))
+    if pr or (hits(DATA_CENTRES) and home):
         return "projects", [pr["name"]] if pr else hits(DATA_CENTRES)
     if hits(MIDDLE_EAST) and hits(TRAVEL):
         return "travel", (hits(MIDDLE_EAST) + hits(TRAVEL))[:4]
     if hits(GEOPOLITICS):
         return "geopolitics", hits(GEOPOLITICS)
     return None, []
+
+
+def hits_any(text: str, patterns: tuple[str, ...]) -> bool:
+    return any(re.search(p, text, re.I) for p in patterns)
 
 
 def _nearest_site(lat: float, lon: float) -> dict:
@@ -223,7 +237,7 @@ def build(db: Session, org_id: int, hours: int = 48, lang: str = "en", now=None)
 
     picked = []
     for e in events:
-        section, matched = classify(_text(e))
+        section, matched = classify(_text(e), e.country)
         if section:
             picked.append((e, section, matched))
     docs_by_event: dict[int, list[SourceDocument]] = {}

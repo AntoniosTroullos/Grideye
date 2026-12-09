@@ -29,6 +29,9 @@ def test_classify_sections_in_four_languages():
     assert tb.classify("Airspace over Israel closed, flights to Tel Aviv cancelled")[0] == "travel"
     assert tb.classify("NAVO verhoogt paraatheid na raketaanval in Oekraïne")[0] == "geopolitics"
     assert tb.classify("Elia publishes quarterly results")[0] is None
+    assert tb.classify("How AI turns utility-scale solar drone imagery into field action")[0] is None
+    assert tb.classify("Alberta outlook leans on gas as data centers drive demand", "CA")[0] is None
+    assert tb.classify("Microsoft plans data centre in Antwerp")[0] == "projects"
 
 
 def test_severity_scale_and_cap():
