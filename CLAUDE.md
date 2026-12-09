@@ -38,7 +38,7 @@ GRIDEYE_API_URL=http://127.0.0.1:8000 npm run dev
 Whole stack in Docker (db, api, web, sim; see README "Run with Docker"):
 
 ```bash
-docker compose up --build -d                  # http://localhost:3000; WEB_PORT/API_PORT/DB_PORT if busy
+docker compose up --build -d                  # project grideye-old, http://localhost:3100; WEB_PORT/API_PORT/DB_PORT if busy
 docker compose exec api pytest -q -p no:cacheprovider
 docker compose exec sim python -m pytest -q -p no:cacheprovider
 docker compose down                           # add -v to delete the database volume
