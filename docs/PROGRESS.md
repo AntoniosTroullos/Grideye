@@ -280,3 +280,7 @@ Scenarios no longer spread each country's demand equally over its substations.
 - **Large consumers** (`GET /v1/reference/large-consumers`, `large-sites-v1`): 14 publicly known energy-intensive sites in Belgium with sector, operator, why they are listed and a company link. Site-level demand is not published (Elia does not publish directly connected users), so no MW is shown; the aggregate is about 27 TWh for large industry on the Elia grid (Synergrid 2015). Locations approximate.
 - **Data centres fallback**: until the first OpenStreetMap snapshot exists, the layer shows four well-known Belgian data centres from the same curated list, labelled *Curated public ref.*, so it is never empty.
 - Hover cards cover the new layers; Overpass failures now name what each instance answered.
+
+## Case tracking (2026-12-09)
+
+- `/v1/cases` (list, auto-attach by keyword), `/v1/cases/{id}` (timeline), `POST /v1/cases`, `PATCH /v1/cases/{id}`, `POST /v1/cases/{id}/events`; page `/cases` ("Case Tracking"), and "Open case" on every threat-brief item. Migration 0008 adds `security_cases` and `security_case_events`. Four starter watch cases (Ventilus, Boucle du Hainaut, attacks on grid assets in Germany, drones near Belgian energy sites) are created on first view.

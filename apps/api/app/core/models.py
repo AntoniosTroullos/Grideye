@@ -951,3 +951,39 @@ class ScenarioLibraryEntry(Base):
     result: Mapped[dict] = mapped_column(JSONB, default=dict)  # weekly differences vs base and the risk summary
     error: Mapped[str | None] = mapped_column(Text)
     __table_args__ = (UniqueConstraint("run_id", "spec_hash"),)
+
+
+class SecurityCase(Base):
+    """An open security case an analyst follows over days (case tracking, ``cases-v1``): status, assessment, indicators."""
+
+    __tablename__ = "security_cases"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    section: Mapped[str] = mapped_column(String(30))  # threat-brief section key
+    status: Mapped[str] = mapped_column(String(20), default="open", index=True)  # open, monitoring, escalated, closed
+    severity: Mapped[int] = mapped_column(Integer, default=1)  # 0-3, same scale as the brief
+    assessment: Mapped[str] = mapped_column(Text, default="")
+    indicators: Mapped[list] = mapped_column(JSONB, default=list)  # [{"text", "state": watching|seen|cleared, "updated_at"}]
+    keywords: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)  # new events matching all words of one keyword attach automatically
+    project_key: Mapped[str | None] = mapped_column(String(60))
+    lat: Mapped[float | None] = mapped_column(Float)
+    lon: Mapped[float | None] = mapped_column(Float)
+    log: Mapped[list] = mapped_column(JSONB, default=list)  # [{"at", "by", "what"}]: every change, for the timeline
+    origin: Mapped[str] = mapped_column(String(20), default="analyst")  # analyst, starter
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("employees.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=_now())
+    updated_at: Mapped[datetime] = mapped_column(TS, server_default=_now())
+    closed_at: Mapped[datetime | None] = mapped_column(TS)
+    last_matched_at: Mapped[datetime | None] = mapped_column(TS)
+
+
+class SecurityCaseEvent(Base):
+    __tablename__ = "security_case_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    case_id: Mapped[int] = mapped_column(ForeignKey("security_cases.id", ondelete="CASCADE"), index=True)
+    event_id: Mapped[int] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
+    added_by: Mapped[str] = mapped_column(String(20), default="auto")  # auto (keyword match), analyst
+    reason: Mapped[str] = mapped_column(Text, default="")
+    added_at: Mapped[datetime] = mapped_column(TS, server_default=_now())
+    __table_args__ = (UniqueConstraint("case_id", "event_id"),)
