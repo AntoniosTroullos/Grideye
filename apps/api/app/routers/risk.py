@@ -11,7 +11,7 @@ from ..auth.service import get_principal
 from ..core.db import get_db
 from ..core.models import SimRequest
 from ..core.settings import get_settings
-from ..risk import builder, delay, demo_forecast, radar, simulate, social, threat_brief, zonal
+from ..risk import builder, delay, demo_forecast, event_alerts, radar, simulate, social, threat_brief, zonal
 from .common import iso
 
 router = APIRouter(tags=["risk"])
@@ -48,6 +48,44 @@ def risk_demo_forecast(days: int = 7, p: Principal = Depends(get_principal), db:
     """7-day demonstration agenda near the Brussels and Berlin offices, scored 0-3 for relevance to Elia (demo-forecast-v1)."""
     p.require("events:read")
     return demo_forecast.forecast(db, p.org_id, max(1, min(days, 14)))
+
+
+@router.get("/risk/event-alerts")
+def risk_event_alerts(days: int = 7, demo: bool = True, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Upcoming events with likelihood 0-100 (uncalibrated points score), credibility, confirmation, relevance, severity, routing and actions
+    (event-alerts-v1). ``demo`` adds two labelled synthetic scenario demonstrations."""
+    p.require("events:read")
+    return event_alerts.board(db, p.org_id, max(1, min(days, 14)), demo)
+
+
+@router.get("/risk/event-alerts/outbox")
+def risk_event_alerts_outbox(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Simulated deliveries (sandbox): what would have been sent, to whom, on which channel."""
+    p.require("alerts:read")
+    return {"mode": "sandbox", "deliveries": event_alerts.outbox(db)}
+
+
+@router.get("/risk/event-alerts/{alert_id}/report")
+def risk_event_alert_report(alert_id: str, team: str = "all", demo: bool = True, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Incident report for one event: grid scenario (substation out), load, affected substations and lines, mitigation with forecast
+    wind/solar, actions, parties and costs, with a view per team (security, grid_ops, finance, management) and a Markdown paper."""
+    p.require("events:read")
+    if team not in (*event_alerts.TEAMS, "all"):
+        raise HTTPException(400, f"team must be one of {', '.join(event_alerts.TEAMS)} or all")
+    alert = event_alerts.find(db, p.org_id, alert_id, demo)
+    if not alert:
+        raise HTTPException(404, "No upcoming event with this id")
+    return event_alerts.report(alert, team, db)
+
+
+@router.post("/risk/event-alerts/{alert_id}/dispatch")
+def risk_event_alert_dispatch(alert_id: str, demo: bool = True, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Run the routing for one event in SANDBOX mode: deliveries are logged as simulated, nothing is sent."""
+    p.require("alerts:read")
+    alert = event_alerts.find(db, p.org_id, alert_id, demo)
+    if not alert:
+        raise HTTPException(404, "No upcoming event with this id")
+    return event_alerts.dispatch(db, alert, p.email)
 
 
 @router.get("/risk/forecast")

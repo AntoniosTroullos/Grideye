@@ -115,11 +115,12 @@ def _live_load(db: Session | None) -> dict[str, float]:
 
 
 def _injections(conditions: str, live: dict[str, float], lost_plants: set[str], lost_buses: set[int],
-                point_loads: list[dict] | None = None) -> tuple[np.ndarray, dict]:
+                point_loads: list[dict] | None = None, availability: dict[str, float] | None = None) -> tuple[np.ndarray, dict]:
     """Net injection per bus (MW) and a per-country summary. Lost plants are re-dispatched within their country.
     Each country's load is allocated to substations by ``load-allocation-v1`` (``point_loads`` placed first)."""
     net = network()
-    mod = CONDITIONS.get(conditions, {})
+    # ``availability`` (e.g. {"Wind": 0.62, "Solar": 0.08} from a weather forecast) overrides the condition's factors per fuel.
+    mod = {**CONDITIONS.get(conditions, {}), **{k: max(0.0, min(1.0, float(v))) for k, v in (availability or {}).items()}}
     demand_factor = mod.get("_demand", 1.0)
     gen = np.zeros(len(net.bus_ids))
     load = np.zeros(len(net.bus_ids))
@@ -243,9 +244,10 @@ def run(params: dict, db: Session | None = None, top: int = 15) -> dict:
     live = _live_load(db)
     point_loads = load_allocation.data_centre_loads(load_allocation.data_centre_rows(db))
 
-    inj0, summ0 = _injections(conditions, live, set(), set(), point_loads)
+    avail = params.get("availability") or None
+    inj0, summ0 = _injections(conditions, live, set(), set(), point_loads, avail)
     f0, _ = _solve(inj0, set())
-    inj1, summ1 = _injections(conditions, live, lost_plants, lost_buses, point_loads)
+    inj1, summ1 = _injections(conditions, live, lost_plants, lost_buses, point_loads, avail)
     trip = None
     if params.get("disruption") == "generation_trip":
         cc = str(params.get("country") or "BE").upper()
@@ -310,11 +312,15 @@ def run(params: dict, db: Session | None = None, top: int = 15) -> dict:
                                           "source": load_allocation.SOURCE},
         "data_origin": "model", "params": params | {"duration_hours": hours, "conditions": conditions},
         "disruption": {"open_branches": [net.branch_info(k) | _branch_geo(k) for k in sorted(opened)], "lost_plants": sorted(lost_plants),
-                       "lost_substations": [{"bus_id": b, "name": net.buses[b]["name"], "kv": net.buses[b]["kv"], "lat": net.buses[b]["lat"], "lon": net.buses[b]["lon"]} for b in lost_buses],
+                       "lost_substations": [{"bus_id": b, "name": net.buses[b]["name"], "kv": net.buses[b]["kv"], "lat": net.buses[b]["lat"], "lon": net.buses[b]["lon"],
+                                             "net_load_mw": round(float(-inj0[net.idx[b]]), 1)} for b in lost_buses],
                        "derated": [net.branch_info(k) | {"remaining_rating_pct": round(s * 100)} for k, s in derate.items()]},
         "baseline": {"overloaded_lines": len(over0), "countries": summ0},
         "generation_trip": trip,
-        "risk": {"overloaded_lines": len(over1), "countries": summ1, "islanded_substations": int(island.sum()), "unserved_mw": round(unserved, 1),
+        "risk": {"overloaded_lines": len(over1), "countries": summ1, "islanded_substations": int(island.sum()),
+                 "islanded": [{"bus_id": int(net.bus_ids[i]), "name": net.buses[net.bus_ids[i]]["name"], "kv": net.buses[net.bus_ids[i]]["kv"],
+                               "lat": net.buses[net.bus_ids[i]]["lat"], "lon": net.buses[net.bus_ids[i]]["lon"], "net_load_mw": round(float(-inj1[i]), 1)}
+                              for i in np.where(island)[0][:40]], "unserved_mw": round(unserved, 1),
                  "unserved_mwh": round(unserved * hours, 1),
                  "value_of_lost_load": value_at_risk,
                  "value_of_lost_load_note": "Unserved energy x the official value of lost load (EUR/MWh) of its country, where one is published. A societal cost estimate, not a forecast of Elia's costs."},
