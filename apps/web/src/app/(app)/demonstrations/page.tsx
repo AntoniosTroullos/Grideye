@@ -14,9 +14,10 @@ type Row = {
 };
 type Forecast = {
   version: string; generated_at: string; from: string; to: string; agenda: Row[];
-  per_day: { date: string; berlin: number; brussels: number; relevant: number; max_relevance: number }[];
-  counts: { berlin_notified: number; brussels_announced: number; relevant: number };
-  sources: { berlin: { label: string; url: string; terms: string; snapshot_at: string | null; snapshots_kept: number; note: string | null }; brussels: { label: string; note: string } };
+  per_day: { date: string; berlin: number; brussels: number; dresden?: number; relevant: number; max_relevance: number }[];
+  counts: { berlin_notified: number; brussels_announced: number; dresden_notified?: number; relevant: number };
+  sources: { berlin: { label: string; url: string; terms: string; snapshot_at: string | null; snapshots_kept: number; note: string | null }; brussels: { label: string; note: string };
+    dresden?: { label: string; url: string; snapshot_at: string | null; note: string | null } };
   definition: string; privacy: string;
 };
 
@@ -47,7 +48,7 @@ export default function DemonstrationsPage() {
                   className={cn("rounded-lg border p-2 text-left", pick === d.date ? "border-accent bg-panel-2" : "border-line hover:border-line-strong")}>
                   <div className="text-xs text-muted">{day(d.date)}</div>
                   <div className="mt-1 text-lg font-semibold">{d.relevant}</div>
-                  <div className="text-[11px] text-faint">relevant · {d.berlin + d.brussels} total</div>
+                  <div className="text-[11px] text-faint">relevant · {d.berlin + d.brussels + (d.dresden ?? 0)} total</div>
                   {d.max_relevance > 0 && <Badge tone={TONE[d.max_relevance]} className="mt-1">max {d.max_relevance}</Badge>}
                 </button>
               ))}
@@ -81,6 +82,8 @@ export default function DemonstrationsPage() {
               <ul className="space-y-2 text-xs text-muted">
                 <li><b className="text-fg">Berlin:</b> <a href={f.sources.berlin.url} target="_blank" rel="noreferrer" className="underline decoration-dotted">{f.sources.berlin.label}</a>.
                   {" "}{f.sources.berlin.snapshot_at ? `Last snapshot ${ago(f.sources.berlin.snapshot_at)}.` : f.sources.berlin.note} {f.sources.berlin.terms}</li>
+                {f.sources.dresden && <li><b className="text-fg">Dresden (50Hertz area):</b> <a href={f.sources.dresden.url} target="_blank" rel="noreferrer" className="underline decoration-dotted">{f.sources.dresden.label}</a>.
+                  {" "}{f.sources.dresden.snapshot_at ? `Last snapshot ${ago(f.sources.dresden.snapshot_at)}.` : f.sources.dresden.note}</li>}
                 <li><b className="text-fg">Brussels:</b> {f.sources.brussels.label}. {f.sources.brussels.note}</li>
                 <li><b className="text-fg">Privacy:</b> {f.privacy}</li>
               </ul>

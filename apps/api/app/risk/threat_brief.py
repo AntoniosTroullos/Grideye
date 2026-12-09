@@ -1,4 +1,4 @@
-"""Daily threat brief for Elia Group security analysts (``threat-brief-v1``).
+"""Daily threat brief for Elia Group security analysts (``threat-brief-v2``: v1 plus Elia Group region per item and translated texts).
 
 The brief answers three questions for each item: what happened, what it means for Elia, and what to do or watch.
 It is built from the same public events as the rest of GridEye, so every item keeps its sources and its evidence label.
@@ -39,14 +39,45 @@ from ..infra.network import _km
 from ..reference import grid_projects
 from . import taxonomy
 
-VERSION = "threat-brief-v1"
+VERSION = "threat-brief-v2"
 
 #: Offices the brief measures distance from. Approximate building coordinates from the public street address.
 OFFICES = [
     {"key": "elia-hq", "name": "Elia HQ, Brussels", "address": "Boulevard de l'Empereur 20, 1000 Brussels", "lat": 50.8423, "lon": 4.3573},
     {"key": "50hertz-hq", "name": "50Hertz HQ, Berlin", "address": "Heidestrasse 2, 10557 Berlin", "lat": 52.5317, "lon": 13.3685},
 ]
+#: Other public Elia Group locations used for "nearest site" (city-level coordinates from public addresses and project pages, approximate).
+GROUP_SITES = [
+    {"name": "50Hertz control centre, Neuenhagen", "lat": 52.53, "lon": 13.69},
+    {"name": "Lubmin offshore grid connection hub", "lat": 54.14, "lon": 13.64},
+    {"name": "Bentwisch substation (Rostock)", "lat": 54.11, "lon": 12.21},
+    {"name": "Wolmirstedt substation (SuedOstLink)", "lat": 52.25, "lon": 11.63},
+    {"name": "Hamburg area (50Hertz control area)", "lat": 53.55, "lon": 10.00},
+    {"name": "Leipzig area (50Hertz control area)", "lat": 51.34, "lon": 12.37},
+]
 NEAR_SITE_KM = 50.0
+#: Elia Group regions: Belgium (Elia) and the 50Hertz control area (Berlin, Brandenburg, Hamburg, Mecklenburg-Vorpommern,
+#: Saxony, Saxony-Anhalt, Thuringia). Text first, then the event's country and an approximate bounding box.
+REGION_50HZ_TEXT = re.compile(r"\bberlin|brandenburg|\bhamburg|mecklenburg|vorpommern|\brostock|\bschwerin|\bsachsen|saxony|\bsaxe\b|"
+                              r"th[üu]ringen|thuringia|\bleipzig|\bdresden|\bchemnitz|\bmagdeburg|\berfurt|\bjena\b|\bpotsdam|"
+                              r"\bcottbus|lausitz|\blubmin|\bgreifswald|50hertz", re.I)
+REGION_BE_TEXT = re.compile(r"\bbelgi|\bbelgique|\bbrussel|\bbruxelles|\bflanders|vlaanderen|wallon|\bantwerp|\bgent\b|\bghent\b|"
+                            r"\bli[eè]ge|\bcharleroi|\bnamur|\bmons\b|\bzeebrugge|\bostend|\boostende|\bleuven|\bhainaut|henegouwen", re.I)
+
+
+def region(text: str, country: str | None, lat: float | None, lon: float | None) -> str:
+    """BE, 50HZ or OTHER: which Elia Group region an item is about."""
+    c = (country or "").upper()
+    if lat is not None and lon is not None:
+        if c == "BE" or (not c and 49.45 <= lat <= 51.55 and 2.5 <= lon <= 6.45):
+            return "BE"
+        if c in ("DE", "") and 50.15 <= lat <= 54.75 and 9.7 <= lon <= 15.05:
+            return "50HZ"
+    if c == "BE" or REGION_BE_TEXT.search(text):
+        return "BE"
+    if REGION_50HZ_TEXT.search(text):
+        return "50HZ"
+    return "OTHER"
 
 LABELS = {"confirmed": "confirmed", "corroborated": "reported", "unverified": "unconfirmed", "disputed": "unconfirmed"}
 
@@ -82,7 +113,8 @@ BENIGN_DRONE = _rx(r"drones? (imagery|inspection|inspections|survey|surveys|foot
 #: Home region for data-centre news (other markets' data centres are not this brief's business).
 HOME = _rx(r"\bbelgi", r"\bbelgique", r"\bgerman", r"\bdeutschland", r"\bduitsland", r"\ballemagne", r"\bnetherlands", r"\bnederland",
            r"\bdutch\b", r"\bluxemb", r"\bbrussel", r"\bbruxelles", r"\bberlin", r"\bflanders", r"\bvlaanderen", r"\bwallon", r"\bantwerp",
-           r"\bantwerpen", r"\bghent\b", r"\bgent\b", r"\bli[eè]ge", r"\bmons\b", r"\bcharleroi", r"\bbrandenburg", r"\bhamburg", r"\beurope")
+           r"\bantwerpen", r"\bghent\b", r"\bgent\b", r"\bli[eè]ge", r"\bmons\b", r"\bcharleroi", r"\bbrandenburg", r"\bhamburg", r"\beurope",
+           r"\bsachsen", r"\bsaxony", r"th[üu]ringen", r"mecklenburg", r"\bleipzig", r"\bdresden", r"\bmagdeburg", r"\brostock")
 DATA_CENTRES = _rx(r"data ?cent(er|re)s?", r"datacenter", r"rechenzentr", r"centres? de donn[ée]es")
 ENERGY_ASSET = _rx(r"substation", r"umspannwerk", r"\bpylons?\b", r"strommast", r"hoogspanning", r"haute[- ]tension", r"power lines?",
                    r"transmission line", r"\bpower grid", r"stromnetz", r"electricity grid", r"elektriciteitsnet", r"r[ée]seau [ée]lectrique",
@@ -91,37 +123,85 @@ ENERGY_ASSET = _rx(r"substation", r"umspannwerk", r"\bpylons?\b", r"strommast", 
 
 SECTIONS = [
     {"key": "far_left", "title": {"en": "Far-left extremism and direct action", "nl": "Extreemlinks en directe actie", "fr": "Extrême gauche et action directe"},
-     "means": "Direct-action groups have attacked grid assets before (for example the arson attack on grid cables in Berlin on 3 January 2026). "
-              "A similar act near an Elia Group site can cut local supply and puts field crews at risk.",
-     "do": "Corporate Security: check site security and patrols at the nearest sites; watch for claims of responsibility and copycat incidents."},
+     "means": {"en": "Direct-action groups have attacked grid assets before (for example the arson attack on grid cables in Berlin on 3 January 2026). "
+                     "A similar act near an Elia Group site can cut local supply and puts field crews at risk.",
+               "nl": "Groepen die directe actie voeren, hebben al eerder netinfrastructuur aangevallen (bijvoorbeeld de brandstichting aan netkabels in Berlijn "
+                     "op 3 januari 2026). Een gelijkaardige daad bij een site van Elia Group kan de lokale stroomvoorziening onderbreken en brengt "
+                     "veldploegen in gevaar.",
+               "fr": "Des groupes d'action directe ont déjà attaqué des infrastructures de réseau (par exemple l'incendie criminel de câbles à Berlin "
+                     "le 3 janvier 2026). Un acte similaire près d'un site d'Elia Group peut couper l'alimentation locale et met les équipes de terrain en danger."},
+     "do": {"en": "Corporate Security: check site security and patrols at the nearest sites; watch for claims of responsibility and copycat incidents.",
+            "nl": "Corporate Security: controleer de beveiliging en patrouilles op de dichtstbijzijnde sites; volg opeisingen en navolgingsacties op.",
+            "fr": "Sûreté d'entreprise : vérifier la sécurité et les rondes sur les sites les plus proches ; surveiller les revendications et les actes d'imitation."}},
     {"key": "state_hybrid", "title": {"en": "State and hybrid threats", "nl": "Statelijke en hybride dreigingen", "fr": "Menaces étatiques et hybrides"},
-     "means": "State-linked actors probe control systems, offshore assets and subsea cables; incidents elsewhere in Europe show the methods "
-              "that can be used against Elia Group.",
-     "do": "ICT security / CERT liaison: check for the same indicators in Elia systems; watch for drone sightings near coastal and offshore sites."},
+     "means": {"en": "State-linked actors probe control systems, offshore assets and subsea cables; incidents elsewhere in Europe show the methods "
+                     "that can be used against Elia Group.",
+               "nl": "Actoren met banden met een staat verkennen controlesystemen, offshore-installaties en onderzeese kabels; incidenten elders in Europa "
+                     "tonen welke methoden tegen Elia Group kunnen worden ingezet.",
+               "fr": "Des acteurs liés à des États sondent les systèmes de contrôle, les installations en mer et les câbles sous-marins ; les incidents "
+                     "ailleurs en Europe montrent les méthodes qui peuvent être utilisées contre Elia Group."},
+     "do": {"en": "ICT security / CERT liaison: check for the same indicators in Elia systems; watch for drone sightings near coastal and offshore sites.",
+            "nl": "ICT-security / CERT-contactpunt: zoek dezelfde indicatoren in de systemen van Elia; volg dronewaarnemingen bij kust- en offshoresites op.",
+            "fr": "Sécurité ICT / liaison CERT : rechercher les mêmes indicateurs dans les systèmes d'Elia ; surveiller les observations de drones près "
+                  "des sites côtiers et en mer."}},
     {"key": "projects", "title": {"en": "Ventilus, Boucle du Hainaut and data centres", "nl": "Ventilus, Boucle du Hainaut en datacenters",
                                   "fr": "Ventilus, Boucle du Hainaut et centres de données"},
-     "means": "Opposition, court decisions or incidents on build projects can delay them, and each month of delay has a cost (see the Project Risk Radar). "
-              "New data centres change where load and security attention are needed.",
-     "do": "Permitting and stakeholder teams: confirm with the source and update the project's case; watch for the next decision date or protest call."},
+     "means": {"en": "Opposition, court decisions or incidents on build projects can delay them, and each month of delay has a cost (see the Project Risk Radar). "
+                     "New data centres change where load and security attention are needed.",
+               "nl": "Verzet, rechterlijke beslissingen of incidenten bij bouwprojecten kunnen ze vertragen, en elke maand vertraging kost geld (zie de "
+                     "Project Risk Radar). Nieuwe datacenters veranderen waar belasting en beveiligingsaandacht nodig zijn.",
+               "fr": "L'opposition, les décisions de justice ou les incidents sur les chantiers peuvent les retarder, et chaque mois de retard a un coût "
+                     "(voir le Project Risk Radar). Les nouveaux centres de données changent les endroits où la charge et l'attention sécuritaire sont nécessaires."},
+     "do": {"en": "Permitting and stakeholder teams: confirm with the source and update the project's case; watch for the next decision date or protest call.",
+            "nl": "Vergunnings- en stakeholderteams: bevestig bij de bron en werk het dossier van het project bij; volg de volgende beslissingsdatum of "
+                  "protestoproep op.",
+            "fr": "Équipes permis et parties prenantes : confirmer auprès de la source et mettre à jour le dossier du projet ; surveiller la prochaine "
+                  "date de décision ou le prochain appel à manifester."}},
     {"key": "geopolitics", "title": {"en": "War and geopolitics", "nl": "Oorlog en geopolitiek", "fr": "Guerre et géopolitique"},
-     "means": "Raises the threat level for critical infrastructure in Belgium and Germany and can move gas and power prices.",
-     "do": "Watch for changes in the national threat level (OCAM/CUTA in Belgium) and for EU or NATO decisions that affect energy security."},
+     "means": {"en": "Raises the threat level for critical infrastructure in Belgium and Germany and can move gas and power prices.",
+               "nl": "Verhoogt het dreigingsniveau voor kritieke infrastructuur in België en Duitsland en kan de gas- en stroomprijzen doen bewegen.",
+               "fr": "Relève le niveau de menace pour les infrastructures critiques en Belgique et en Allemagne et peut faire bouger les prix du gaz et "
+                     "de l'électricité."},
+     "do": {"en": "Watch for changes in the national threat level (OCAM/CUTA in Belgium, BSI and BfV in Germany) and for EU or NATO decisions that "
+                  "affect energy security.",
+            "nl": "Volg wijzigingen van het nationale dreigingsniveau (OCAD in België, BSI en BfV in Duitsland) en EU- of NAVO-beslissingen die de "
+                  "energiezekerheid raken.",
+            "fr": "Surveiller les changements du niveau de menace national (OCAM en Belgique, BSI et BfV en Allemagne) et les décisions de l'UE ou de "
+                  "l'OTAN qui touchent la sécurité énergétique."}},
     {"key": "travel", "title": {"en": "Middle East: travellers", "nl": "Midden-Oosten: reizigers", "fr": "Moyen-Orient : voyageurs"},
-     "means": "Staff travelling to or through the region may face airspace closures, evacuations or a changed security situation.",
-     "do": "HR travel desk: check planned trips against the official travel advice (Belgian and German foreign ministries) and inform travellers."},
+     "means": {"en": "Staff travelling to or through the region may face airspace closures, evacuations or a changed security situation.",
+               "nl": "Medewerkers die naar of via de regio reizen, kunnen te maken krijgen met gesloten luchtruim, evacuaties of een gewijzigde "
+                     "veiligheidssituatie.",
+               "fr": "Le personnel qui se rend dans la région ou y transite peut faire face à des fermetures d'espace aérien, des évacuations ou une "
+                     "situation sécuritaire modifiée."},
+     "do": {"en": "HR travel desk: check planned trips against the official travel advice (Belgian and German foreign ministries) and inform travellers.",
+            "nl": "HR-reisdienst: toets geplande reizen aan het officiële reisadvies (Belgische en Duitse ministeries van Buitenlandse Zaken) en "
+                  "informeer de reizigers.",
+            "fr": "Service voyages RH : vérifier les déplacements prévus au regard des conseils officiels aux voyageurs (ministères belge et allemand "
+                  "des Affaires étrangères) et informer les voyageurs."}},
 ]
 SECTION_BY_KEY = {s["key"]: s for s in SECTIONS}
 
 UI = {
     "en": {"stay_alert": "Stay alert", "calm": "Calm", "quiet": "Quiet: nothing that matters for Elia in this window.",
            "alert_line": "{n} item(s) need attention. Top: {top}.", "calm_line": "Nothing confirmed or reported threatens Elia Group sites in the last {h} hours.",
-           "watch": " {m} item(s) to watch below."},
+           "watch": " {m} item(s) to watch below.", "nearest": " Nearest Elia Group site: {site} ({km} km).", "concerns": "Concerns {name}. ",
+           "evidence": "{docs} article(s), {ind} independent publisher(s); copies of the same story count once.", "from": "{km} km from {site}",
+           "labels": {"confirmed": "confirmed", "reported": "reported", "unconfirmed": "unconfirmed"},
+           "regions": {"BE": "Belgium (Elia)", "50HZ": "Eastern Germany and Hamburg (50Hertz)", "OTHER": "Outside the Elia Group regions"}},
     "nl": {"stay_alert": "Blijf alert", "calm": "Rustig", "quiet": "Rustig: niets dat ertoe doet voor Elia in deze periode.",
            "alert_line": "{n} item(s) vragen aandacht. Belangrijkste: {top}.", "calm_line": "Niets bevestigd of gemeld bedreigt sites van Elia Group in de laatste {h} uur.",
-           "watch": " {m} item(s) om op te volgen hieronder."},
+           "watch": " {m} item(s) om op te volgen hieronder.", "nearest": " Dichtstbijzijnde site van Elia Group: {site} ({km} km).",
+           "concerns": "Betreft {name}. ", "evidence": "{docs} artikel(s), {ind} onafhankelijke uitgever(s); kopieën van hetzelfde verhaal tellen één keer.",
+           "from": "{km} km van {site}", "labels": {"confirmed": "bevestigd", "reported": "gemeld", "unconfirmed": "niet bevestigd"},
+           "regions": {"BE": "België (Elia)", "50HZ": "Oost-Duitsland en Hamburg (50Hertz)", "OTHER": "Buiten de regio's van Elia Group"}},
     "fr": {"stay_alert": "Restez vigilants", "calm": "Calme", "quiet": "Calme : rien d'important pour Elia sur cette période.",
            "alert_line": "{n} élément(s) demandent de l'attention. Principal : {top}.",
-           "calm_line": "Rien de confirmé ou rapporté ne menace les sites d'Elia Group ces {h} dernières heures.", "watch": " {m} élément(s) à suivre ci-dessous."},
+           "calm_line": "Rien de confirmé ou rapporté ne menace les sites d'Elia Group ces {h} dernières heures.", "watch": " {m} élément(s) à suivre ci-dessous.",
+           "nearest": " Site d'Elia Group le plus proche : {site} ({km} km).", "concerns": "Concerne {name}. ",
+           "evidence": "{docs} article(s), {ind} éditeur(s) indépendant(s) ; les copies d'un même article ne comptent qu'une fois.",
+           "from": "à {km} km de {site}", "labels": {"confirmed": "confirmé", "reported": "rapporté", "unconfirmed": "non confirmé"},
+           "regions": {"BE": "Belgique (Elia)", "50HZ": "Allemagne de l'Est et Hambourg (50Hertz)", "OTHER": "Hors des régions d'Elia Group"}},
 }
 
 
@@ -170,6 +250,7 @@ def _nearest_site(lat: float, lon: float) -> dict:
     from .radar import _substations
 
     sites = [{"name": o["name"], "kind": "office", "lat": o["lat"], "lon": o["lon"]} for o in OFFICES]
+    sites += [{"name": g["name"], "kind": "site", "lat": g["lat"], "lon": g["lon"]} for g in GROUP_SITES]
     sites += [{"name": p["name"], "kind": "project", "lat": p["lat"], "lon": p["lon"]} for p in grid_projects.PROJECTS]
     sites += [{"name": b["name"], "kind": "substation", "lat": b["lat"], "lon": b["lon"]} for b in _substations()]
     best = min(sites, key=lambda s: _km(lat, lon, s["lat"], s["lon"]))
@@ -223,7 +304,7 @@ def _first_sentence(s: str, n: int = 260) -> str:
     return (m.group(1) if m else s)[:n]
 
 
-def build(db: Session, org_id: int, hours: int = 48, lang: str = "en", now=None) -> dict:
+def build(db: Session, org_id: int, hours: int = 48, lang: str = "en", now=None, region_filter: str | None = None) -> dict:
     now = now or utcnow()
     lang = lang if lang in UI else "en"
     t = UI[lang]
@@ -260,16 +341,19 @@ def build(db: Session, org_id: int, hours: int = 48, lang: str = "en", now=None)
         level, why = severity(section, text, label, near["distance_km"] if near else None, cats)
         sec = SECTION_BY_KEY[section]
         pr = _project(text)
-        means = sec["means"] + (f" Nearest Elia Group site: {near['name']} ({near['distance_km']} km)." if near else "")
+        means = sec["means"][lang] + (t["nearest"].format(site=near["name"], km=near["distance_km"]) if near else "")
         if pr:
-            means = f"Concerns {pr['name']}. " + means
+            means = t["concerns"].format(name=pr["name"]) + means
+        reg = region(text, e.country, e.lat if located else None, e.lon if located else None)
+        if region_filter and reg != region_filter:
+            continue
         n_ind = e.independent_source_count or 0
         items.append({
             "event_id": e.id, "section": section, "severity": level, "severity_reason": why, "label": label, "status": e.status,
             "what_happened": {"headline": e.title, "summary": _first_sentence(e.summary or "") if (e.summary or "") != e.title else ""},
-            "what_it_means": means, "what_to_do": sec["do"],
+            "what_it_means": means, "what_to_do": sec["do"][lang], "region": reg, "region_label": t["regions"][reg],
             "matched": matched, "sources": _sources(docs_by_event.get(e.id, [])), "source_count": e.document_count, "independent_sources": n_ind,
-            "evidence_note": f"{e.document_count} article(s), {n_ind} independent publisher(s); copies of the same story count once.",
+            "evidence_note": t["evidence"].format(docs=e.document_count, ind=n_ind),
             "published_at": e.first_published_at.isoformat() if e.first_published_at else None,
             "new": bool(e.first_detected_at and e.first_detected_at >= now - timedelta(hours=24)),
             "developing": bool(e.last_updated_at and e.first_detected_at and e.last_updated_at - e.first_detected_at > timedelta(hours=2)),
@@ -288,8 +372,8 @@ def build(db: Session, org_id: int, hours: int = 48, lang: str = "en", now=None)
     status = "stay_alert" if attention else "calm"
     if attention:
         top = attention[0]
-        where = f", {top['nearest_site']['distance_km']} km from {top['nearest_site']['name']}" if top["nearest_site"] else ""
-        line = t["alert_line"].format(n=len(attention), top=f"{top['what_happened']['headline']} ({top['label']}{where})")
+        where = ", " + t["from"].format(km=top["nearest_site"]["distance_km"], site=top["nearest_site"]["name"]) if top["nearest_site"] else ""
+        line = t["alert_line"].format(n=len(attention), top=f"{top['what_happened']['headline']} ({t['labels'][top['label']]}{where})")
     else:
         line = t["calm_line"].format(h=hours)
     watch = [i for i in shown if i not in attention]
@@ -304,9 +388,11 @@ def build(db: Session, org_id: int, hours: int = 48, lang: str = "en", now=None)
                               else "no confirmed or reported item at severity 2 or more, and none at 3")},
         "bottom_line": line,
         "counts": {"items": len(shown), "attention": len(attention), "new": sum(1 for i in shown if i["new"]),
-                   "by_label": {k: sum(1 for i in shown if i["label"] == k) for k in ("confirmed", "reported", "unconfirmed")}},
+                   "by_label": {k: sum(1 for i in shown if i["label"] == k) for k in ("confirmed", "reported", "unconfirmed")},
+                   "by_region": {k: sum(1 for i in shown if i["region"] == k) for k in ("BE", "50HZ", "OTHER")}},
+        "regions": [{"key": k, "label": v} for k, v in t["regions"].items()], "region_filter": region_filter,
         "sections": sections,
-        "map": {"offices": OFFICES, "points": points},
+        "map": {"offices": OFFICES, "sites": GROUP_SITES, "points": points},
         "definition": {
             "severity": "0-3, the shape of the ENTSO-E incident scale: 1 context, 2 a security threat in the region or a stopped permit on a tracked project, "
                         "3 an attack on energy infrastructure or a threat within 50 km of an Elia Group site. Scored from public text, not measured; "
@@ -314,7 +400,9 @@ def build(db: Session, org_id: int, hours: int = 48, lang: str = "en", now=None)
             "labels": "confirmed = official or primary source; reported = two or more independent publishers; unconfirmed = one publisher or sources disagree. "
                       "Syndicated copies never count.",
             "distance": "Straight-line km from the place named in the text (city level) to Elia HQ (Brussels), 50Hertz HQ (Berlin) and the nearest "
-                        "tracked project or substation.",
+                        "Elia Group site, tracked project or substation (approximate public locations).",
+            "region": "BE = Belgium (Elia); 50HZ = the 50Hertz control area (Berlin, Brandenburg, Hamburg, Mecklenburg-Vorpommern, Saxony, "
+                      "Saxony-Anhalt, Thuringia); OTHER = elsewhere (context, e.g. methods seen abroad). From the place in the text, else place names.",
             "status": "Stay alert when any confirmed or reported item is at severity 2 or more, or any item is at 3; otherwise Calm.",
         },
         "privacy": "Public sources only. Headlines, places and publishers; no personal data and no profiles of individuals are stored or shown.",
@@ -323,16 +411,17 @@ def build(db: Session, org_id: int, hours: int = 48, lang: str = "en", now=None)
 
 def to_text(brief: dict) -> str:
     """Plain-text version for messaging (alert bot) and copy-paste: bottom line first, then one line per item."""
-    lines = [f"GridEye threat brief ({brief['status']['label']}): {brief['bottom_line']}"]
+    t = UI.get(brief.get("lang", "en"), UI["en"])
+    lines = [f"GridEye ({brief['status']['label']}): {brief['bottom_line']}"]
     for s in brief["sections"]:
         lines.append(f"\n{s['title']}")
         if s["quiet"]:
             lines.append(f"  {s['quiet_text']}")
         for i in s["items"]:
-            src = i["sources"][0]["publisher"] if i["sources"] else "no source"
-            km = f", {i['km_from']['elia-hq']} km from Elia HQ" if i["km_from"] else ""
-            lines.append(f"  [{i['severity']}] {i['what_happened']['headline']} ({i['label'].upper()}, {src}{km})")
+            src = i["sources"][0]["publisher"] if i["sources"] else "-"
+            km = ", " + t["from"].format(km=i["km_from"]["elia-hq"], site="Elia HQ") if i["km_from"] else ""
+            lines.append(f"  [{i['severity']}] {i['what_happened']['headline']} ({t['labels'][i['label']].upper()}, {src}{km})")
     return "\n".join(lines)
 
 
-__all__ = ["VERSION", "OFFICES", "SECTIONS", "build", "classify", "severity", "to_text"]
+__all__ = ["VERSION", "OFFICES", "GROUP_SITES", "SECTIONS", "build", "classify", "region", "severity", "to_text"]

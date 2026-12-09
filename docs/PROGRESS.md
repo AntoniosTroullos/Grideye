@@ -96,6 +96,11 @@ GRIDEYE is a non-commercial hackathon prototype (presented Tuesday 8 Dec 2026), 
 - Never messages anyone who did not subscribe; Teams posts are simulated (SANDBOX) unless `NOTIFICATION_MODE=live`, and no live Teams adapter is built yet.
 - Starter cases are now created once per organisation even if an analyst opened a case first (e.g. from the bot).
 
+## Team answers applied (2026-12-09)
+
+- Scope = all Elia Group regions: the brief tags every item Belgium / 50Hertz area / elsewhere (`threat-brief-v2`, `?region=BE|50HZ|OTHER`, filter on `/threat-brief`), nearest-site checks include public 50Hertz locations, a German GDELT query covers the 50Hertz area (`gdelt-brief-50hertz-area`), MDR news feed added, and Dresden's public assembly overview joins the demonstration forecast (layout confirmed on the first live read; the run error names the columns if it differs).
+- Alert bot default language is English; Dutch and French stay available, and the brief's explanation texts are now translated too.
+
 ## Tests
 
 | Check | Result |

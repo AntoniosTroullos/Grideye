@@ -51,3 +51,15 @@ def test_forecast_endpoint_berlin_snapshot_and_brussels_news(db, client, as_user
     bru = [a for a in b["agenda"] if a["city"] == "Brussels"]
     assert bru and bru[0]["label"] == "reported" and bru[0]["relevance"] >= 2
     assert b["sources"]["berlin"]["snapshots_kept"] >= 1
+
+
+def test_dresden_list_joins_the_forecast_as_50hertz_area(db, client, as_user):
+    day = (utcnow().date() + timedelta(days=2)).strftime("%d.%m.%Y")
+    page = ("<table><tr><th>Datum</th><th>Von</th><th>Thema</th><th>Ort</th></tr>"
+            f"<tr><td>{day}</td><td>10:00</td><td>Klimablockade gegen Kohlekraftwerke</td><td>Altmarkt</td></tr></table>")
+    run = df.refresh_dresden(db, fetcher=lambda: df.berlin_rows(df._html_rows(page)))
+    assert run.status == "success" and run.points == 1 and run.source == df.DRESDEN_SOURCE
+    f = client.get("/v1/risk/demo-forecast", headers=as_user("pieter.claes")).json()
+    row = next(a for a in f["agenda"] if a["city"] == "Dresden")
+    assert row["relevance"] >= 2 and row["office"].startswith("50Hertz area") and f["counts"]["dresden_notified"] == 1
+    assert "Veranstalter" not in str(row)

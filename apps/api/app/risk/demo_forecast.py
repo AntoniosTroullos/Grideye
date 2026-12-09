@@ -40,6 +40,9 @@ BERLIN_PAGE = "https://www.berlin.de/polizei/service/versammlungsbehoerde/versam
 BERLIN_JSON = BERLIN_PAGE + "/index/all.json?q="
 BERLIN_TERMS = ("Public list of notified assemblies published by the Berlin police (Versammlungsbehörde) under the Berlin assembly law. "
                 "Date, time, topic, postcode, place and route only; organisers are not published and not stored.")
+#: Dresden publishes the assemblies notified for the next three months (updated daily by 08:00). Saxony is in the 50Hertz area.
+DRESDEN_SOURCE = "dresden-assemblies"
+DRESDEN_PAGE = "https://www.dresden.de/de/rathaus/dienstleistungen/versammlungsuebersicht.php"
 EVERY = timedelta(hours=6)
 RETRY = timedelta(minutes=30)
 
@@ -194,16 +197,32 @@ def fetch_berlin(timeout: float = 20) -> list[dict]:
         return rows
 
 
-def berlin_due(db: Session) -> bool:
-    last = db.scalars(select(MarketIngestRun).where(MarketIngestRun.source == BERLIN_SOURCE).order_by(desc(MarketIngestRun.id)).limit(1)).first()
+def fetch_dresden(timeout: float = 20) -> list[dict]:
+    """Dresden's public assembly overview (HTML). Same compact, organiser-free records as Berlin; if the layout is not recognised the
+    error names the columns found, so the parser can be fixed from the stored run."""
+    s = get_settings()
+    with httpx.Client(timeout=timeout, headers={"User-Agent": s.ingestion_user_agent}, follow_redirects=True) as c:
+        r = c.get(DRESDEN_PAGE)
+        r.raise_for_status()
+    raw = _html_rows(r.text)
+    rows = berlin_rows(raw)
+    if not rows:
+        heads = [_clean(h)[:40] for h in re.findall(r"<th[^>]*>(.*?)</th>", r.text, re.S | re.I)][:15]
+        tables = len(re.findall(r"<table", r.text, re.I))
+        raise ValueError(f"No assemblies recognised on the Dresden page: {tables} table(s), headers {heads}, {len(raw)} raw row(s)")
+    return rows
+
+
+def berlin_due(db: Session, source: str = BERLIN_SOURCE) -> bool:
+    last = db.scalars(select(MarketIngestRun).where(MarketIngestRun.source == source).order_by(desc(MarketIngestRun.id)).limit(1)).first()
     if not last or not last.started_at:
         return True
     return utcnow() - last.started_at >= (EVERY if last.status == "success" else RETRY) - timedelta(minutes=5)
 
 
-def refresh_berlin(db: Session, fetcher=fetch_berlin) -> MarketIngestRun:
-    """Take a snapshot of the police list. Every snapshot is kept; a failure keeps the previous one in use."""
-    run = MarketIngestRun(source=BERLIN_SOURCE)
+def refresh_berlin(db: Session, fetcher=fetch_berlin, source: str = BERLIN_SOURCE) -> MarketIngestRun:
+    """Take a snapshot of an official assembly list. Every snapshot is kept; a failure keeps the previous one in use."""
+    run = MarketIngestRun(source=source)
     db.add(run)
     db.flush()
     try:
@@ -216,8 +235,16 @@ def refresh_berlin(db: Session, fetcher=fetch_berlin) -> MarketIngestRun:
     return run
 
 
-def _berlin_snapshot(db: Session) -> MarketIngestRun | None:
-    return db.scalars(select(MarketIngestRun).where(MarketIngestRun.source == BERLIN_SOURCE, MarketIngestRun.status == "success")
+def refresh_dresden(db: Session, fetcher=fetch_dresden) -> MarketIngestRun:
+    return refresh_berlin(db, fetcher, DRESDEN_SOURCE)
+
+
+def dresden_due(db: Session) -> bool:
+    return berlin_due(db, DRESDEN_SOURCE)
+
+
+def _berlin_snapshot(db: Session, source: str = BERLIN_SOURCE) -> MarketIngestRun | None:
+    return db.scalars(select(MarketIngestRun).where(MarketIngestRun.source == source, MarketIngestRun.status == "success")
                       .order_by(desc(MarketIngestRun.id)).limit(1)).first()
 
 
@@ -256,6 +283,12 @@ def forecast(db: Session, org_id: int, days: int = 7, today: date | None = None)
         score, why = relevance(r["topic"], near, f"{r.get('place', '')} {r.get('route', '')}")
         agenda.append(r | {"city": "Berlin", "office": "50Hertz HQ, Berlin", "label": "confirmed", "source": "Berlin police assembly list",
                            "source_url": BERLIN_PAGE, "relevance": score, "why": why})
+    dsnap = _berlin_snapshot(db, DRESDEN_SOURCE)
+    dresden_all = [r for r in (dsnap.detail if dsnap else []) if today.isoformat() <= r["date"] <= end.isoformat()]
+    for r in dresden_all:
+        score, why = relevance(r["topic"], None, f"{r.get('place', '')} {r.get('route', '')}")
+        agenda.append(r | {"city": "Dresden", "office": "50Hertz area (Saxony)", "label": "confirmed", "source": "Dresden assembly overview",
+                           "source_url": DRESDEN_PAGE, "relevance": score, "why": why})
     for r in brussels_from_news(db, org_id, today, days):
         score, why = relevance(r["topic"], r.pop("near"))
         agenda.append(r | {"city": "Brussels", "office": "Elia HQ, Brussels", "source_url": None, "relevance": score, "why": why})
@@ -266,17 +299,21 @@ def forecast(db: Session, org_id: int, days: int = 7, today: date | None = None)
         d = (today + timedelta(days=i)).isoformat()
         rows = [a for a in agenda if a["date"] == d]
         per_day.append({"date": d, "berlin": sum(1 for a in rows if a["city"] == "Berlin"), "brussels": sum(1 for a in rows if a["city"] == "Brussels"),
+                        "dresden": sum(1 for a in rows if a["city"] == "Dresden"),
                         "relevant": sum(1 for a in rows if a["relevance"] > 0), "max_relevance": max((a["relevance"] for a in rows), default=0)})
     return {
         "version": VERSION, "generated_at": utcnow().isoformat(), "from": today.isoformat(), "to": end.isoformat(), "offices": OFFICES,
         "agenda": shown[:80], "per_day": per_day,
-        "counts": {"berlin_notified": len(berlin_all), "brussels_announced": sum(1 for a in agenda if a["city"] == "Brussels"), "relevant": len(shown)},
+        "counts": {"berlin_notified": len(berlin_all), "dresden_notified": len(dresden_all), "brussels_announced": sum(1 for a in agenda if a["city"] == "Brussels"), "relevant": len(shown)},
         "sources": {
             "berlin": {"label": "Berlin police assembly list", "url": BERLIN_PAGE, "terms": BERLIN_TERMS,
                        "snapshot_at": snap.finished_at.isoformat() if snap and snap.finished_at else None,
                        "snapshots_kept": db.scalar(select(func.count()).select_from(MarketIngestRun)
                                                    .where(MarketIngestRun.source == BERLIN_SOURCE, MarketIngestRun.status == "success")) or 0,
                        "note": None if snap else "No snapshot yet: the list is read every 6 hours by the refresh."},
+            "dresden": {"label": "Dresden assembly overview (50Hertz area)", "url": DRESDEN_PAGE,
+                        "snapshot_at": dsnap.finished_at.isoformat() if dsnap and dsnap.finished_at else None,
+                        "note": None if dsnap else "No snapshot yet: read every 6 hours by the refresh (layout checked on the first live read)."},
             "brussels": {"label": "News announcements (no public police list exists for Brussels)",
                          "note": "Protests, strikes or marches in Brussels announced in public news with a date in the window; each keeps its evidence label."},
         },
@@ -287,4 +324,4 @@ def forecast(db: Session, org_id: int, days: int = 7, today: date | None = None)
     }
 
 
-__all__ = ["VERSION", "forecast", "refresh_berlin", "berlin_due", "dates_in", "relevance", "berlin_rows"]
+__all__ = ["VERSION", "forecast", "refresh_berlin", "berlin_due", "refresh_dresden", "dresden_due", "dates_in", "relevance", "berlin_rows"]

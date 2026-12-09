@@ -259,10 +259,16 @@ def refresh_berlin_assemblies(db: Session = Depends(get_db)):
     """Snapshot the Berlin police assembly list (every 6 h; does nothing while fresh). No credentials, like /internal/refresh."""
     from ..risk import demo_forecast
 
-    if not demo_forecast.berlin_due(db):
-        return {"refreshed": False, "detail": "Snapshot is fresh; it refreshes every 6 hours."}
-    r = demo_forecast.refresh_berlin(db)
-    return {"refreshed": True, "status": r.status, "rows": r.points, "error": r.error}
+    if not demo_forecast.berlin_due(db) and not demo_forecast.dresden_due(db):
+        return {"refreshed": False, "detail": "Snapshots are fresh; they refresh every 6 hours."}
+    out: dict = {"refreshed": True}
+    if demo_forecast.berlin_due(db):
+        r = demo_forecast.refresh_berlin(db)
+        out |= {"status": r.status, "rows": r.points, "error": r.error}
+    if demo_forecast.dresden_due(db):
+        d = demo_forecast.refresh_dresden(db)
+        out["dresden"] = {"status": d.status, "rows": d.points, "error": d.error}
+    return out
 
 
 @router.get("/internal/bot-run")
@@ -315,6 +321,9 @@ def public_refresh(db: Session = Depends(get_db)):
     if demo_forecast.berlin_due(db) and time.monotonic() - started < 15:
         br = demo_forecast.refresh_berlin(db)
         feed_out = [*feed_out, {"feed": demo_forecast.BERLIN_SOURCE, "status": br.status, "points": br.points, "error": br.error}]
+    if demo_forecast.dresden_due(db) and time.monotonic() - started < 15:
+        dr = demo_forecast.refresh_dresden(db)
+        feed_out = [*feed_out, {"feed": demo_forecast.DRESDEN_SOURCE, "status": dr.status, "points": dr.points, "error": dr.error}]
     out: list[dict] = []
     noise_stats: dict = {}
     for org in db.scalars(select(Organization)):
