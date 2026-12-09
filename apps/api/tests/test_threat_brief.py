@@ -1,4 +1,4 @@
-"""Daily threat brief (threat-brief-v1): sections, severity 0-3, labels, distance from Elia HQ, quiet sections."""
+"""Daily threat brief (threat-brief-v2): sections, severity 0-3, labels, distance from Elia HQ, quiet sections."""
 
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ def test_brief_endpoint_stay_alert_with_km_and_quiet_sections(db, client, as_use
     r = client.get("/v1/risk/threat-brief?hours=24", headers=as_user("pieter.claes"))
     assert r.status_code == 200
     b = r.json()
-    assert b["version"] == "threat-brief-v1" and b["status"]["value"] == "stay_alert" and b["bottom_line"]
+    assert b["version"] == "threat-brief-v2" and b["status"]["value"] == "stay_alert" and b["bottom_line"]
     far = next(s for s in b["sections"] if s["key"] == "far_left")
     hit = next(i for i in far["items"] if "Adlershof" in i["what_happened"]["headline"])
     assert hit["severity"] == 3 and hit["label"] == "reported" and hit["what_it_means"] and hit["what_to_do"]
@@ -59,3 +59,23 @@ def test_brief_endpoint_stay_alert_with_km_and_quiet_sections(db, client, as_use
     assert "UNCONFIRMED" in b["text"] or "REPORTED" in b["text"]
     nl = client.get("/v1/risk/threat-brief?hours=24&lang=nl", headers=as_user("pieter.claes")).json()
     assert nl["status"]["label"] == "Blijf alert"
+
+
+def test_regions_cover_belgium_and_50hertz_area_and_texts_are_translated(db, client, as_user):
+    assert tb.region("Brandanschlag auf Strommast bei Leipzig", "DE", 51.34, 12.37) == "50HZ"
+    assert tb.region("Blockade im Hamburger Hafen", None, None, None) == "50HZ"
+    assert tb.region("Stroomstoring na sabotage in Gent", None, None, None) == "BE"
+    assert tb.region("Sabotage in München", "DE", 48.14, 11.58) == "OTHER"
+    _event(db, "Brandanschlag auf Umspannwerk bei Rostock: Linksextremisten bekennen sich", lat=54.09, lon=12.13, geo_precision="city", country="DE")
+    h = as_user("pieter.claes")
+    b = client.get("/v1/risk/threat-brief?hours=24&region=50HZ", headers=h).json()
+    items = [i for s in b["sections"] for i in s["items"]]
+    hit = next(i for i in items if "Rostock" in i["what_happened"]["headline"])
+    assert hit["region"] == "50HZ" and all(i["region"] == "50HZ" for i in items)
+    assert hit["nearest_site"]["name"].startswith("Bentwisch") and hit["severity"] == 3
+    nl = client.get("/v1/risk/threat-brief?hours=24&lang=nl&region=50HZ", headers=h).json()
+    nl_hit = next(i for s in nl["sections"] for i in s["items"] if i["event_id"] == hit["event_id"])
+    assert "Dichtstbijzijnde site van Elia Group" in nl_hit["what_it_means"] and nl_hit["what_to_do"].startswith("Corporate Security: controleer")
+    assert "onafhankelijke uitgever" in nl_hit["evidence_note"]
+    fr = client.get("/v1/risk/threat-brief?hours=24&lang=fr&region=50HZ", headers=h).json()
+    assert "Site d'Elia Group le plus proche" in next(i for s in fr["sections"] for i in s["items"] if i["event_id"] == hit["event_id"])["what_it_means"]

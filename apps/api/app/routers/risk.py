@@ -32,10 +32,14 @@ def risk_threats(days: int = 120, p: Principal = Depends(get_principal), db: Ses
 
 
 @router.get("/risk/threat-brief")
-def risk_threat_brief(hours: int = 48, lang: str = "en", p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
-    """Daily threat brief: bottom line, Stay alert / Calm, five analyst sections, labels and km from Elia HQ (threat-brief-v1)."""
+def risk_threat_brief(hours: int = 48, lang: str = "en", region: str | None = None, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Daily threat brief: bottom line, Stay alert / Calm, five analyst sections, labels, Elia Group region and km from Elia HQ (threat-brief-v2).
+
+    region: BE (Elia, Belgium), 50HZ (50Hertz area: Berlin, Brandenburg, Hamburg, Mecklenburg-Vorpommern, Saxony, Saxony-Anhalt, Thuringia)
+    or OTHER; leave empty for all."""
     p.require("events:read")
-    b = threat_brief.build(db, p.org_id, max(6, min(hours, 24 * 14)), lang)
+    reg = (region or "").upper() or None
+    b = threat_brief.build(db, p.org_id, max(6, min(hours, 24 * 14)), lang, region_filter=reg if reg in ("BE", "50HZ", "OTHER") else None)
     return b | {"text": threat_brief.to_text(b)}
 
 

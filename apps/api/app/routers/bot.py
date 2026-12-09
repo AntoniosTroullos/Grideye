@@ -17,7 +17,7 @@ router = APIRouter(tags=["bot"])
 
 class SubscribeIn(BaseModel):
     on: bool = True
-    lang: str = "nl"
+    lang: str = "en"
 
 
 class ReplyIn(BaseModel):

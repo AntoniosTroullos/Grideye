@@ -2,7 +2,7 @@
 
 What it does:
 * Posts the daily threat brief once a day (from 06:00 UTC) to every analyst who subscribed, in the language they
-  chose (Dutch, French or English). On a calm day with nothing new it posts a one-line "calm" note, never a long list.
+  chose (English by default, or Dutch or French). On a calm day with nothing new it posts a one-line "calm" note, never a long list.
 * Posts an alert as soon as a new item needs attention (severity 3, or 2 when confirmed or reported), once per item.
 * Answers follow-ups in the same conversation: "2" or "details 2" (what happened, what it means, what to do, sources),
   "case 2" (opens a case from item 2), "relevant 2" / "noise 2" (feedback that trains the news filter), "brief"
@@ -30,7 +30,7 @@ from ..risk import cases, threat_brief
 VERSION = "bot-v1"
 SUB = "bot:threat-brief"
 LANG_PREFIX = "bot-lang:"
-LANGS = ("nl", "fr", "en")
+LANGS = ("en", "nl", "fr")
 DAILY_HOUR_UTC = 6
 KINDS = ("bot_brief", "bot_alert", "bot_reply", "bot_user")
 
@@ -82,13 +82,13 @@ def _pref(db: Session, employee_id: int) -> UserPreference:
 def subscription(db: Session, employee_id: int) -> dict:
     pref = db.get(UserPreference, employee_id)
     topics = (pref.topics or []) if pref else []
-    lang = next((t[len(LANG_PREFIX):] for t in topics if t.startswith(LANG_PREFIX)), "nl")
+    lang = next((t[len(LANG_PREFIX):] for t in topics if t.startswith(LANG_PREFIX)), "en")
     return {"subscribed": SUB in topics, "lang": lang}
 
 
-def subscribe(db: Session, p: Principal, on: bool, lang: str = "nl") -> dict:
+def subscribe(db: Session, p: Principal, on: bool, lang: str = "en") -> dict:
     """An analyst subscribes (or unsubscribes) themselves. Nobody can subscribe someone else."""
-    lang = lang if lang in LANGS else "nl"
+    lang = lang if lang in LANGS else "en"
     pref = _pref(db, p.employee_id)
     topics = [t for t in (pref.topics or []) if t != SUB and not t.startswith(LANG_PREFIX)]
     if on:
@@ -104,7 +104,7 @@ def recipients(db: Session, org_id: int) -> list[tuple[Employee, str]]:
                                 .where(Employee.org_id == org_id)):
         topics = pref.topics or []
         if SUB in topics:
-            out.append((emp, next((t[len(LANG_PREFIX):] for t in topics if t.startswith(LANG_PREFIX)), "nl")))
+            out.append((emp, next((t[len(LANG_PREFIX):] for t in topics if t.startswith(LANG_PREFIX)), "en")))
     return out
 
 
