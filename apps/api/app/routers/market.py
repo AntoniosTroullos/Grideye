@@ -112,3 +112,12 @@ def data_centres(country: str | None = None, p: Principal = Depends(get_principa
 
     p.require("map:read")
     return dc.layer(db, {c.strip().upper() for c in country.split(",")} if country else None)
+
+
+@router.get("/reference/large-consumers")
+def large_consumers(p: Principal = Depends(get_principal)):
+    """Publicly known large energy-intensive sites in Belgium (curated, large-sites-v1). Demand is not published, so none is given."""
+    from ..reference import large_sites
+
+    p.require("map:read")
+    return large_sites.consumers()

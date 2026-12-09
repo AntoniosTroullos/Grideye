@@ -285,7 +285,7 @@ def public_refresh(db: Session = Depends(get_db)):
     from ..reference import data_centres
 
     # Data centres from OpenStreetMap: one weekly snapshot, one Overpass instance, only when the steps above left room.
-    dc_run = data_centres.refresh(db, fetcher=lambda: data_centres.fetch(timeout=20, endpoints=data_centres.ENDPOINTS[:1])) \
+    dc_run = data_centres.refresh(db, fetcher=lambda: data_centres.fetch(budget=20)) \
         if data_centres.due(db) and time.monotonic() - started < 10 else None
     if dc_run:
         feed_out = [*feed_out, {"feed": data_centres.SOURCE, "status": dc_run.status, "points": dc_run.points, "error": dc_run.error}]

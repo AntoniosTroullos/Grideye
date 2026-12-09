@@ -21,6 +21,7 @@ PeeringDB is deliberately not used: its acceptable-use policy forbids redistribu
 from __future__ import annotations
 
 import re
+import time
 from datetime import timedelta
 
 import httpx
@@ -36,11 +37,12 @@ SOURCE = "osm-data-centres"
 #: south, west, north, east
 BBOX = (41.3, -10.7, 61.0, 16.0)
 EVERY = timedelta(days=7)
-RETRY = timedelta(hours=6)
+RETRY = timedelta(minutes=30)
 ATTRIBUTION = "Data centres: © OpenStreetMap contributors (ODbL 1.0), via the Overpass API"
 LICENSE = "ODbL 1.0"
 #: Public Overpass instances, tried in order.
-ENDPOINTS = ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter")
+ENDPOINTS = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+             "https://maps.mail.ru/osm/tools/overpass/api/interpreter")
 
 _KEYS = ("telecom", "building", "construction:telecom", "construction:building", "planned:telecom", "proposed:telecom")
 
@@ -90,18 +92,40 @@ def parse(body: dict) -> list[dict]:
     return rows
 
 
-def fetch(timeout: float = 45, endpoints: tuple[str, ...] = ENDPOINTS) -> dict:
-    last: Exception | None = None
-    with httpx.Client(timeout=timeout, headers={"User-Agent": get_settings().ingestion_user_agent}, follow_redirects=True) as c:
-        for url in endpoints:
-            try:
-                r = c.post(url, data={"data": query()})
-                r.raise_for_status()
-                return r.json()
-            except Exception as e:  # try the next instance
-                last = e
-    raise last or RuntimeError("no Overpass endpoint")
+def fetch(budget: float = 50, endpoints: tuple[str, ...] = ENDPOINTS, timeout: float | None = None) -> dict:
+    """POST the query to each Overpass instance in turn within one shared time budget (the function stops at 60 s).
 
+    An instance is skipped when less than 5 s is left. A JSON reply with a ``remark`` (Overpass's error) and no
+    elements counts as a failure. The error names what every instance answered.
+    """
+    end = time.monotonic() + (timeout if timeout is not None else budget)
+    tried: list[str] = []
+    headers = {"User-Agent": get_settings().ingestion_user_agent, "Accept": "application/json"}
+    with httpx.Client(headers=headers, follow_redirects=True) as c:
+        for url in endpoints:
+            host = url.split("/")[2]
+            left = end - time.monotonic()
+            if left < 5:
+                tried.append(f"{host}: skipped (time budget)")
+                continue
+            try:
+                r = c.post(url, data={"data": query()}, timeout=left)
+            except Exception as e:
+                tried.append(f"{host}: {type(e).__name__}")
+                continue
+            if r.status_code == 200:
+                try:
+                    body = r.json()
+                except ValueError:
+                    body = None
+                if isinstance(body, dict) and (body.get("elements") or not body.get("remark")):
+                    return body
+                if isinstance(body, dict):
+                    tried.append(f"{host}: Overpass remark: {str(body.get('remark'))[:120]}")
+                    continue
+            snippet = re.sub(r"<[^>]+>|\s+", " ", r.text[:400]).strip()[:120]
+            tried.append(f"{host}: HTTP {r.status_code} {r.headers.get('content-type', '')} {snippet}")
+    raise RuntimeError("; ".join(tried) or "no Overpass endpoint")
 
 def last_run(db: Session, ok_only: bool = False) -> MarketIngestRun | None:
     q = select(MarketIngestRun).where(MarketIngestRun.source == SOURCE)
@@ -135,16 +159,25 @@ def refresh(db: Session, fetcher=fetch) -> MarketIngestRun:
 
 
 def layer(db: Session, countries: set[str] | None = None) -> dict:
-    """``countries`` filters on the mapped ``addr:country`` only, so sites without it drop out of a filtered view."""
-    """The latest successful snapshot as a GeoJSON FeatureCollection with its source and licence."""
+    """The latest successful snapshot as a GeoJSON FeatureCollection with its source and licence.
+
+    ``countries`` filters on the mapped ``addr:country`` only. While no snapshot exists, a short curated list of
+    well-known Belgian data centres (``large_sites``) is returned instead, marked as such, so the layer is never empty.
+    """
+    from . import large_sites
+
     snap = last_run(db, ok_only=True)
     rows = [r for r in (snap.detail if snap else []) if not countries or r.get("country") in countries]
     feats = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [r["lon"], r["lat"]]},
               "properties": {k: r.get(k) for k in ("id", "name", "operator", "country", "status", "mw", "url")} | {"data_origin": "public_reference", "source": "OpenStreetMap"}}
              for r in rows]
-    return {"type": "FeatureCollection", "features": feats, "version": VERSION, "available": snap is not None,
-            "as_of": snap.finished_at.isoformat() if snap and snap.finished_at else None,
+    fallback = snap is None
+    if fallback:
+        feats = [f for f in large_sites.data_centre_fallback() if not countries or f["properties"]["country"] in countries]
+    return {"type": "FeatureCollection", "features": feats, "version": VERSION, "available": snap is not None, "fallback": fallback,
+            "as_of": snap.finished_at.isoformat() if snap and snap.finished_at else large_sites.AS_OF,
             "source": {"label": "OpenStreetMap", "url": "https://www.openstreetmap.org/copyright", "license": LICENSE, "attribution": ATTRIBUTION},
             "definition": "Sites tagged as data centres in OpenStreetMap (telecom=data_center or building=data_center, with lifecycle prefixes). 'Existing' means mapped "
                           "as existing, not verified operational. Coverage depends on volunteer mapping and is incomplete; MW only where mapped.",
-            "note": None if snap else "No snapshot yet: the weekly refresh fetches it from OpenStreetMap on its next run."}
+            "note": "No OpenStreetMap snapshot yet: showing a short curated list of well-known Belgian data centres (approximate locations) until the weekly refresh runs."
+                    if fallback else None}
