@@ -1,0 +1,41 @@
+name: GDELT pull (threat brief sources)
+
+# GDELT answers Vercel's shared IPs with HTTP 429, so the security, protest and travel queries behind the daily threat
+# brief are pulled here instead: hourly during the hackathon (9-11 Dec), every 3 hours otherwise. About 2 minutes a run.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Comma-separated source keys (empty = all active GDELT sources)"
+        required: false
+        default: ""
+  schedule:
+    - cron: "10 * 9-11 12 *"
+    - cron: "10 */3 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gdelt-pull
+  cancel-in-progress: false
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.GRIDEYE_DATABASE_URL }}
+      AUTO_MIGRATE: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/api/requirements.txt
+      - name: Install
+        run: pip install -r apps/api/requirements.txt
+      - name: Pull GDELT queries
+        working-directory: apps/api
+        run: python -m app.ingestion.gdelt_job --only "${{ github.event.inputs.only }}"

@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity, Bell, BookOpen, Building2, CalendarDays, ChevronsLeft, ChevronsRight, FileText, Gauge, Globe2, Landmark, LayoutDashboard,
-  Lightbulb, LogOut, Menu, Network, Radar, Search, Settings, ShieldAlert, Sparkles, Target, TrendingUp, Users, FolderKanban, X, Zap,
+  Lightbulb, LogOut, Menu, Network, Newspaper, Radar, Search, Settings, ShieldAlert, Sparkles, Target, TrendingUp, Users, FolderKanban, X, Zap,
 } from "lucide-react";
 import { api, useAction, useApi } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -19,6 +19,7 @@ import { SearchPalette } from "./search-palette";
 
 export const NAV = [
   { href: "/", label: "Home", icon: LayoutDashboard },
+  { href: "/threat-brief", label: "Daily Threat Brief", icon: Newspaper },
   { href: "/risk", label: "Project Risk Radar", icon: Gauge },
   { href: "/scenario-builder", label: "Scenario Builder", icon: Zap },
   { href: "/market", label: "Market Intelligence", icon: Radar },

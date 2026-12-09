@@ -260,6 +260,11 @@ Scenarios no longer spread each country's demand equally over its substations.
 - **API & UI:** `GET /v1/risk/social-pulse?days=90`, compact unverified `social_pulse` attached to each project in `GET /v1/risk/radar`, new **Social pulse** tab on `/risk` (KPIs, honest connector status for Reddit/X/Meta, per-project community pulse cards, and the 5 TSO social-media grid-impact channels), plus unit/API test coverage in `tests/test_risk.py`.
 - **Data centres layer** (`GET /v1/reference/data-centres`, `osm-data-centres-v1`): sites tagged `telecom=data_center` / `building=data_center` (with construction/planned prefixes) in OpenStreetMap over a box around BE, NL, LU, DE, FR and GB, ODbL with attribution. `/v1/internal/data-centres` takes the weekly snapshot from Overpass with the whole function time (`/v1/internal/refresh` also tries when it has room); country only where mapped; the map reads the stored snapshot. PeeringDB is not used (no redistribution). OSM rarely has MW, so none is invented.
 
+## Daily threat brief (2026-12-09)
+
+- `GET /v1/risk/threat-brief?hours=48&lang=en|nl|fr` (`threat-brief-v1`) and page `/threat-brief`: bottom line, Stay alert / Calm, five analyst sections, what happened / what it means / what to do per item, sources with confirmed/reported/unconfirmed, km from Elia HQ and 50Hertz HQ, map, copy-as-text for messaging.
+- GDELT answers Vercel with HTTP 429, so the security queries were empty. `.github/workflows/gdelt-pull.yml` runs `python -m app.ingestion.gdelt_job` (hourly 9-11 Dec, then every 3 h) and adds five brief queries (direct action, hybrid, geopolitics, Middle East travel, Brussels/Berlin protests). Needs repo secret `GRIDEYE_DATABASE_URL` (already used by the scenario library).
+
 ## Mobile layout (2026-12-09)
 
 - Phones (< 768 px): side navigation becomes a drawer from a menu button in the top bar; the drawer also holds the time window, geography, role and sign-out. Search and notifications stay in the top bar.
