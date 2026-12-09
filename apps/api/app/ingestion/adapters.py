@@ -206,12 +206,18 @@ class GdeltAdapter:
 
     #: Each query runs every few hours at best (one GDELT call per refresh, rotating), so look back 3 days; URLs already
     #: stored are skipped by the pipeline, so the overlap costs nothing.
-    def __init__(self, query: str, timespan: str = "3d", max_records: int = 75):
-        self.query, self.timespan, self.max_records = query, timespan, max_records
+    #: Articles per query; the GitHub Actions job lowers it to keep its runs short.
+    MAX_RECORDS = 75
+
+    def __init__(self, query: str, timespan: str = "3d", max_records: int | None = None):
+        self.query, self.timespan, self.max_records = query, timespan, max_records or self.MAX_RECORDS
 
     #: GDELT asks for at most one request every 5 seconds; consecutive sources wait their turn.
     MIN_GAP = 5.5
     _last_call = 0.0
+    #: Extra tries after an HTTP 429, with a growing wait (seconds). Off on Vercel (one call per refresh);
+    #: the GitHub Actions job (gdelt_job.py) turns it on.
+    RETRY_WAITS: tuple[float, ...] = ()
 
     def fetch(self, log: list) -> list[RawItem]:
         wait = GdeltAdapter._last_call + self.MIN_GAP - time.monotonic()
@@ -223,6 +229,12 @@ class GdeltAdapter:
         try:
             with httpx.Client(timeout=s.ingestion_timeout_seconds, headers={"User-Agent": s.ingestion_user_agent}) as client:
                 r = client.get(GDELT_DOC_API, params=params)
+                for pause in self.RETRY_WAITS:
+                    if r.status_code != 429:
+                        break
+                    time.sleep(pause)
+                    r = client.get(GDELT_DOC_API, params=params)
+                GdeltAdapter._last_call = time.monotonic()
         except httpx.HTTPError as e:
             raise FetchError(f"{type(e).__name__}: {e}") from e
         if r.status_code == 429:
