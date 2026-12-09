@@ -7,9 +7,11 @@ import type { Topology, GeometryCollection } from "topojson-specification";
 import { attachHover, evidenceBadge, mw, originBadge, PRIORITY_TONE, statusBadge, TONE, type HoverBadge, type HoverItem } from "./map-hover";
 
 export type FC = GeoJSON.FeatureCollection;
-export type InfraData = { lines?: FC; links?: FC; substations?: FC; tyndp?: FC; plants?: FC; projects?: FC; events?: FC; companies?: FC; relationships?: FC; dataCentres?: FC };
+export type InfraData = { lines?: FC; links?: FC; substations?: FC; tyndp?: FC; plants?: FC; projects?: FC; events?: FC; companies?: FC; relationships?: FC; dataCentres?: FC; consumers?: FC };
 /** Layer switches. Elia Group assets and Elia Group projects are their own layers; plants are split by fuel (see `fuels`). */
-export type InfraToggle = { lines: boolean; links: boolean; substations: boolean; elia: boolean; eliaProjects: boolean; tyndp: boolean; partners: boolean; events: boolean; prices: boolean; dataCentres: boolean };
+export type InfraToggle = { lines: boolean; links: boolean; substations: boolean; elia: boolean; eliaProjects: boolean; tyndp: boolean; partners: boolean; events: boolean; prices: boolean; dataCentres: boolean; bigPlants: boolean; consumers: boolean };
+/** Plants at or above this size form the "Largest generators" layer, whatever the fuel filter. */
+export const BIG_PLANT_MW = 1000;
 /** Scenario overlay: line id -> value shown on the line (MW change or % share) and its share of the rating. */
 export type Impact = { values: Record<number, number>; pct?: Record<number, number>; unit: "MW" | "%"; bus?: { lon: number; lat: number } | null } | null;
 
@@ -61,7 +63,7 @@ export function describe(layer: string, p: Record<string, unknown>): HoverItem |
     case "links":
       return { key: `link:${p.id}`, title: String(p.name ?? "HVDC link"), value: mw(p.mw), accent: "#e879f9",
         badges: compact([statusBadge(p.status), ...opBadge(p.operator), p.km ? { label: `${Number(p.km).toFixed(0)} km` } : null]), source: GRID_SOURCE };
-    case "plants": {
+    case "plants": case "big-plants": {
       const g = String(p.group ?? fuelGroup(String(p.fuel)));
       return { key: `plant:${p.id}`, title: String(p.name ?? "Power plant"), value: mw(p.capacity_mw), accent: FUEL_COLOR[g],
         badges: compact([{ label: String(p.fuel ?? g), color: FUEL_COLOR[g] }, { label: "Operating (2021)", color: TONE.ok, title: "Listed as operating in the WRI database, data to 2021" }, p.country ? { label: String(p.country) } : null]),
@@ -84,7 +86,13 @@ export function describe(layer: string, p: Record<string, unknown>): HoverItem |
     case "data-centres":
       return { key: `dc:${p.id}`, title: String(p.name ?? "Data centre (unnamed)"), value: mw(p.mw), accent: "#67e8f9",
         badges: compact([statusBadge(p.status), p.operator && p.operator !== p.name ? { label: String(p.operator), color: TONE.accent } : null, p.country ? { label: String(p.country) } : null]),
-        source: { label: "OpenStreetMap", color: TONE.ok, title: "© OpenStreetMap contributors, ODbL 1.0" } };
+        source: p.source === "OpenStreetMap" ? { label: "OpenStreetMap", color: TONE.ok, title: "© OpenStreetMap contributors, ODbL 1.0" }
+          : { label: "Curated public ref.", color: TONE.warn, title: "Shown until the OpenStreetMap snapshot loads; approximate location" } };
+    case "consumers":
+      return { key: `consumer:${p.id}`, title: String(p.name), accent: "#f472b6",
+        badges: compact([{ label: String(p.sector), color: "#f472b6" }, { label: "Demand not published", color: TONE.muted, title: "Site-level electricity use is not public; listed as a known energy-intensive site" },
+          { label: "Location approx.", color: TONE.muted, title: String(p.location ?? "") }]),
+        source: { label: "Curated public ref.", color: TONE.warn, title: String(p.basis ?? "") } };
   }
   return null;
 }
@@ -121,7 +129,7 @@ export function InfraMap({ data, show, fuels, impact, prices, center, onSelect, 
       m.addLayer({ id: "land", type: "fill", source: "countries", paint: { "fill-color": "#0a111d" } });
       m.addLayer({ id: "price-fill", type: "fill", source: "countries", paint: { "fill-color": ["coalesce", ["feature-state", "color"], "#0a111d"], "fill-opacity": ["case", ["boolean", ["feature-state", "priced"], false], 0.32, 0] } });
       m.addLayer({ id: "borders", type: "line", source: "countries", paint: { "line-color": "#2a3650", "line-width": 0.8 } });
-      for (const k of ["lines", "links", "substations", "tyndp", "elia-tyndp", "elia-lines", "elia-subs", "plants", "projects", "relationships", "companies", "events", "impact", "impact-bus", "data-centres"]) m.addSource(k, { type: "geojson", data: EMPTY });
+      for (const k of ["lines", "links", "substations", "tyndp", "elia-tyndp", "elia-lines", "elia-subs", "plants", "projects", "relationships", "companies", "events", "impact", "impact-bus", "data-centres", "big-plants", "consumers"]) m.addSource(k, { type: "geojson", data: EMPTY });
 
       m.addLayer({ id: "tyndp", type: "line", source: "tyndp", paint: { "line-color": "#94a3b8", "line-width": 1.6, "line-dasharray": [2, 2], "line-opacity": 0.7 } });
       m.addLayer({ id: "elia-tyndp", type: "line", source: "elia-tyndp", paint: { "line-color": OP_EXPR, "line-width": 2.6, "line-dasharray": [2, 1.5], "line-opacity": 0.95 } });
@@ -151,6 +159,13 @@ export function InfraMap({ data, show, fuels, impact, prices, center, onSelect, 
       m.addLayer({ id: "companies-label", type: "symbol", source: "companies", minzoom: 5.5, layout: { "text-field": ["get", "name"], "text-size": 10.5, "text-offset": [0, 1.2], "text-anchor": "top", "text-font": ["Open Sans Regular"] },
         paint: { "text-color": "#cbd5e1", "text-halo-color": "#04070d", "text-halo-width": 1.2 } });
       m.addLayer({ id: "projects", type: "circle", source: "projects", paint: { "circle-radius": 8, "circle-color": "rgba(245,158,11,0.15)", "circle-stroke-color": "#f59e0b", "circle-stroke-width": 2 } });
+      // Largest generators (>= 1 GW, any fuel): a wide ring in the fuel colour around the plant dot.
+      m.addLayer({ id: "big-plants", type: "circle", source: "big-plants", paint: {
+        "circle-radius": ["interpolate", ["linear"], ["get", "capacity_mw"], 1000, 9, 3000, 15, 6000, 22], "circle-color": FUEL_EXPR, "circle-opacity": 0.12,
+        "circle-stroke-color": FUEL_EXPR, "circle-stroke-width": 2, "circle-stroke-opacity": 0.95 } });
+      // Large consumers (curated): pink rings with a dark centre.
+      m.addLayer({ id: "consumers", type: "circle", source: "consumers", paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 4, 10, 9], "circle-color": "#04070d", "circle-stroke-color": "#f472b6", "circle-stroke-width": 2.4 } });
       // Data centres: white points with a cyan glow, as large loads stand out on OpenGridWorks.
       m.addLayer({ id: "data-centres-glow", type: "circle", source: "data-centres", paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 5, 10, 12], "circle-color": "#22d3ee", "circle-opacity": 0.18, "circle-blur": 0.8 } });
       m.addLayer({ id: "data-centres", type: "circle", source: "data-centres", paint: {
@@ -159,8 +174,8 @@ export function InfraMap({ data, show, fuels, impact, prices, center, onSelect, 
       m.addLayer({ id: "events", type: "circle", source: "events", paint: { "circle-radius": 6, "circle-color": PRIORITY_COLOR, "circle-opacity": 0.35, "circle-stroke-color": PRIORITY_COLOR, "circle-stroke-width": 1.5 } });
       m.addLayer({ id: "impact-bus", type: "circle", source: "impact-bus", paint: { "circle-radius": 11, "circle-color": "rgba(139,124,246,0.25)", "circle-stroke-color": "#8b7cf6", "circle-stroke-width": 3 } });
 
-      const clickable = ["data-centres", "elia-subs", "substations", "plants", "projects", "companies", "events", "links", "elia-lines", "lines", "elia-tyndp", "tyndp", "impact"];
-      const kindOf: Record<string, string> = { impact: "lines", "elia-subs": "substations", "elia-tyndp": "tyndp", "elia-lines": "elia-lines" };
+      const clickable = ["consumers", "data-centres", "big-plants", "elia-subs", "substations", "plants", "projects", "companies", "events", "links", "elia-lines", "lines", "elia-tyndp", "tyndp", "impact"];
+      const kindOf: Record<string, string> = { "big-plants": "plants", impact: "lines", "elia-subs": "substations", "elia-tyndp": "tyndp", "elia-lines": "elia-lines" };
       for (const id of clickable) {
         m.on("mouseenter", id, () => (m.getCanvas().style.cursor = "pointer"));
         m.on("mouseleave", id, () => (m.getCanvas().style.cursor = ""));
@@ -199,6 +214,8 @@ export function InfraMap({ data, show, fuels, impact, prices, center, onSelect, 
       set("relationships", d.relationships, s.partners);
       set("events", d.events, s.events);
       set("data-centres", d.dataCentres, s.dataCentres);
+      set("consumers", d.consumers, s.consumers);
+      set("big-plants", d.plants && { type: "FeatureCollection", features: d.plants.features.filter((f) => Number((f.properties as { capacity_mw?: number }).capacity_mw) >= BIG_PLANT_MW) }, s.bigPlants);
       mm.setLayoutProperty("lines-glow", "visibility", s.lines ? "visible" : "none");
       // Scenario overlay: copy the affected line geometries with their values.
       if (im && d.lines) {

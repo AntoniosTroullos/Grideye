@@ -268,3 +268,10 @@ Scenarios no longer spread each country's demand equally over its substations.
 - Full chat: the chat list and memory are a drawer; the AI Research page uses a conversation picker. Scenario Builder scrolls to the result card when a run finishes below the xl breakpoint and hides the global chat bar on phones (it has its own composer).
 - Global CSS: grid children can shrink, wide tables scroll inside their card, tab bars scroll sideways, fields are 16 px on touch screens so iOS does not zoom.
 - Verified at 390 x 844: every page in the nav fits the screen width (was 1087 px). Desktop layout unchanged.
+
+## Largest generators, large consumers, layer fallbacks (2026-12-09)
+
+- **Largest generators (≥ 1 GW)**: every WRI plant of 1 GW or more, ringed in its fuel colour, independent of the fuel filter.
+- **Large consumers** (`GET /v1/reference/large-consumers`, `large-sites-v1`): 14 publicly known energy-intensive sites in Belgium with sector, operator, why they are listed and a company link. Site-level demand is not published (Elia does not publish directly connected users), so no MW is shown; the aggregate is about 27 TWh for large industry on the Elia grid (Synergrid 2015). Locations approximate.
+- **Data centres fallback**: until the first OpenStreetMap snapshot exists, the layer shows four well-known Belgian data centres from the same curated list, labelled *Curated public ref.*, so it is never empty.
+- Hover cards cover the new layers; Overpass failures now name what each instance answered.
