@@ -44,7 +44,9 @@ LICENSE = "ODbL 1.0"
 ENDPOINTS = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter",
              "https://maps.mail.ru/osm/tools/overpass/api/interpreter")
 
-_KEYS = ("telecom", "building", "construction:telecom", "construction:building", "planned:telecom", "proposed:telecom")
+#: Only the telecom family: ``building=data_center`` over a box this size scans the huge ``building`` key index and
+#: made Overpass give up (HTML error page instead of JSON). OSM's wiki tags data centres with ``telecom=data_center``.
+_KEYS = ("telecom", "construction:telecom", "planned:telecom", "proposed:telecom")
 
 
 def query(bbox: tuple[float, float, float, float] = BBOX) -> str:
@@ -92,6 +94,14 @@ def parse(body: dict) -> list[dict]:
     return rows
 
 
+def _error_text(text: str) -> str:
+    """The useful part of an Overpass answer that is not JSON: its error/remark lines, else the start of the text."""
+    plain = re.sub(r"<[^>]+>", " ", text)
+    lines = [re.sub(r"\s+", " ", ln).strip() for ln in plain.splitlines()]
+    errs = [ln for ln in lines if re.search(r"error|remark|timed out|out of memory|rate", ln, re.I)]
+    return " | ".join(errs)[:240] if errs else re.sub(r"\s+", " ", plain).strip()[:160]
+
+
 def fetch(budget: float = 50, endpoints: tuple[str, ...] = ENDPOINTS, timeout: float | None = None) -> dict:
     """POST the query to each Overpass instance in turn within one shared time budget (the function stops at 60 s).
 
@@ -123,7 +133,7 @@ def fetch(budget: float = 50, endpoints: tuple[str, ...] = ENDPOINTS, timeout: f
                 if isinstance(body, dict):
                     tried.append(f"{host}: Overpass remark: {str(body.get('remark'))[:120]}")
                     continue
-            snippet = re.sub(r"<[^>]+>|\s+", " ", r.text[:400]).strip()[:120]
+            snippet = _error_text(r.text)
             tried.append(f"{host}: HTTP {r.status_code} {r.headers.get('content-type', '')} {snippet}")
     raise RuntimeError("; ".join(tried) or "no Overpass endpoint")
 
@@ -177,7 +187,7 @@ def layer(db: Session, countries: set[str] | None = None) -> dict:
     return {"type": "FeatureCollection", "features": feats, "version": VERSION, "available": snap is not None, "fallback": fallback,
             "as_of": snap.finished_at.isoformat() if snap and snap.finished_at else large_sites.AS_OF,
             "source": {"label": "OpenStreetMap", "url": "https://www.openstreetmap.org/copyright", "license": LICENSE, "attribution": ATTRIBUTION},
-            "definition": "Sites tagged as data centres in OpenStreetMap (telecom=data_center or building=data_center, with lifecycle prefixes). 'Existing' means mapped "
+            "definition": "Sites tagged as data centres in OpenStreetMap (telecom=data_center, with construction/planned prefixes). 'Existing' means mapped "
                           "as existing, not verified operational. Coverage depends on volunteer mapping and is incomplete; MW only where mapped.",
             "note": "No OpenStreetMap snapshot yet: showing a short curated list of well-known Belgian data centres (approximate locations) until the weekly refresh runs."
                     if fallback else None}

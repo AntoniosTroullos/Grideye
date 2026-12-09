@@ -101,3 +101,9 @@ def test_fetch_treats_remark_as_failure_and_respects_budget(monkeypatch):
         dc.fetch(budget=3, endpoints=dc.ENDPOINTS[:2])
     except RuntimeError as e:
         assert "skipped (time budget)" in str(e) and not calls
+
+
+def test_error_text_keeps_the_overpass_error_line():
+    html = ("<html><body><p>The data included in this document is from www.openstreetmap.org.</p>\n"
+            "<p><strong style=\"color:#FF0000\">Error</strong>: runtime error: Query timed out in \"query\" at line 1 after 40 seconds.</p></body></html>")
+    assert "Query timed out" in dc._error_text(html) and "openstreetmap.org" not in dc._error_text(html)
