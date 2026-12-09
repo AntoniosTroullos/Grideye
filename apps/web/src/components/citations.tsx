@@ -1,6 +1,10 @@
 "use client";
 
 import Link from "next/link";
+
+/** Pages removed when the app was focused on the event-to-report workflow: citations to them show as plain text. */
+const REMOVED = /^\/(companies|projects|knowledge|meetings|scenarios|strategy|research|simulation|regulatory|innovation|team|risk)(\/|\?|$)/;
+const live = (link?: string | null) => (link && !REMOVED.test(link) ? link : undefined);
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ExternalLink } from "lucide-react";
@@ -24,7 +28,7 @@ export function CitedMarkdown({ text, citations }: { text: string; citations: Ci
             if (href?.startsWith("#cite-")) {
               const id = href.slice(6);
               const c = byId[id];
-              const target = c?.link || c?.url || undefined;
+              const target = live(c?.link) || c?.url || undefined;
               const chip = (
                 <span title={c ? `${KIND_LABEL[c.kind] ?? c.kind}: ${c.title}` : "Citation"}
                   className="mx-[1px] inline-flex h-[17px] items-center rounded border border-blue/40 bg-blue/10 px-1 align-[1px] font-mono text-[10px] text-blue">{id}</span>
@@ -51,7 +55,7 @@ export function CitationList({ citations }: { citations: Citation[] }) {
           <span className="mt-[1px] inline-flex h-[17px] shrink-0 items-center rounded border border-blue/40 bg-blue/10 px-1 font-mono text-[10px] text-blue">{c.id}</span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1">
-              {c.link ? <Link href={c.link} className="font-medium hover:text-blue">{c.title}</Link> : <span className="font-medium">{c.title}</span>}
+              {live(c.link) ? <Link href={live(c.link)!} className="font-medium hover:text-blue">{c.title}</Link> : <span className="font-medium">{c.title}</span>}
               {c.url && <a href={c.url} target="_blank" rel="noreferrer noopener" className="text-faint hover:text-blue" aria-label="Open original source"><ExternalLink className="h-3 w-3" /></a>}
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-1 text-faint">

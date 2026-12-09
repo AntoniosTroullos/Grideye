@@ -81,7 +81,7 @@ export function ChatDock({ open, ctx, navWidth, onOpen, onClose }: {
   const list = (convs.data ?? []).filter((c) => !filter || c.title.toLowerCase().includes(filter.toLowerCase()));
   const groups = groupByDay(list);
   const activeTitle = convs.data?.find((c) => c.id === active)?.title;
-  const hideBar = open || path.startsWith("/research");
+  const hideBar = open;
   // Pages with their own chat box: on phones one composer at the bottom is enough.
   const ownComposer = ["/scenario-builder", "/what-if"].some((p) => path.startsWith(p));
 
@@ -220,10 +220,9 @@ export function ChatDock({ open, ctx, navWidth, onOpen, onClose }: {
 function topicFor(path: string, ctx: AssistantCtx): string {
   if (ctx?.type === "company") return ` about ${ctx.label ?? "this company"}`;
   if (ctx?.type === "event") return " about this event";
-  const t: [string, string][] = [["/infrastructure", " about the grid"], ["/live-grid", " about the live grid"], ["/simulation", " about the market simulation"],
-    ["/market", " about the market"], ["/regulatory", " about regulation and policy"], ["/projects", " about our projects"], ["/companies", " about companies and partners"],
-    ["/strategy", " about our strategy"], ["/innovation", " about innovation and technology"], ["/alerts", " about risks and alerts"], ["/knowledge", " from our internal knowledge"],
-    ["/map", " about what is happening where"], ["/scenarios", " about our scenarios"]];
+  const t: [string, string][] = [["/infrastructure", " about the grid"], ["/live-grid", " about the live grid"], ["/market", " about the signals"],
+    ["/event-alerts", " about upcoming events"], ["/threat-brief", " about today's threats"], ["/demonstrations", " about planned demonstrations"],
+    ["/cases", " about our cases"], ["/alerts", " about notifications"], ["/map", " about what is happening where"], ["/scenario-builder", " about a grid scenario"]];
   return t.find(([p]) => path.startsWith(p))?.[1] ?? "";
 }
 

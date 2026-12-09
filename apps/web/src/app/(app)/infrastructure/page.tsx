@@ -386,9 +386,8 @@ function AssetPanel({ sel, onClose, setConn, setOutage }: { sel: { kind: string;
         <OriginBadge o={sel.kind === "events" || sel.kind === "companies" ? String(p.data_origin) : "public_reference"} />
       </div>
       {isLine && <p className="mt-2 text-muted">{num(Number(p.km), 1)} km · {String(p.circuits)} circuit(s){p.underground ? " · cable" : ""}{p.tie_line ? " · cross-border" : ""}</p>}
-      {sel.kind === "plants" && <p className="mt-2 text-muted">Owner: {p.company_id ? <Link className="text-blue hover:underline" href={`/companies/${p.company_id}`}>{String(p.company)}</Link> : String(p.owner ?? "not reported")}</p>}
+      {sel.kind === "plants" && <p className="mt-2 text-muted">Owner: {p.company_id ? <span className="">{String(p.company)}</span> : String(p.owner ?? "not reported")}</p>}
       {sel.kind === "projects" && <p className="mt-2 text-muted">{String(p.description ?? "")}</p>}
-      {sel.kind === "companies" && <Link href={`/companies/${p.id}`} className="mt-2 block text-blue hover:underline">Open company profile</Link>}
       {sel.kind === "data-centres" && <p className="mt-2 text-muted">{p.operator ? `Operator: ${p.operator}. ` : ""}{p.mw ? `${num(Number(p.mw))} MW as mapped. ` : "Power demand not mapped. "}
         {p.source === "OpenStreetMap" ? <><a href={String(p.url)} target="_blank" rel="noreferrer" className="text-blue hover:underline">View in OpenStreetMap</a> (© OpenStreetMap contributors, ODbL).</>
           : <>Curated public reference, approximate location, shown until the OpenStreetMap snapshot loads. <a href={String(p.url)} target="_blank" rel="noreferrer" className="text-blue hover:underline">Source</a></>}</p>}

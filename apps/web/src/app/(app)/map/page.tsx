@@ -181,12 +181,12 @@ function Selected({ sel, onClose }: { sel: { kind: string; p: Record<string, unk
         <p className="mt-1 text-[11.5px] text-faint">Location precision: {String(p.geo_precision)} · relevance {String(p.relevance)}</p>
         <Link href={`/scenario-builder?event=${p.id}`} className="mt-1.5 inline-block text-[12px] text-accent hover:underline">Build scenario from this event →</Link>
       </>)}
-      {sel.kind === "companies" && (<><Link href={`/companies/${p.id}`} className="font-medium hover:text-blue">{String(p.name)}</Link><p className="text-[11.5px] text-muted">{String(p.company_type)} · relationship: {String(p.relationship)}</p><OriginBadge o={String(p.data_origin)} /></>)}
-      {sel.kind === "projects" && (<><Link href={`/projects?focus=${p.id}`} className="font-medium hover:text-blue">{String(p.name)}</Link><p className="text-[11.5px] text-muted">{String(p.status)} · {String(p.risk_level)} risk · CAPEX {eurM(Number(p.capex_m_eur))}</p><OriginBadge o={String(p.data_origin)} /></>)}
+      {sel.kind === "companies" && (<><span className="font-medium ">{String(p.name)}</span><p className="text-[11.5px] text-muted">{String(p.company_type)} · relationship: {String(p.relationship)}</p><OriginBadge o={String(p.data_origin)} /></>)}
+      {sel.kind === "projects" && (<><span className="font-medium ">{String(p.name)}</span><p className="text-[11.5px] text-muted">{String(p.status)} · {String(p.risk_level)} risk · CAPEX {eurM(Number(p.capex_m_eur))}</p><OriginBadge o={String(p.data_origin)} /></>)}
       {sel.kind === "plants" && (<>
         <div className="font-medium">{String(p.name)}</div>
         <p className="text-[11.5px] text-muted">{String(p.fuel)} · {num(Number(p.capacity_mw))} MW · {String(p.country)}{p.commissioning_year ? ` · since ${p.commissioning_year}` : ""}</p>
-        <p className="text-[11.5px] text-muted">Owner: {p.company_id ? <Link href={`/companies/${p.company_id}`} className="text-blue hover:underline">{String(p.company)}</Link> : String(p.owner ?? "not reported")}</p>
+        <p className="text-[11.5px] text-muted">Owner: {p.company_id ? <span className="">{String(p.company)}</span> : String(p.owner ?? "not reported")}</p>
         <OriginBadge o="public_reference" /><p className="mt-1 text-[10.5px] text-faint">WRI Global Power Plant Database (2021), CC BY 4.0</p>
       </>)}
       {(sel.kind === "assets" || sel.kind === "lines") && (<><div className="font-medium">{String(p.name)}</div><p className="text-[11.5px] text-muted">{String(p.asset_type)}{p.voltage_kv ? ` · ${num(Number(p.voltage_kv))} kV` : ""}{p.capacity_mw ? ` · ${num(Number(p.capacity_mw))} MW` : ""} · {String(p.status)}</p><OriginBadge o={String(p.data_origin)} /></>)}

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bookmark, BookmarkCheck, Building2, ExternalLink, FileText, Copy, Share2, Sparkles, Eye, MapPin, Scale, Zap } from "lucide-react";
@@ -69,7 +68,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
               <Dt k="Capacity">{e.capacity_mw ? `${num(e.capacity_mw)} MW` : "—"}</Dt>
               <Dt k="Deadline">{e.deadline ? fmtDate(e.deadline) : "—"}</Dt>
               <Dt k="Technologies">{e.technologies.join(", ") || "—"}</Dt>
-              <Dt k="Companies">{e.companies.map((c) => <Link key={c.id} href={`/companies/${c.id}`} className="flex items-center gap-1 text-blue hover:underline"><Building2 className="h-3 w-3" />{c.name}{c.role && c.role !== "mentioned" && <span className="text-faint">({c.role})</span>}</Link>)}</Dt>
+              <Dt k="Companies">{e.companies.map((c) => <span key={c.id} className="flex items-center gap-1 "><Building2 className="h-3 w-3" />{c.name}{c.role && c.role !== "mentioned" && <span className="text-faint">({c.role})</span>}</span>)}</Dt>
             </dl>
           </Card>
 
@@ -150,7 +149,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
 
           <Card title="Exposure" subtitle="Organization projects and assets linked to this event">
             {e.impacts.length ? <ul className="space-y-2 text-[12.5px]">{e.impacts.map((i, n) => (
-              <li key={n}>{i.project && <Link href={`/projects?focus=${i.project.id}`} className="font-medium text-blue hover:underline">{i.project.code} · {i.project.name}</Link>}{i.asset && <span className="font-medium">{i.asset.name}</span>}
+              <li key={n}>{i.project && <span className="font-medium ">{i.project.code} · {i.project.name}</span>}{i.asset && <span className="font-medium">{i.asset.name}</span>}
                 <p className="text-muted">{i.impact}</p><p className="text-[11px] text-faint">Basis: {i.basis}</p></li>))}</ul> : <p className="text-[12px] text-faint">No linked projects or assets.</p>}
           </Card>
 

@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity, Bell, Bot, CalendarClock, BookOpen, Building2, CalendarDays, ChevronsLeft, ChevronsRight, FileText, Gauge, Globe2, Landmark, LayoutDashboard,
-  FolderOpen, Lightbulb, LogOut, Menu, Network, Newspaper, Radar, Search, Settings, ShieldAlert, Siren, Sparkles, Target, TrendingUp, Users, FolderKanban, X, Zap,
+  Activity, Bell, Bot, CalendarClock, ChevronsLeft, ChevronsRight, FileText, Gauge, Globe2, LayoutDashboard,
+  FolderOpen, LogOut, Menu, Network, Newspaper, Radar, Search, Settings, ShieldAlert, Siren, TrendingUp, X, Zap,
 } from "lucide-react";
 import { api, useAction, useApi } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -20,29 +20,17 @@ import { SearchPalette } from "./search-palette";
 export const NAV = [
   { href: "/", label: "Home", icon: LayoutDashboard },
   { href: "/threat-brief", label: "Daily Threat Brief", icon: Newspaper },
-  { href: "/cases", label: "Case Tracking", icon: FolderOpen },
   { href: "/demonstrations", label: "Demonstration Forecast", icon: CalendarClock },
-  { href: "/event-alerts", label: "Event Alerts", icon: Siren },
   { href: "/forecast", label: "Risk Forecast", icon: TrendingUp },
-  { href: "/bot", label: "Alert Bot", icon: Bot },
-  { href: "/risk", label: "Project Risk Radar", icon: Gauge },
-  { href: "/scenario-builder", label: "Scenario Builder", icon: Zap },
-  { href: "/market", label: "Market Intelligence", icon: Radar },
+  { href: "/market", label: "Signals Feed", icon: Radar },
   { href: "/map", label: "Global Intelligence Map", icon: Globe2 },
-  { href: "/companies", label: "Companies & Partners", icon: Building2 },
-  { href: "/strategy", label: "Strategy Profile", icon: Target },
-  { href: "/research", label: "AI Research", icon: Sparkles },
-  { href: "/scenarios", label: "Strategic Scenarios", icon: TrendingUp },
-  { href: "/live-grid", label: "Live Grid", icon: Zap },
-  { href: "/simulation", label: "Market Simulation", icon: Activity },
+  { href: "/event-alerts", label: "Event Alerts", icon: Siren },
+  { href: "/scenario-builder", label: "Scenario Builder", icon: Zap },
   { href: "/infrastructure", label: "Infrastructure & Grid", icon: Network },
-  { href: "/regulatory", label: "Regulatory & Policy", icon: Landmark },
-  { href: "/projects", label: "Projects & Portfolio", icon: FolderKanban },
-  { href: "/innovation", label: "Innovation & Technology", icon: Lightbulb },
-  { href: "/knowledge", label: "Organizational Knowledge", icon: BookOpen },
-  { href: "/meetings", label: "Meetings & Calendar", icon: CalendarDays },
-  { href: "/team", label: "Team & Resources", icon: Users },
-  { href: "/alerts", label: "Risks & Alerts", icon: ShieldAlert },
+  { href: "/live-grid", label: "Live Grid", icon: Activity },
+  { href: "/cases", label: "Case Tracking", icon: FolderOpen },
+  { href: "/bot", label: "Alert Bot", icon: Bot },
+  { href: "/alerts", label: "Notifications", icon: ShieldAlert },
   { href: "/reports", label: "Reports", icon: FileText },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
@@ -202,7 +190,7 @@ function TopBar({ onSearch, onMenu }: { onSearch: () => void; onMenu: () => void
       <button onClick={onMenu} aria-label="Open navigation" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted hover:bg-panel-2 hover:text-fg md:hidden"><Menu className="h-5 w-5" /></button>
       <Link href="/" className="flex items-center gap-1.5 md:hidden" aria-label="GRIDEYE home"><Gauge className="h-5 w-5 text-accent" /><span className="text-[13px] font-semibold tracking-[0.18em]">GRIDEYE</span></Link>
       <button onClick={onSearch} aria-label="Search" className="flex h-9 w-9 shrink-0 items-center justify-center gap-2 rounded-md border-line-strong text-[12.5px] text-faint hover:border-faint max-md:order-last md:h-8 md:w-[300px] md:justify-start md:border md:bg-panel md:px-2.5">
-        <Search className="h-4 w-4 md:h-3.5 md:w-3.5" /><span className="hidden md:inline">Search events, companies, projects…</span>
+        <Search className="h-4 w-4 md:h-3.5 md:w-3.5" /><span className="hidden md:inline">Search events…</span>
         <kbd className="ml-auto hidden rounded border border-line-strong px-1 text-[10px] md:inline">⌘K</kbd>
       </button>
       <Select label="Time window" className="hidden md:block" value={String(filters.days)} onChange={(v) => setFilters({ ...filters, days: Number(v) })} options={TIME_OPTIONS} />

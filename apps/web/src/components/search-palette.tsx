@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Building2, FolderKanban, Radar, Search, Sparkles } from "lucide-react";
+import { Radar, Search, Sparkles } from "lucide-react";
 import { useApi } from "@/lib/api";
 import type { Company, EventSummary } from "@/lib/types";
 import { PriorityBadge, StatusBadge, useDebounced } from "./ui";
@@ -29,10 +29,10 @@ export function SearchPalette({ open, onClose }: { open: boolean; onClose: () =>
         <div className="flex items-center gap-2 border-b border-line px-3">
           <Search className="h-4 w-4 text-faint" />
           <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && onClose()}
-            placeholder="Search events, companies, projects…" className="h-11 flex-1 bg-transparent text-[14px] outline-none placeholder:text-faint" />
+            placeholder="Search events…" className="h-11 flex-1 bg-transparent text-[14px] outline-none placeholder:text-faint" />
         </div>
         <div className="max-h-[60vh] overflow-y-auto p-2">
-          {q.trim().length < 2 && <p className="p-4 text-center text-[12px] text-faint">Type at least two characters. Full-text search covers event titles, summaries, companies and projects.</p>}
+          {q.trim().length < 2 && <p className="p-4 text-center text-[12px] text-faint">Type at least two characters. Full-text search covers event titles and summaries.</p>}
           {res.isLoading && <p className="p-4 text-center text-[12px] text-faint">Searching…</p>}
           {none && <p className="p-4 text-center text-[12px] text-faint">No matches for “{dq}”.</p>}
           {d?.events.length ? <Group label="Events" /> : null}
@@ -41,21 +41,9 @@ export function SearchPalette({ open, onClose }: { open: boolean; onClose: () =>
               <span className="flex-1 truncate">{e.title}</span><PriorityBadge p={e.priority} /><StatusBadge s={e.status} />
             </Row>
           ))}
-          {d?.companies.length ? <Group label="Companies" /> : null}
-          {d?.companies.map((c) => (
-            <Row key={`c${c.id}`} onClick={() => go(`/companies/${c.id}`)} icon={<Building2 className="h-4 w-4 text-blue" />}>
-              <span className="flex-1 truncate">{c.name}</span><span className="text-[11px] text-faint">{c.company_type} · {c.hq_country}</span>
-            </Row>
-          ))}
-          {d?.projects.length ? <Group label="Projects" /> : null}
-          {d?.projects.map((p) => (
-            <Row key={`p${p.id}`} onClick={() => go(`/projects?focus=${p.id}`)} icon={<FolderKanban className="h-4 w-4 text-muted" />}>
-              <span className="flex-1 truncate">{p.code} · {p.name}</span><span className="text-[11px] text-faint">{p.status}</span>
-            </Row>
-          ))}
           {q.trim().length >= 2 && (
-            <Row onClick={() => go(`/research?q=${encodeURIComponent(q)}`)} icon={<Sparkles className="h-4 w-4 text-accent" />}>
-              <span className="flex-1">Ask the research assistant: “{q}”</span>
+            <Row onClick={() => go(`/market?q=${encodeURIComponent(q)}`)} icon={<Sparkles className="h-4 w-4 text-accent" />}>
+              <span className="flex-1">Search the signals feed for “{q}”</span>
             </Row>
           )}
         </div>

@@ -49,7 +49,7 @@ export function EventRow({ e, compact }: { e: EventSummary; compact?: boolean })
           <span title={`Published ${fmtDate(e.first_published_at, true)} · detected ${fmtDate(e.first_detected_at, true)}`}>{ago(e.first_published_at)}</span>
           {e.country && <span className="flex items-center gap-0.5"><MapPin className="h-3 w-3" />{e.region ? `${e.region}, ` : ""}{e.country} <span className="text-faint/70">({e.geo_precision})</span></span>}
           {e.companies.slice(0, 3).map((c) => (
-            <Link key={c.id} href={`/companies/${c.id}`} className="flex items-center gap-0.5 hover:text-blue"><Building2 className="h-3 w-3" />{c.name}{c.role && c.role !== "mentioned" ? ` (${c.role})` : ""}</Link>
+            <span key={c.id} className="flex items-center gap-0.5 "><Building2 className="h-3 w-3" />{c.name}{c.role && c.role !== "mentioned" ? ` (${c.role})` : ""}</span>
           ))}
           <span className="flex items-center gap-0.5" title="Documents / independent sources"><FileStack className="h-3 w-3" />{e.document_count} docs · {e.independent_source_count} independent</span>
           {e.amount_m_eur ? <span>{eurM(e.amount_m_eur)}</span> : null}
