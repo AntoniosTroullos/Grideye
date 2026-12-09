@@ -89,6 +89,13 @@ GRIDEYE is a non-commercial hackathon prototype (presented Tuesday 8 Dec 2026), 
 - **Not automated**: Elia's own site (hosting capacity, CRM results, project pages) refuses automated clients; Global Energy Monitor is behind a download form; REMIT UMMs, GIE AGSI and Ember need free keys; commercial feeds stay out.
 - **Status: unverified live** until deployed: this build environment has no outbound network, so all four APIs are tested on payloads shaped like their documentation and must be checked on the first live refresh.
 
+## Alert bot (use case 2, 2026-12-09)
+
+- `bot-v1` (`app/alerts/brief_bot.py`, router `app/routers/bot.py`, page `/bot` "Alert Bot"): analysts subscribe themselves and pick Dutch, French or English. The daily threat brief arrives once a day from 06:00 UTC (one line on a calm day), alerts arrive once per new attention item, and the analyst follows up in the same chat (`2`, `details 2`, `case 2`/`dossier 2`, `relevant 2`, `noise 2`/`ruis 2`/`bruit 2`, `brief`, `help`).
+- Endpoints: `GET /v1/bot/status`, `POST /v1/bot/subscribe`, `POST /v1/bot/brief-now`, `GET /v1/bot/conversation`, `POST /v1/bot/reply`, `GET /v1/internal/bot-run` (sends only what is due; also runs inside `/v1/internal/refresh`).
+- Never messages anyone who did not subscribe; Teams posts are simulated (SANDBOX) unless `NOTIFICATION_MODE=live`, and no live Teams adapter is built yet.
+- Starter cases are now created once per organisation even if an analyst opened a case first (e.g. from the bot).
+
 ## Tests
 
 | Check | Result |

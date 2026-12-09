@@ -265,6 +265,15 @@ def refresh_berlin_assemblies(db: Session = Depends(get_db)):
     return {"refreshed": True, "status": r.status, "rows": r.points, "error": r.error}
 
 
+@router.get("/internal/bot-run")
+def bot_run(db: Session = Depends(get_db)):
+    """Alert bot: send what is due (daily brief from 06:00 UTC, new attention items) to subscribed analysts. No credentials, like
+    /internal/refresh: it only sends what is due, to people who subscribed themselves, and never twice."""
+    from ..alerts import brief_bot
+
+    return {"orgs": [brief_bot.run(db, org.id) for org in db.scalars(select(Organization))]}
+
+
 @router.get("/internal/refresh")
 def public_refresh(db: Session = Depends(get_db)):
     """Refresh public data (market series, live news sources) without credentials, each on its own interval (market every 25 min, feeds as often as their sources publish).
@@ -330,11 +339,15 @@ def public_refresh(db: Session = Depends(get_db)):
             out.append({"source": s.key, "status": r.status, "fetched": r.fetched, "new": r.new_documents, "events_created": r.events_created, "error": r.error})
         if any(o["status"] not in ("deferred",) for o in out):
             noise_stats = _retrain_noise(db, org.id)
+    from ..alerts import brief_bot
+
+    # Alert bot: daily brief and new attention items to subscribed analysts only (idempotent; sandboxed unless live).
+    bot_out = [brief_bot.run(db, org.id) for org in db.scalars(select(Organization))] if time.monotonic() - started < 50 else None
     from ..market import validation
 
     # Cross-source, freshness, range and duplicate checks on what is now stored (cheap SQL, every refresh that changed data).
     checked = validation.run(db) if (market_due or outage_run or feed_out) else None
     if not market_due and not out and not outage_run and not feed_out:
         return {"refreshed": False, "detail": "Everything is fresh; each source refreshes on its own interval.", "last_run": {"status": last.status, "points": last.points, "started_at": iso(last.started_at)}}
-    return {"refreshed": True, "validation": (checked.detail or [{}])[0].get("summary") if checked else None, "elia_catalog": elia, "fluvius_catalog": fluvius, "noise_filter": noise_stats, "outages": outage_out, "feeds": feed_out,
+    return {"refreshed": True, "validation": (checked.detail or [{}])[0].get("summary") if checked else None, "elia_catalog": elia, "fluvius_catalog": fluvius, "noise_filter": noise_stats, "bot": bot_out, "outages": outage_out, "feeds": feed_out,
             "market": {"status": m.status, "points": m.points, "detail": m.detail} if m else {"status": "fresh"}, "sources": out}
