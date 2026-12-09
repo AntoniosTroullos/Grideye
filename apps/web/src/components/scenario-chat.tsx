@@ -71,6 +71,12 @@ export function ScenarioStudio({ eventId, prompt, autoRun }: { eventId?: number;
     } finally { setBusy(false); }
   }, []);
 
+  // Below xl the result sits under the chat, so bring it into view when one arrives (phones and tablets).
+  const resultRef = useRef<HTMLDivElement>(null);
+  const reveal = useCallback(() => {
+    if (typeof window === "undefined" || window.matchMedia("(min-width: 1280px)").matches) return;
+    requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }, []);
   const run = useCallback(async (p: Proposal, parent?: ScenarioResult | null, draftedBy?: string) => {
     setBusy(true);
     const pid = nextId();
@@ -79,12 +85,13 @@ export function ScenarioStudio({ eventId, prompt, autoRun }: { eventId?: number;
       const r = await runScenario(p, parent ?? null, undefined, draftedBy);
       replacePending(pid, { id: pid, role: "assistant", kind: "result", result: r });
       setSelected(r);
+      reveal();
       if (t0.current != null) { setElapsed((performance.now() - t0.current) / 1000); t0.current = null; }
       void refreshHistory();
     } catch (e) {
       replacePending(pid, { id: pid, role: "assistant", kind: "text", tone: "warn", text: (e as Error).message });
     } finally { setBusy(false); }
-  }, [refreshHistory]);
+  }, [refreshHistory, reveal]);
 
   const follow = useCallback(async (parent: ScenarioResult, text: string) => {
     setBusy(true);
@@ -95,11 +102,12 @@ export function ScenarioStudio({ eventId, prompt, autoRun }: { eventId?: number;
       const r = await followUp(parent, text);
       replacePending(pid, { id: pid, role: "assistant", kind: "result", result: r });
       setSelected(r);
+      reveal();
       void refreshHistory();
     } catch (e) {
       replacePending(pid, { id: pid, role: "assistant", kind: "text", tone: "warn", text: (e as Error).message });
     } finally { setBusy(false); }
-  }, [refreshHistory]);
+  }, [refreshHistory, reveal]);
 
   // Arriving from an event ("Build scenario") or with a typed question: draft straight away.
   const eventQ = useApi<EventSummary>(eventId ? `events/${eventId}` : null);
@@ -124,7 +132,7 @@ export function ScenarioStudio({ eventId, prompt, autoRun }: { eventId?: number;
     <div className="grid gap-3 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.25fr)]">
       <ChatPanel msgs={msgs} busy={busy} selected={selected} onAsk={(t) => void ask({ text: t })} onFollow={(p, t) => void follow(p, t)}
         onRun={(p, parent, by) => void run(p, parent, by)} onSelect={setSelected} onEvent={(e) => void ask({ event_id: e.id, label: `Build scenarios for: ${e.title}` })} onClearSelection={() => setSelected(null)} />
-      <div className="min-w-0 space-y-3">
+      <div ref={resultRef} className="min-w-0 scroll-mt-14 space-y-3">
         <Tabs value={view} onChange={setView} tabs={[{ value: "result", label: "Result" }, { value: "data", label: "Data and forecasts" }]} />
         {view === "result" ? (<>
           {selected ? <ResultCard r={selected} elapsed={elapsed} onChanged={(r) => { setSelected(r); void refreshHistory(); }} onShowData={() => setView("data")} /> : <ResultPlaceholder />}
@@ -322,7 +330,7 @@ function ResultBubble({ r, active, onSelect }: { r: ScenarioResult; active: bool
         {o.elia_cost_eur?.value != null && <span>Cost for Elia <b className="text-fg">{eur(o.elia_cost_eur.value)}</b></span>}
         {over != null && <span>New overloads <b className="text-fg">{over.length}</b></span>}
         {o.unserved_mwh?.value != null && <span>Unserved <b className="text-fg">{num(o.unserved_mwh.value)} MWh</b></span>}
-        <span className="ml-auto text-accent">{active ? "Shown on the right" : "Open →"}</span>
+        <span className="ml-auto text-accent">{active ? <><span className="xl:hidden">Shown below</span><span className="max-xl:hidden">Shown on the right</span></> : "Open →"}</span>
       </div>
     </button>
   );

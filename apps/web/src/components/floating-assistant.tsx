@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { Brain, ChevronDown, ExternalLink, Gauge, History, MessageSquare, Mic, Minimize2, Search, Square, SquarePen } from "lucide-react";
+import { Brain, ChevronDown, ExternalLink, Gauge, History, MessageSquare, Mic, Minimize2, PanelLeft, Search, Square, SquarePen, X } from "lucide-react";
 import Link from "next/link";
 import { useApi } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -41,6 +41,8 @@ export function ChatDock({ open, ctx, navWidth, onOpen, onClose }: {
   const [draft, setDraft] = useState("");
   const [filter, setFilter] = useState("");
   const [showMemory, setShowMemory] = useState(true);
+  // Phones: the chat list is a drawer over the conversation instead of a fixed column.
+  const [showSide, setShowSide] = useState(false);
   const convs = useApi<Conv[]>(mounted ? "research/conversations" : null);
   const memory = useApi<Memory>(open ? "research/memory" : null);
 
@@ -64,8 +66,8 @@ export function ChatDock({ open, ctx, navWidth, onOpen, onClose }: {
     return () => window.removeEventListener("keydown", h);
   }, [open, onClose]);
 
-  function newChat() { setActive(null); setPending({ ctx: null }); setChatKey((k) => k + 1); setMode("chat"); }
-  function openConv(id: number) { setActive(id); setPending({ ctx: null }); setChatKey((k) => k + 1); setMode("chat"); }
+  function newChat() { setActive(null); setPending({ ctx: null }); setChatKey((k) => k + 1); setMode("chat"); setShowSide(false); }
+  function openConv(id: number) { setActive(id); setPending({ ctx: null }); setChatKey((k) => k + 1); setMode("chat"); setShowSide(false); }
   function submitBar() {
     const q = draft.trim();
     if (q.length < 2) return;
@@ -80,14 +82,16 @@ export function ChatDock({ open, ctx, navWidth, onOpen, onClose }: {
   const groups = groupByDay(list);
   const activeTitle = convs.data?.find((c) => c.id === active)?.title;
   const hideBar = open || path.startsWith("/research");
+  // Pages with their own chat box: on phones one composer at the bottom is enough.
+  const ownComposer = ["/scenario-builder", "/what-if"].some((p) => path.startsWith(p));
 
   return (
     <>
       {/* Minimised: the chat bar at the bottom of the frame */}
-      <div className={cn("pointer-events-none fixed bottom-4 right-0 z-40 flex justify-center px-6 transition-all duration-300",
-        hideBar ? "translate-y-6 opacity-0" : "translate-y-0 opacity-100")} style={{ left: navWidth }} aria-hidden={hideBar}>
+      <div className={cn("pointer-events-none fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-0 right-0 z-40 flex justify-center px-3 transition-all duration-300 md:bottom-4 md:left-[var(--gx-nav)] md:px-6",
+        hideBar ? "translate-y-6 opacity-0" : "translate-y-0 opacity-100", ownComposer && "max-md:hidden")} style={{ "--gx-nav": `${navWidth}px` } as React.CSSProperties} aria-hidden={hideBar}>
         <div className={cn("w-full max-w-[720px]", !hideBar && "pointer-events-auto")}>
-          <Composer value={draft} onChange={setDraft} onSend={submitBar} placeholder="Ask GRIDEYE anything… (Enter opens the full chat)"
+          <Composer value={draft} onChange={setDraft} onSend={submitBar} placeholder="Ask GRIDEYE anything…"
             accessory={<>
               <IconBtn label="Open chat history" onClick={() => onOpen(null)}><History className="h-4 w-4" /></IconBtn>
               <IconBtn label="Ask by voice" onClick={() => { onOpen(null); setMode("voice"); }}><Mic className="h-4 w-4" /></IconBtn>
@@ -100,11 +104,14 @@ export function ChatDock({ open, ctx, navWidth, onOpen, onClose }: {
         <div role="dialog" aria-modal="true" aria-label="GRIDEYE assistant" aria-hidden={!open}
           className={cn("fixed inset-0 z-50 flex origin-bottom bg-bg transition-[transform,opacity] duration-300 ease-out",
             open ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-[60%] scale-[0.97] opacity-0")}>
-          <aside className="flex w-[280px] shrink-0 flex-col border-r border-line bg-panel">
+          {showSide && <button aria-label="Close chat list" onClick={() => setShowSide(false)} className="absolute inset-0 z-10 bg-black/60 md:hidden" />}
+          <aside className={cn("flex w-[280px] shrink-0 flex-col border-r border-line bg-panel max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-20 max-md:w-[86vw] max-md:max-w-[320px] max-md:shadow-2xl max-md:transition-transform",
+            !showSide && "max-md:-translate-x-full")}>
             <div className="flex h-14 items-center gap-2 px-3">
               <Gauge className="h-5 w-5 text-accent" />
               <span className="text-[13px] font-semibold tracking-[0.18em]">GRIDEYE</span>
               <span className="ml-1 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">AI</span>
+              <button onClick={() => setShowSide(false)} aria-label="Close chat list" className="ml-auto flex h-9 w-9 items-center justify-center rounded-md text-muted hover:text-fg md:hidden"><X className="h-5 w-5" /></button>
             </div>
             <div className="space-y-1 px-2">
               <SideBtn onClick={newChat} icon={<SquarePen className="h-4 w-4" />}>New chat</SideBtn>
@@ -177,19 +184,20 @@ export function ChatDock({ open, ctx, navWidth, onOpen, onClose }: {
             const a = (e.target as HTMLElement).closest("a");
             if (a && a.getAttribute("href")?.startsWith("/")) onClose();
           }}>
-            <header className="flex h-14 items-center gap-2 px-4">
+            <header className="flex h-14 items-center gap-2 px-2 md:px-4">
+              <button onClick={() => setShowSide(true)} aria-label="Show chats and memory" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted hover:bg-panel-2 hover:text-fg md:hidden"><PanelLeft className="h-5 w-5" /></button>
               <div className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{active ? activeTitle ?? "Conversation" : pending.prompt ? pending.prompt.slice(0, 80) : "New chat"}</div>
               <div className="flex rounded-lg border border-line p-0.5" role="tablist" aria-label="Input mode">
                 {(["chat", "voice"] as Mode[]).map((m) => (
                   <button key={m} role="tab" aria-selected={mode === m} onClick={() => setMode(m)}
-                    className={cn("flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px]", mode === m ? "bg-accent/20 text-fg" : "text-faint hover:text-fg")}>
-                    {m === "chat" ? <MessageSquare className="h-3 w-3" /> : <Mic className="h-3 w-3" />}{m === "chat" ? "Chat" : "Voice"}
+                    className={cn("flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] max-md:py-1.5", mode === m ? "bg-accent/20 text-fg" : "text-faint hover:text-fg")}>
+                    {m === "chat" ? <MessageSquare className="h-3 w-3" /> : <Mic className="h-3 w-3" />}<span className="max-sm:sr-only">{m === "chat" ? "Chat" : "Voice"}</span>
                   </button>
                 ))}
               </div>
               <button onClick={onClose} title="Minimise to the bottom bar (Esc)" aria-label="Minimise chat"
                 className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-[12px] text-muted hover:border-line-strong hover:text-fg">
-                <Minimize2 className="h-3.5 w-3.5" /> Minimise
+                <Minimize2 className="h-3.5 w-3.5" /><span className="max-sm:sr-only">Minimise</span>
               </button>
             </header>
             {mode === "chat" ? (

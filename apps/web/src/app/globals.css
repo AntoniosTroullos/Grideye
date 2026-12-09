@@ -80,3 +80,24 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
 .gx-hover-row-top b { margin-left: auto; color: var(--color-fg); white-space: nowrap; font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px; }
 .gx-hover-row .gx-pills { margin-top: 3px; }
 .gx-hover-more { font-size: 11px; color: var(--color-faint); }
+
+/* Phones and tablets ----------------------------------------------------------------------------- */
+/* iOS zooms the page when a field under 16px gets focus; keep fields at 16px on touch screens. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: 16px !important; }
+}
+/* On touch the map card is opened by a tap, so it must not be wider than the screen. */
+@media (max-width: 767px) {
+  .gx-hover .maplibregl-popup-content { min-width: 0; max-width: calc(100vw - 24px); }
+  .gx-hover-row-top span { max-width: 52vw; }
+}
+/* Wide tables scroll sideways inside their card instead of stretching the page. */
+.gx-scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+@media (max-width: 767px) {
+  main table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
+@media (max-width: 767px) {
+  /* Grid and flex children default to min-width:auto, so one wide chart or table widens the whole column. */
+  main .grid > *, main .flex > .flex-1 { min-width: 0; }
+  main select { max-width: 100%; }
+}

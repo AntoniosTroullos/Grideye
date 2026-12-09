@@ -29,42 +29,48 @@ export function hoverHtml(items: HoverItem[], more = 3): string {
 /**
  * Show a hover card (OpenGridWorks style) for features of `layers` under the cursor, including the
  * other items clustered within `radius` px. Purely visual: clicks still go to the map's own handlers.
- * Returns a function that removes the listeners.
+ * Touch screens have no hover, so there a tap opens the same card (a slightly larger radius suits a finger)
+ * and a tap on empty map, a pan or a zoom closes it. Returns a function that removes the listeners.
  */
 export function attachHover(m: MLMap, layers: string[] | (() => string[]), describe: Describe, radius = 10): () => void {
-  const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "gx-hover", maxWidth: "360px", offset: 14 });
+  const touch = typeof window !== "undefined" && window.matchMedia?.("(hover: none)").matches;
+  const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "gx-hover", maxWidth: touch ? "calc(100vw - 24px)" : "360px", offset: 14 });
   let frame = 0;
   let last = "";
   const hide = () => { popup.remove(); last = ""; };
+  const show = (point: maplibregl.Point, lngLat: maplibregl.LngLat) => {
+    const ids = (typeof layers === "function" ? layers() : layers).filter((l) => m.getLayer(l) && m.getLayoutProperty(l, "visibility") !== "none");
+    if (!ids.length) return hide();
+    const r = touch ? Math.max(radius, 16) : radius;
+    const { x, y } = point;
+    const hits = m.queryRenderedFeatures([[x - r, y - r], [x + r, y + r]], { layers: ids });
+    const seen = new Set<string>();
+    const items: HoverItem[] = [];
+    for (const f of hits) {
+      const it = describe(f.layer.id, f.properties as Record<string, unknown>);
+      if (!it || seen.has(it.key)) continue;
+      seen.add(it.key);
+      items.push(it);
+    }
+    if (!items.length) return hide();
+    const sig = items.map((i) => i.key).join("|");
+    if (sig !== last) { popup.setHTML(hoverHtml(items)); last = sig; }
+    popup.setLngLat(lngLat);
+    if (!popup.isOpen()) popup.addTo(m);
+  };
   const onMove = (e: maplibregl.MapMouseEvent) => {
     cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => {
-      const ids = (typeof layers === "function" ? layers() : layers).filter((l) => m.getLayer(l) && m.getLayoutProperty(l, "visibility") !== "none");
-      if (!ids.length) return hide();
-      const { x, y } = e.point;
-      const hits = m.queryRenderedFeatures([[x - radius, y - radius], [x + radius, y + radius]], { layers: ids });
-      const seen = new Set<string>();
-      const items: HoverItem[] = [];
-      for (const f of hits) {
-        const it = describe(f.layer.id, f.properties as Record<string, unknown>);
-        if (!it || seen.has(it.key)) continue;
-        seen.add(it.key);
-        items.push(it);
-      }
-      if (!items.length) return hide();
-      const sig = items.map((i) => i.key).join("|");
-      if (sig !== last) { popup.setHTML(hoverHtml(items)); last = sig; }
-      popup.setLngLat(e.lngLat);
-      if (!popup.isOpen()) popup.addTo(m);
-    });
+    frame = requestAnimationFrame(() => show(e.point, e.lngLat));
   };
+  const onTap = (e: maplibregl.MapMouseEvent) => show(e.point, e.lngLat);
   const canvas = m.getCanvasContainer();
-  m.on("mousemove", onMove);
+  if (touch) m.on("click", onTap);
+  else m.on("mousemove", onMove);
   m.on("dragstart", hide);
   m.on("zoomstart", hide);
   canvas.addEventListener("mouseleave", hide);
   return () => {
-    m.off("mousemove", onMove); m.off("dragstart", hide); m.off("zoomstart", hide);
+    m.off("mousemove", onMove); m.off("click", onTap); m.off("dragstart", hide); m.off("zoomstart", hide);
     canvas.removeEventListener("mouseleave", hide); hide();
   };
 }

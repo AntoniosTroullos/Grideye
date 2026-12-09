@@ -98,7 +98,7 @@ export function ResearchChat({ context, conversationId, compact, initialQuestion
 
   if (full && empty) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 pb-[12vh]">
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-3 pb-[12vh] md:px-6">
         <h2 className="mb-6 text-center text-[26px] font-medium tracking-tight text-fg">{greeting ?? "What would you like to know?"}</h2>
         <div className="w-full max-w-3xl">
           {contextLine}
@@ -120,7 +120,7 @@ export function ResearchChat({ context, conversationId, compact, initialQuestion
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {!full && contextLine}
-      <div className={cn("min-h-0 flex-1 overflow-y-auto", compact ? "px-3 py-3" : "px-5 py-6")}>
+      <div className={cn("min-h-0 flex-1 overflow-y-auto", compact ? "px-3 py-3" : "px-3 py-4 md:px-5 md:py-6")}>
         {empty && (
           <div className="mx-auto max-w-xl py-6">
             <div className="mb-3 flex items-center gap-2 text-[13px] font-semibold"><Bot className="h-4 w-4 text-accent" /> Ask about markets, companies, projects or internal knowledge</div>
@@ -138,7 +138,7 @@ export function ResearchChat({ context, conversationId, compact, initialQuestion
         </div>
         <div ref={bottom} />
       </div>
-      <div className={cn(full ? "px-5 pb-5 pt-1" : "border-t border-line p-2.5")}>
+      <div className={cn(full ? "px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1 md:px-5 md:pb-5" : "border-t border-line p-2.5")}>
         <div className={cn(full && "mx-auto max-w-3xl")}>{composer}</div>
         {full && <p className="mt-2 text-center text-[10.5px] text-faint">GRIDEYE can be wrong. Check the cited sources; model results are screening, not measurements.</p>}
       </div>

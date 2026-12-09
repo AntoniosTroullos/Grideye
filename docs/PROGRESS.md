@@ -260,6 +260,15 @@ Scenarios no longer spread each country's demand equally over its substations.
 - **API & UI:** `GET /v1/risk/social-pulse?days=90`, compact unverified `social_pulse` attached to each project in `GET /v1/risk/radar`, new **Social pulse** tab on `/risk` (KPIs, honest connector status for Reddit/X/Meta, per-project community pulse cards, and the 5 TSO social-media grid-impact channels), plus unit/API test coverage in `tests/test_risk.py`.
 - **Data centres layer** (`GET /v1/reference/data-centres`, `osm-data-centres-v1`): sites tagged `telecom=data_center` / `building=data_center` (with construction/planned prefixes) in OpenStreetMap over a box around BE, NL, LU, DE, FR and GB, ODbL with attribution. `/v1/internal/data-centres` takes the weekly snapshot from Overpass with the whole function time (`/v1/internal/refresh` also tries when it has room); country only where mapped; the map reads the stored snapshot. PeeringDB is not used (no redistribution). OSM rarely has MW, so none is invented.
 
+## Mobile layout (2026-12-09)
+
+- Phones (< 768 px): side navigation becomes a drawer from a menu button in the top bar; the drawer also holds the time window, geography, role and sign-out. Search and notifications stay in the top bar.
+- Global Intelligence Map and Infrastructure map: map on top (about 60 % of the screen), filters, layers and the event list below; the selected-item panel opens as a bottom sheet.
+- Map hover cards (`map-hover.ts`): on touch screens a tap opens the same card; pan, zoom or a tap on empty map closes it.
+- Full chat: the chat list and memory are a drawer; the AI Research page uses a conversation picker. Scenario Builder scrolls to the result card when a run finishes below the xl breakpoint and hides the global chat bar on phones (it has its own composer).
+- Global CSS: grid children can shrink, wide tables scroll inside their card, tab bars scroll sideways, fields are 16 px on touch screens so iOS does not zoom.
+- Verified at 390 x 844: every page in the nav fits the screen width (was 1087 px). Desktop layout unchanged.
+
 ## Largest generators, large consumers, layer fallbacks (2026-12-09)
 
 - **Largest generators (≥ 1 GW)**: every WRI plant of 1 GW or more, ringed in its fuel colour, independent of the fuel filter.

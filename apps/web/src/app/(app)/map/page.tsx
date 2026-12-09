@@ -90,12 +90,12 @@ export default function MapPage() {
   const selectedEvent = sel?.kind === "events" ? Number(sel.p.id) : null;
 
   return (
-    <div className="flex h-[calc(100vh-76px)]">
-      <div className="w-[300px] shrink-0 overflow-y-auto border-r border-line bg-panel p-3.5">
+    <div className="flex flex-col md:h-[calc(100vh-76px)] md:flex-row">
+      <div className="order-2 w-full shrink-0 border-b border-line bg-panel p-3.5 md:order-none md:w-[300px] md:overflow-y-auto md:border-b-0 md:border-r">
         <h1 className="text-[15px] font-semibold">Global Intelligence Map</h1>
         <p className="mt-0.5 text-[11.5px] text-muted">{nEvents} events in {countries} countries in the last {filters.days} days, from live sources only (news via GDELT, regulators, TSOs, ENTSO-E). Synthetic demo items and hidden noise are left out. Locations are only as precise as the source; nothing is placed more exactly than reported.</p>
-        <div className="mt-3 flex gap-1">
-          {VIEWS.map((v) => <button key={v.label} onClick={() => setFocus({ center: v.center, zoom: v.zoom, key: Date.now() })} className="rounded border border-line-strong px-2 py-0.5 text-[11.5px] text-muted hover:text-fg">{v.label}</button>)}
+        <div className="mt-3 flex flex-wrap gap-1">
+          {VIEWS.map((v) => <button key={v.label} onClick={() => setFocus({ center: v.center, zoom: v.zoom, key: Date.now() })} className="rounded border border-line-strong px-2 py-0.5 text-[11.5px] max-md:py-1.5 text-muted hover:text-fg">{v.label}</button>)}
         </div>
         <div className="mt-3"><Select label="Event type" value={category} onChange={setCategory} options={[{ value: "", label: "All types" }, ...categories.map((c) => ({ value: c, label: c.replaceAll("_", " ") }))]} /></div>
         <div className="mt-2 grid grid-cols-2 gap-2">
@@ -118,9 +118,9 @@ export default function MapPage() {
         {q.error && <div className="mt-3"><ErrorState error={q.error} retry={q.refetch} /></div>}
         {sel && <Selected sel={sel} onClose={() => setSel(null)} />}
       </div>
-      <div className="relative min-w-0 flex-1">
+      <div className="relative order-1 h-[58vh] min-w-0 flex-none md:order-none md:h-auto md:flex-1">
         <IntelMap data={q.data} show={show} onSelect={(kind, p) => setSel({ kind, p })} focus={focus} highlight={selectedEvent} onBounds={setBounds} />
-        <div className="pointer-events-none absolute bottom-3 left-3 rounded-md border border-line bg-panel/90 px-2.5 py-1.5 text-[11px] text-muted">
+        <div className="pointer-events-none absolute bottom-3 left-3 rounded-md border max-md:bottom-auto max-md:left-2 max-md:top-2 border-line bg-panel/90 px-2.5 py-1.5 text-[11px] text-muted">
           <span className="mr-3"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-crit" />P0</span><span className="mr-3"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-warn" />P1</span><span className="mr-3"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-blue" />P2</span><span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-muted" />P3</span>
         </div>
       </div>
@@ -134,7 +134,7 @@ function EventList({ rows, unlocated, loading, inView, setInView, selected, onPi
   rows: GeoJSON.Feature[]; unlocated: EventProps[]; loading: boolean; inView: boolean; setInView: (v: boolean) => void; selected: number | null; onPick: (f: GeoJSON.Feature) => void;
 }) {
   return (
-    <div className="flex w-[340px] shrink-0 flex-col border-l border-line bg-panel">
+    <div className="order-3 flex w-full shrink-0 flex-col border-line bg-panel max-md:max-h-[80vh] md:order-none md:w-[340px] md:border-l">
       <div className="border-b border-line p-3">
         <div className="flex items-baseline justify-between"><h2 className="text-[13px] font-semibold">Events</h2><span className="text-[11px] tabular-nums text-faint">{rows.length} on map · {unlocated.length} without a place</span></div>
         <label className="mt-1.5 flex items-center gap-2 text-[11.5px] text-muted"><input type="checkbox" checked={inView} onChange={(e) => setInView(e.target.checked)} />Only events in the current map view</label>
@@ -173,8 +173,8 @@ function EventRow({ e, active, onClick }: { e: EventProps; active: boolean; onCl
 function Selected({ sel, onClose }: { sel: { kind: string; p: Record<string, unknown> }; onClose: () => void }) {
   const p = sel.p as Record<string, string | number | boolean | null>;
   return (
-    <div className="mt-4 rounded-md border border-line-strong bg-panel-2 p-3 text-[12.5px]">
-      <div className="mb-1 flex items-center justify-between"><span className="text-[11px] uppercase tracking-wide text-faint">{sel.kind}</span><button onClick={onClose} className="text-[11px] text-faint hover:text-fg">close</button></div>
+    <div className="mt-4 rounded-md border border-line-strong bg-panel-2 p-3 text-[12.5px] max-md:fixed max-md:inset-x-2 max-md:bottom-20 max-md:z-[45] max-md:mt-0 max-md:max-h-[45vh] max-md:overflow-y-auto max-md:shadow-2xl">
+      <div className="mb-1 flex items-center justify-between"><span className="text-[11px] uppercase tracking-wide text-faint">{sel.kind}</span><button onClick={onClose} className="text-[11px] text-faint hover:text-fg max-md:px-2 max-md:py-1 max-md:text-[13px]">close</button></div>
       {sel.kind === "events" && (<>
         <div className="flex flex-wrap gap-1"><PriorityBadge p={String(p.priority)} /><StatusBadge s={String(p.status)} /><Badge>{String(p.event_type)}</Badge><OriginBadge o={String(p.data_origin)} /></div>
         <Link href={`/events/${p.id}`} className="mt-1 block font-medium hover:text-blue">{String(p.title)}</Link>

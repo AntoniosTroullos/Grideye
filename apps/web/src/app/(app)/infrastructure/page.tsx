@@ -44,8 +44,8 @@ function Infrastructure() {
   const [outage, setOutage] = useState<Outage | null>(null);
 
   return (
-    <div className="flex h-[calc(100vh-76px)] flex-col">
-      <div className="flex items-end justify-between gap-4 border-b border-line bg-panel px-4 pt-3">
+    <div className="flex flex-col md:h-[calc(100vh-76px)]">
+      <div className="flex flex-col gap-2 border-b border-line bg-panel px-4 pt-3 md:flex-row md:items-end md:justify-between md:gap-4">
         <div className="pb-2">
           <h1 className="text-[15px] font-semibold">Infrastructure & Grid</h1>
           <p className="text-[11.5px] text-muted">Real 220–380 kV transmission grid of the continental core, plants, projects and events, with physics-informed screening. Model results are screening, not Elia measurements.</p>
@@ -250,8 +250,8 @@ function MapTab({ grid, conn, outage, setConn, setOutage }: { grid?: Grid; conn:
   const fuelCount = (g: string) => props(data.plants).filter((p) => p.group === g).length;
 
   return (
-    <div className="flex h-full">
-      <aside className="w-[310px] shrink-0 overflow-y-auto border-r border-line bg-panel p-3.5">
+    <div className="flex flex-col md:h-full md:flex-row">
+      <aside className="order-2 w-full shrink-0 bg-panel p-3.5 md:order-none md:w-[310px] md:overflow-y-auto md:border-r md:border-line">
         <SubstationSearch onPick={(s) => { setCenter({ lon: s.lon, lat: s.lat, z: 9 }); setSel({ kind: "substations", p: { id: s.bus_id, name: s.name, kv: s.kv, country: s.country }, at: { lng: s.lon, lat: s.lat } }); }} />
         <div className="mt-3 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-faint"><Layers className="h-3.5 w-3.5" />Layers<span className="ml-auto normal-case tracking-normal font-normal">hover a number for its definition</span></div>
         {GRID_LAYERS.map((g) => (
@@ -289,11 +289,11 @@ function MapTab({ grid, conn, outage, setConn, setOutage }: { grid?: Grid; conn:
         {show.dataCentres && dcs.data && !dcs.data.available && <p className="mt-2 text-[10.5px] text-faint">Data centres: {dcs.data.note}</p>}
         {grid && <p className="mt-3 text-[10px] leading-snug text-faint">{grid.source.attribution} Data as of {grid.source.as_of}. Coordinates follow the ENTSO-E map and are indicative.</p>}
       </aside>
-      <div className="relative min-w-0 flex-1">
+      <div className="relative order-1 h-[62vh] min-w-0 flex-none md:order-none md:h-auto md:flex-1">
         <InfraMap data={data} show={show} fuels={fuels} impact={impact} prices={prices} center={center}
           onSelect={(kind, p, at) => setSel({ kind, p, at })} onMapClick={(at) => setSel({ kind: "point", p: {}, at })} />
         {(conn || outage) && (
-          <div className="absolute left-3 top-3 max-w-[420px] rounded-lg border border-line-strong bg-panel/95 p-3 text-[12px] shadow-xl">
+          <div className="absolute left-2 right-2 top-2 rounded-lg border border-line-strong bg-panel/95 p-3 text-[12px] shadow-xl md:left-3 md:right-auto md:top-3 md:max-w-[420px]">
             <div className="flex items-start gap-2">
               <Activity className="mt-0.5 h-4 w-4 text-accent" />
               <div className="min-w-0 flex-1">
@@ -367,13 +367,13 @@ function AssetPanel({ sel, onClose, setConn, setOutage }: { sel: { kind: string;
   }
 
   return (
-    <aside className="w-[330px] shrink-0 overflow-y-auto border-l border-line bg-panel p-3.5 text-[12.5px]">
+    <aside className="shrink-0 overflow-y-auto bg-panel p-3.5 text-[12.5px] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-[45] max-md:max-h-[45vh] max-md:rounded-t-xl max-md:border-t max-md:border-line-strong max-md:pb-[max(0.875rem,env(safe-area-inset-bottom))] max-md:shadow-2xl md:w-[330px] md:border-l md:border-line">
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="text-[10.5px] uppercase tracking-wide text-faint">{{ substations: "Substation", lines: "Transmission line", links: "HVDC link", plants: "Power plant", projects: "Grid project", events: "Event", tyndp: "TYNDP project", companies: "Company", "data-centres": "Data centre", consumers: "Large consumer", point: "Location" }[sel.kind] ?? sel.kind}</div>
           <div className="text-[14px] font-semibold leading-snug">{title}</div>
         </div>
-        <button aria-label="Close" onClick={onClose} className="text-faint hover:text-fg"><X className="h-4 w-4" /></button>
+        <button aria-label="Close" onClick={onClose} className="text-faint hover:text-fg max-md:-m-2 max-md:p-2"><X className="h-4 w-4 max-md:h-5 max-md:w-5" /></button>
       </div>
       <div className="flex flex-wrap gap-1">
         {p.operator && <Badge tone="accent">{String(p.operator)} · Elia Group</Badge>}
