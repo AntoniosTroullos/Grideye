@@ -11,7 +11,7 @@ from ..auth.service import get_principal
 from ..core.db import get_db
 from ..core.models import SimRequest
 from ..core.settings import get_settings
-from ..risk import builder, delay, radar, simulate, social, threat_brief, zonal
+from ..risk import builder, delay, demo_forecast, radar, simulate, social, threat_brief, zonal
 from .common import iso
 
 router = APIRouter(tags=["risk"])
@@ -37,6 +37,13 @@ def risk_threat_brief(hours: int = 48, lang: str = "en", p: Principal = Depends(
     p.require("events:read")
     b = threat_brief.build(db, p.org_id, max(6, min(hours, 24 * 14)), lang)
     return b | {"text": threat_brief.to_text(b)}
+
+
+@router.get("/risk/demo-forecast")
+def risk_demo_forecast(days: int = 7, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """7-day demonstration agenda near the Brussels and Berlin offices, scored 0-3 for relevance to Elia (demo-forecast-v1)."""
+    p.require("events:read")
+    return demo_forecast.forecast(db, p.org_id, max(1, min(days, 14)))
 
 
 @router.get("/risk/social-pulse")

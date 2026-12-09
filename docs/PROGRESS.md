@@ -285,3 +285,7 @@ Scenarios no longer spread each country's demand equally over its substations.
 ## Case tracking (2026-12-09)
 
 - `/v1/cases` (list, auto-attach by keyword), `/v1/cases/{id}` (timeline), `POST /v1/cases`, `PATCH /v1/cases/{id}`, `POST /v1/cases/{id}/events`; page `/cases` ("Case Tracking"), and "Open case" on every threat-brief item. Migration 0008 adds `security_cases` and `security_case_events`. Four starter watch cases (Ventilus, Boucle du Hainaut, attacks on grid assets in Germany, drones near Belgian energy sites) are created on first view.
+
+## Demonstration forecast (2026-12-09)
+
+- `GET /v1/risk/demo-forecast?days=7` and page `/demonstrations` ("Demonstration Forecast"): per-day strip and agenda near Elia HQ and 50Hertz HQ. Berlin from the police assembly list (JSON export, HTML table fallback; snapshot every 6 h from `/v1/internal/refresh` or `/v1/internal/berlin-assemblies`), Brussels from news announcements with dates (EN/NL/FR/DE date parsing).

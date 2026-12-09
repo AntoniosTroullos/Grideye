@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity, Bell, BookOpen, Building2, CalendarDays, ChevronsLeft, ChevronsRight, FileText, Gauge, Globe2, Landmark, LayoutDashboard,
+  Activity, Bell, CalendarClock, BookOpen, Building2, CalendarDays, ChevronsLeft, ChevronsRight, FileText, Gauge, Globe2, Landmark, LayoutDashboard,
   FolderOpen, Lightbulb, LogOut, Menu, Network, Newspaper, Radar, Search, Settings, ShieldAlert, Sparkles, Target, TrendingUp, Users, FolderKanban, X, Zap,
 } from "lucide-react";
 import { api, useAction, useApi } from "@/lib/api";
@@ -21,6 +21,7 @@ export const NAV = [
   { href: "/", label: "Home", icon: LayoutDashboard },
   { href: "/threat-brief", label: "Daily Threat Brief", icon: Newspaper },
   { href: "/cases", label: "Case Tracking", icon: FolderOpen },
+  { href: "/demonstrations", label: "Demonstration Forecast", icon: CalendarClock },
   { href: "/risk", label: "Project Risk Radar", icon: Gauge },
   { href: "/scenario-builder", label: "Scenario Builder", icon: Zap },
   { href: "/market", label: "Market Intelligence", icon: Radar },

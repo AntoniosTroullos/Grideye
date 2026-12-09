@@ -254,6 +254,17 @@ def refresh_data_centres(db: Session = Depends(get_db)):
     return {"refreshed": True, "status": r.status, "points": r.points, "error": r.error}
 
 
+@router.get("/internal/berlin-assemblies")
+def refresh_berlin_assemblies(db: Session = Depends(get_db)):
+    """Snapshot the Berlin police assembly list (every 6 h; does nothing while fresh). No credentials, like /internal/refresh."""
+    from ..risk import demo_forecast
+
+    if not demo_forecast.berlin_due(db):
+        return {"refreshed": False, "detail": "Snapshot is fresh; it refreshes every 6 hours."}
+    r = demo_forecast.refresh_berlin(db)
+    return {"refreshed": True, "status": r.status, "rows": r.points, "error": r.error}
+
+
 @router.get("/internal/refresh")
 def public_refresh(db: Session = Depends(get_db)):
     """Refresh public data (market series, live news sources) without credentials, each on its own interval (market every 25 min, feeds as often as their sources publish).
@@ -289,6 +300,12 @@ def public_refresh(db: Session = Depends(get_db)):
         if data_centres.due(db) and time.monotonic() - started < 10 else None
     if dc_run:
         feed_out = [*feed_out, {"feed": data_centres.SOURCE, "status": dc_run.status, "points": dc_run.points, "error": dc_run.error}]
+    from ..risk import demo_forecast
+
+    # Berlin police assembly list for the 7-day demonstration forecast: a snapshot every 6 hours, each one kept.
+    if demo_forecast.berlin_due(db) and time.monotonic() - started < 15:
+        br = demo_forecast.refresh_berlin(db)
+        feed_out = [*feed_out, {"feed": demo_forecast.BERLIN_SOURCE, "status": br.status, "points": br.points, "error": br.error}]
     out: list[dict] = []
     noise_stats: dict = {}
     for org in db.scalars(select(Organization)):
