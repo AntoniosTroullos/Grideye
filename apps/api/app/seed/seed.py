@@ -208,6 +208,16 @@ TED_TERMS = ("TED (Tenders Electronic Daily), EU Publications Office: public pro
 #: Grid-equipment tenders and awards: power cables, transformers, switchgear and power-line works, buyers in BE, DE, NL, FR.
 TED_GRID_QUERY = "classification-cpv IN (31321000 31170000 31214000 45231400) AND organisation-country-buyer IN (BEL DEU NLD FRA)"
 #: Further primary sources from the data-source catalogue (Dec 2026): (key, name, publisher, category, adapter, url, trust tier, minutes, terms).
+NEWS_TERMS = ("Public news feed published by the outlet for syndication: headline, summary and link only; the article stays on the "
+              "outlet's site. Read at most every 30 minutes.")
+#: General news feeds for the daily threat brief (threat-brief-v1). GDELT rate-limits cloud IPs, so these carry the
+#: security, protest and geopolitics news for Brussels and Berlin directly. The brief's section rules pick what matters.
+BRIEF_NEWS_FEEDS = [
+    ("brusselstimes-news", "The Brussels Times (Belgium news)", "The Brussels Times", "news", "rss", "https://www.brusselstimes.com/feed", 2, 30, NEWS_TERMS),
+    ("politico-europe", "POLITICO Europe", "POLITICO Europe", "news", "rss", "https://www.politico.eu/feed/", 2, 30, NEWS_TERMS),
+    ("rbb24-news", "rbb24 (Berlin and Brandenburg news)", "rbb24", "news", "rss", "https://www.rbb24.de/aktuell/index.xml/feed=rss.xml", 2, 30, NEWS_TERMS),
+    ("vrt-nws", "VRT NWS (Flemish public broadcaster)", "VRT NWS", "news", "rss", "https://www.vrt.be/vrtnws/nl.rss.articles.xml", 2, 30, NEWS_TERMS),
+]
 CATALOGUE_SOURCES = [
     ("ted-grid-equipment", "EU tenders and awards: grid equipment (TED)", "EU Publications Office (TED)", "procurement", "ted", TED_GRID_QUERY, 1, 360, TED_TERMS),
     ("creg-publications", "CREG publications (federal regulator)", "CREG", "regulator", "press_page", "https://www.creg.be/en/publications", 1, 180, PRESS_TERMS),
@@ -297,7 +307,7 @@ def sync_reference(db: Session) -> dict:
                 db.add(Source(org_id=org.id, key=key, name=name, publisher=pub, category=cat, adapter="press_page", url=url, trust_tier=1, is_active=off is None,
                               fetch_interval_minutes=60, terms_note=note, data_origin="live"))
                 stats["sources_added"] += 1
-        for key, name, pub, cat, adapter, url, tier, minutes, terms in CATALOGUE_SOURCES:
+        for key, name, pub, cat, adapter, url, tier, minutes, terms in CATALOGUE_SOURCES + BRIEF_NEWS_FEEDS:
             if key in sources:
                 sources[key].url, sources[key].name, sources[key].adapter = url, name, adapter
                 if adapter == "gdelt":
