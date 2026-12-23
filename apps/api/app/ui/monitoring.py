@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
@@ -14,28 +16,44 @@ from ..risk.event_alerts import HAZARD_ACTIONS, THRESHOLD
 from .events import iso, origin
 from .ids import encode
 
+log = logging.getLogger(__name__)
+
 LOG_PAGE_SIZE = 50
 #: Channels that a person can switch off. The in-app message is always stored (alerts/engine.py).
 SWITCHES = ("web_push", "email", "sms")
 
 
-def weather(db: Session, fetcher=None) -> dict:
-    """The weather hazards of the next 72 h (grid-hazards-v1): a rule-based chance from the forecast, not an observation."""
+def _europe_forecast() -> list[dict]:
+    return hz.fetch_forecast(regions=hz.EUROPE_POINTS)
+
+
+def weather(db: Session, fetcher=None, europe_fetcher=None) -> dict:
+    """The weather hazards of the next 72 h (grid-hazards-v1): a rule-based chance from the forecast, not an observation.
+
+    The regions of the Elia Group have every warning. The rest of Europe (europe-v1) has only the strong ones, as context on the map:
+    never a pop-up, and no first actions, because the actions are those of the Elia Group."""
     now = utcnow()
     base = {"version": hz.VERSION, "dataOrigin": "model", "sources": ["Open-Meteo hourly forecast"]}
     try:
         rows = hz.weather_hazards((fetcher or hz.fetch_forecast)(), now)
     except Exception:  # the forecast is optional: the page says that it is not there
         return base | {"generatedAt": None, "status": "not_run", "items": []}
+    try:
+        europe = hz.weather_hazards((europe_fetcher or _europe_forecast)(), now, hz.EUROPE_POINTS)
+        rows += [h | {"context": True} for h in europe if h["pct"] >= hz.EUROPE_WARN_PCT]
+    except Exception as e:  # the Elia Group forecast is there: show it, and say what is missing
+        log.warning("Weather forecast for the rest of Europe not available: %s", type(e).__name__)
+        base["sources"] = [*base["sources"], "Rest of Europe: not available now"]
     items = []
     for h in rows:
-        act = h["pct"] >= THRESHOLD
+        context = h.get("context", False)
+        act = h["pct"] >= THRESHOLD and not context
         items.append({
             "id": h["id"], "kind": h["kind"], "label": h["label"], "place": h["region"]["name"], "country": h["region"]["country"], "lat": h["region"]["lat"],
             "lon": h["region"]["lon"], "day": f"{h['peak_at']:%Y-%m-%d}", "pct": h["pct"], "models": {}, "validation": "unconfirmed",
             "show": "popup" if act else "map",
             "sop": {"level": "Act" if act else "Prepare", "ruleId": hz.VERSION, "rule": "; ".join(f"{f['factor']} {f['value']}: {f['effect']}" for f in h["factors"]),
-                    "firstActions": HAZARD_ACTIONS.get(h["kind"], [])}})
+                    "firstActions": [] if context else HAZARD_ACTIONS.get(h["kind"], [])}})
     return base | {"generatedAt": iso(now), "status": "ok", "items": items}
 
 

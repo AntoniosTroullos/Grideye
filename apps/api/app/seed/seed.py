@@ -150,6 +150,14 @@ GDELT_GLOBAL_OUTAGES_QUERY = ('(blackout OR "power outage" OR "power outages" OR
                               'OR "without power" OR "without electricity") sourcelang:english')
 GDELT_GLOBAL_WEATHER_QUERY = ('(storm OR hurricane OR typhoon OR cyclone OR wildfire OR heatwave OR flooding OR "ice storm" OR earthquake) '
                               '("power grid" OR "power lines" OR substation OR "without power" OR "power outages" OR "electricity supply" OR utility) sourcelang:english')
+# The rest of Europe (europe-v1): the worldwide queries return mostly US news, so the outlets of the other European countries have
+# their own two. English only, because the event rules read EN, NL, FR and DE.
+_EUROPE_GRID_NEWS = ('(blackout OR "power outage" OR "power cut" OR sabotage OR drone OR cyberattack OR explosion OR storm) '
+                     '("power grid" OR substation OR "power line" OR "power plant" OR interconnector OR electricity) sourcelang:english ')
+GDELT_EUROPE_NW_QUERY = _EUROPE_GRID_NEWS + ('(sourcecountry:unitedkingdom OR sourcecountry:ireland OR sourcecountry:norway OR sourcecountry:sweden OR sourcecountry:finland '
+                                             'OR sourcecountry:denmark OR sourcecountry:estonia OR sourcecountry:latvia OR sourcecountry:lithuania OR sourcecountry:poland)')
+GDELT_EUROPE_SE_QUERY = _EUROPE_GRID_NEWS + ('(sourcecountry:spain OR sourcecountry:portugal OR sourcecountry:italy OR sourcecountry:greece OR sourcecountry:romania OR sourcecountry:bulgaria '
+                                             'OR sourcecountry:hungary OR sourcecountry:croatia OR sourcecountry:serbia OR sourcecountry:ukraine)')
 # Daily threat brief (threat-brief-v2) and the demonstration forecast: one query per analyst section, BE and DE first.
 GDELT_DIRECT_ACTION_QUERY = ('(Linksextremisten OR linksextrem OR "far-left" OR anarchist OR anarchists OR Bekennerschreiben OR "claimed responsibility" '
                              'OR Brandanschlag OR sabotage OR "Extinction Rebellion" OR "Code Rouge" OR "Letzte Generation") '
@@ -177,6 +185,8 @@ GDELT_SOURCES = [
     ("gdelt-global-grid-threats", "GDELT: attacks, sabotage, drones and cyber incidents on power grids worldwide", GDELT_GLOBAL_THREATS_QUERY),
     ("gdelt-global-outages", "GDELT: blackouts and large power outages worldwide", GDELT_GLOBAL_OUTAGES_QUERY),
     ("gdelt-global-weather", "GDELT: storms, wildfires and other extreme weather hitting power grids worldwide", GDELT_GLOBAL_WEATHER_QUERY),
+    ("gdelt-europe-north-west", "GDELT: grid outages, attacks and storms in the British Isles, the Nordics, the Baltics and Poland", GDELT_EUROPE_NW_QUERY),
+    ("gdelt-europe-south-east", "GDELT: grid outages, attacks and storms in southern and south-eastern Europe", GDELT_EUROPE_SE_QUERY),
     ("gdelt-brief-direct-action", "GDELT: far-left extremism, sabotage and direct action (BE, DE, NL)", GDELT_DIRECT_ACTION_QUERY),
     ("gdelt-brief-hybrid", "GDELT: drones, spy ships, subsea cables, cyber and espionage around BE and DE", GDELT_HYBRID_QUERY),
     ("gdelt-brief-geopolitics", "GDELT: war and geopolitics affecting security in Belgium and Germany", GDELT_GEOPOLITICS_QUERY),

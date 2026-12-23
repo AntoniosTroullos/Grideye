@@ -116,6 +116,17 @@ def test_queries_cover_zones_and_be_borders():
     assert q.params["Out_Domain"] == "10YBE----------2" and q.params["In_Domain"] == "10YGB----------A"
 
 
+def test_queries_cover_the_rest_of_europe_for_the_next_days_only():
+    qs = {q.label: q for q in entsoe.queries(NOW, NOW + timedelta(days=30))}
+    assert len({eic for _, eic in entsoe.EUROPE_ZONES}) == len(entsoe.EUROPE_ZONES)
+    assert not {eic for _, eic in entsoe.EUROPE_ZONES} & set(entsoe.BIDDING_ZONES.values())
+    spain = qs["A80:ES:10YES-REE------0"]
+    assert spain.params["periodEnd"] == f"{NOW + timedelta(days=3):%Y%m%d%H%M}"
+    assert qs["A80:BE"].params["periodEnd"] == f"{NOW + timedelta(days=30):%Y%m%d%H%M}"  # the home zones keep the whole period
+    # The zones of one country give the same country code: it is the key to the plants of the map.
+    assert {entsoe.EIC_TO_ZONE[eic] for cc, eic in entsoe.EUROPE_ZONES if cc == "NO"} == {"NO"}
+
+
 def test_fetch_all_needs_a_token(monkeypatch):
     import pytest
 

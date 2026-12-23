@@ -1,4 +1,4 @@
-"""News noise filter (``noise-v1``): a small logistic-regression text classifier per organization.
+"""News noise filter (``noise-v2``): a small logistic-regression text classifier per organization.
 
 Why a model and not only rules: live feeds bring hundreds of items a day, most of them about other markets.
 Rules (``scoring-v1`` relevance) catch the obvious cases; the model learns which words separate what the
@@ -28,9 +28,10 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..core.clock import utcnow
 from ..core.models import Event, EventFeedback, MlModel
+from ..intel.geo import EUROPE
 from ..strategy.profile import SECTIONS
 
-VERSION = "noise-v1"
+VERSION = "noise-v2"  # v2: all of Europe is home geography (europe-v1)
 KEY = "noise"
 DIM = 1 << 18
 THRESHOLD = 0.6
@@ -75,7 +76,9 @@ def _strategy_hit(e: Event) -> bool:
 
 _HOME = re.compile(r"\b(belgi\w*|german\w*|netherlands|dutch|france|french|luxembourg\w*|uk|britain|british|england|scotland|north sea|baltic|"
                    r"europe\w*|eu|elia|50hertz|entso-e|acer|brussels|berlin|flanders|wallonia|denmark|danish|norw\w*|nordic\w*|poland|polish|"
-                   r"austria\w*|switzerland|swiss|ireland|irish|spain|spanish|ital\w*|portugal|sweden|swedish|finland|czech\w*)\b")
+                   r"austria\w*|switzerland|swiss|ireland|irish|spain|spanish|ital\w*|portug\w*|sweden|swedish|finland|finnish|czech\w*|"
+                   r"greece|greek|romania\w*|bulgaria\w*|hungar\w*|slovak\w*|sloveni\w*|croatia\w*|serbia\w*|bosnia\w*|montenegr\w*|macedonia\w*|"
+                   r"albania\w*|kosovo|estonia\w*|latvia\w*|lithuania\w*|ukrain\w*|moldova\w*|iceland\w*|malta|cyprus|balkans?|iberia\w*)\b")
 _FAR = re.compile(r"\b(australia\w*|queensland|new south wales|nem|india\w*|china|chinese|japan\w*|philippine\w*|korea\w*|vietnam\w*|indonesia\w*|"
                   r"u\.s\.|usa|america\w*|texas|california\w*|los angeles|new york|maharashtra|ercot|caiso|pjm|canad\w*|chile\w*|brazil\w*|mexic\w*|south africa\w*|"
                   r"saudi|uae|emirates|egypt\w*|kenya\w*|nigeria\w*|pakistan\w*|taiwan\w*|thailand|malaysia\w*|new zealand)\b")
@@ -86,7 +89,9 @@ def geography(e: Event) -> str:
     t = _text(e).lower()
     if _HOME.search(t):
         return "home"
-    return "far" if _FAR.search(t) else "none"
+    if _FAR.search(t):
+        return "far"
+    return "home" if e.country in EUROPE else "none"  # "Fire at Thessaloniki substation" names a city only
 
 
 def weak_label(e: Event) -> int | None:

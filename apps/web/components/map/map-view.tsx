@@ -151,6 +151,18 @@ const mw = (value: unknown): string => `${formatCount(Math.round(Number(value ??
 const OSM_GRID = "OpenStreetMap (ODbL) · PyPSA-Eur";
 const OSM_TILES = "OpenStreetMap (ODbL) · OpenInfraMap";
 const GRIDKIT = "GridKit extract of the ENTSO-E grid map (reference data)";
+/** The lines, stations and cables outside Central Europe (`src: gridkit`, grid-layers-v4). */
+const GRIDKIT_EUROPE =
+  "GridKit extract of the ENTSO-E grid map (CC BY 4.0), state of 2022. The route is indicative.";
+/** The source of a feature of the Europe layers. */
+const gridSource = (p: Props): string => (p.src === "gridkit" ? GRIDKIT_EUROPE : OSM_GRID);
+/** The rating of a line. The ENTSO-E map gives the circuits, not the MVA. */
+function rating(p: Props): string {
+  const circuits = `${text(p.circuits, "1")} circuit${Number(p.circuits ?? 1) === 1 ? "" : "s"}`;
+  return p.mva == null
+    ? `Not given, ${circuits}`
+    : `${formatCount(Math.round(Number(p.mva)))} MVA, ${circuits}`;
+}
 /** The grid that a simulation draws: the grid model of the engine (`ptdf-gridkit-v1`). */
 const MODEL_GRID_ATTRIBUTION = "Simulation grid: GridKit extract of the ENTSO-E map (CC BY 4.0)";
 
@@ -226,7 +238,7 @@ function inspectGrid(layerId: string, p: Props): InspectedAsset | null {
         { label: "Capacity", value: mw(p.mw) },
         { label: "Grid operator", value: text(p.tso, text(p.country, "Not given")) },
       ],
-      source: "powerplantmatching (fleet-ppm-v1)",
+      source: "powerplantmatching (CC BY 4.0), reference data",
     };
   }
 
@@ -261,7 +273,7 @@ function inspectGrid(layerId: string, p: Props): InspectedAsset | null {
         { label: "Voltage", value: `${text(p.kv)} kV` },
         { label: "Operator", value: text(p.tso, text(p.country, "Not given")) },
       ],
-      source: OSM_GRID,
+      source: gridSource(p),
     };
   }
 
@@ -274,7 +286,7 @@ function inspectGrid(layerId: string, p: Props): InspectedAsset | null {
         { label: "Length", value: `${text(p.km, "?")} km` },
         { label: "Operators", value: text(p.operators, "Not given") },
       ],
-      source: OSM_GRID,
+      source: gridSource(p),
     };
   }
   if (layerId === eu.projects) {
@@ -302,13 +314,10 @@ function inspectGrid(layerId: string, p: Props): InspectedAsset | null {
       name: from && to ? `${from} – ${to}` : "Transmission line",
       facts: [
         { label: "Operator", value: text(p.tso, text(p.countries, "Not given")) },
-        {
-          label: "Rating",
-          value: `${formatCount(Math.round(Number(p.mva ?? 0)))} MVA, ${text(p.circuits, "1")} circuit${Number(p.circuits ?? 1) === 1 ? "" : "s"}`,
-        },
+        { label: "Rating", value: rating(p) },
         { label: "Length", value: `${text(p.km, "?")} km` },
       ],
-      source: OSM_GRID,
+      source: gridSource(p),
     };
   }
   if (layerId === be.lines380 || layerId === be.lines220 || layerId === be.planned) {

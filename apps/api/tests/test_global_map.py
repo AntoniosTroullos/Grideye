@@ -73,3 +73,18 @@ def test_a_city_in_another_unnamed_country_is_context_not_the_place():
     assert geo.locate("Russian airstrikes in Ukraine: Zaporizhzhia substation hit")["region"] == "Zaporizhzhia"
     cr = geo.locate("Costa Rica study on energy communities, presented in Barcelona")
     assert (cr["country"], cr["geo_precision"]) == ("CR", "country")
+
+
+def test_every_country_of_the_european_map_is_in_the_gazetteer():
+    assert geo.EUROPE <= set(geo.COUNTRIES)
+    for text, cc in (("Storm cuts power in Montenegro", "ME"), ("Fire at Thessaloniki substation", "GR"), ("Outage in Skopje", "MK"), ("Narva power line cut", "EE")):
+        assert geo.locate(text)["country"] == cc
+
+
+def test_news_from_the_rest_of_europe_is_not_distant_news():
+    from app.ml import noise
+
+    for word in ("Greece", "Romanian", "Hungary", "Serbia", "Ukraine", "Lithuanian", "Croatia"):
+        assert noise._HOME.search(word.lower()), word
+    assert noise.geography(Event(title="Fire at Thessaloniki substation", summary="", country="GR")) == "home"
+    assert noise.geography(Event(title="Fire at Lagos substation", summary="", country="NG")) != "home"

@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import re
 from datetime import timedelta
+from functools import lru_cache
 from uuid import uuid4
 
 from pydantic import ValidationError
@@ -17,6 +18,7 @@ from sqlalchemy import and_, cast, desc, func, or_, select
 from sqlalchemy.dialects.postgresql import JSONPATH
 from sqlalchemy.orm import Session, defer
 
+from engine.grid.network import network
 from engine.grid.places import resolve_place
 from engine.report import api as report_api
 from engine.scenario import api as scenario_api
@@ -27,6 +29,7 @@ from engine.version import ENGINE_VERSION
 from ..auth.access import Principal
 from ..core.clock import utcnow
 from ..core.models import EngineRun, Event, MarketObservation
+from ..intel import geo
 from ..reference.grid_projects import PROJECTS
 from .events import KIND_OF_TYPE, PRECISION, _sources, categories, get_event, iso
 from .ids import encode
@@ -103,18 +106,35 @@ def grid_context(db: Session) -> tuple[GridContext, list[str], str | None]:
 # ------------------------------------------------------------------------------------- drafts and checks
 
 
+#: The map covers all of Europe (europe-v1), the load flow does not: say so, and do not only say that there is no scenario.
+OUTSIDE_MODEL = ("{place} is outside the grid model, so there is no load flow for it. The model has Belgium, Germany, the Netherlands, Luxembourg, France, Switzerland, "
+                 "Austria, Czechia, western Poland and western Denmark. Name an asset or a place in one of these countries.")
+
+
+@lru_cache(maxsize=1)
+def _model_countries() -> frozenset[str]:
+    """The countries that have a substation in the synchronous model of the engine."""
+    net = network()
+    return frozenset(c for b in net.bus_ids if (c := net.buses[b]["country"]))
+
+
 def draft(db: Session, p: Principal, text: str | None, event_id: str | None) -> dict | None:
     """Rule drafts for a request, an event, or both. None: no such event."""
     text = _digits(text or "")
-    context, note = None, None
+    context, note, context_country = None, None, None
     if event_id:
         e = get_event(db, p, event_id)
         if e is None:
             return None
         context, note = event_context(e)
+        context_country = e.country
     answer = _call(lambda: scenario_api.draft(scenario_api.ScenarioDraftRequest(text=text or None, event=context, projects=projects(), limit=DRAFT_LIMIT)))
     if not answer.proposals and context is None:
         answer = _draft_at_place(text) or answer
+    if not answer.proposals:
+        country = context_country if event_id else geo.locate(text)["country"]
+        if country in geo.EUROPE - _model_countries():
+            answer = answer.model_copy(update={"note": OUTSIDE_MODEL.format(place=geo.COUNTRIES[country][0])})
     return {"inputs": {"event": note, "loadCountries": []}, "draft": answer.model_dump(mode="json"), "drafter": {"by": "rules", "note": None}}
 
 

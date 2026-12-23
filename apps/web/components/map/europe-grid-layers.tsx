@@ -1,8 +1,10 @@
 "use client";
 
-// The grid around Belgium (grid-layers-v1) and the events on the map, in the style of palette.ts
-// (map-style-v2). The grid is static GeoJSON in public/grid, built by scripts/build-grid-layers.mjs from
-// the PyPSA-Eur OSM network (grid-osm-v1, ODbL) and the powerplantmatching fleet (fleet-ppm-v1).
+// The grid of Europe outside Belgium (grid-layers-v4) and the events on the map, in the style of
+// palette.ts (map-style-v2). The grid is static GeoJSON in public/grid. Central Europe is the PyPSA-Eur
+// OSM network (grid-osm-v1, ODbL) and the powerplantmatching fleet (fleet-ppm-v1). The rest of Europe is
+// the GridKit extract of the ENTSO-E map and powerplantmatching (scripts/build_europe_grid.py): those
+// features have a `src`, and their routes are indicative.
 // Belgium itself stays on the Belgium layers (Elia data), so these files skip it, except the lines across
 // the border. Blue is Elia Group: the 50Hertz grid, the lines to Belgium and the three HVDC links of the
 // group (Nemo Link, ALEGrO, Kontek). Grey is every other operator.
@@ -24,7 +26,7 @@ import {
 } from "./palette";
 
 export const EUROPE_GRID_ATTRIBUTION =
-  "Grid: © OpenStreetMap contributors (ODbL), PyPSA-Eur, OpenInfraMap · Plants: powerplantmatching";
+  "Grid: © OpenStreetMap (ODbL), PyPSA-Eur, OpenInfraMap, GridKit/ENTSO-E · powerplantmatching, GeoNames (CC BY 4.0)";
 
 /** The fuel of a plant in words, for the panel of a plant. The map has one plant colour. */
 export const FUEL_LABELS: Record<string, string> = {
@@ -62,6 +64,12 @@ const isTrue = (key: string): ExpressionSpecification => ["==", ["get", key], tr
 const isNot = (key: string): ExpressionSpecification => ["!=", ["get", key], true];
 const is220: ExpressionSpecification = ["==", ["get", "kv"], 220];
 const not220: ExpressionSpecification = ["!=", ["get", "kv"], 220];
+/** 220 kV is the main grid of Ireland and Iceland, so it shows from the first zoom, as 380 kV does. */
+const backbone: ExpressionSpecification = [
+  "any",
+  not220,
+  ["in", ["get", "countries"], ["literal", ["IE", "IS"]]],
+];
 const ROUND = { "line-cap": "round", "line-join": "round" } as const;
 
 /**
@@ -108,7 +116,7 @@ export function EuropeGridLayers({
           type="line"
           beforeId={SLOT.partner}
           minzoom={6}
-          filter={["all", is220, isNot("elia_group")]}
+          filter={["all", ["!", backbone], isNot("elia_group")]}
           layout={{ ...ROUND, visibility: acPartner }}
           paint={{ "line-color": color.partner, "line-width": LINE_WIDTH.partner220 }}
         />
@@ -116,7 +124,7 @@ export function EuropeGridLayers({
           id={EUROPE_LAYER_IDS.partner380}
           type="line"
           beforeId={SLOT.partner}
-          filter={["all", not220, isNot("elia_group")]}
+          filter={["all", backbone, isNot("elia_group")]}
           layout={{ ...ROUND, visibility: acPartner }}
           paint={{ "line-color": color.partner, "line-width": LINE_WIDTH.partner380 }}
         />

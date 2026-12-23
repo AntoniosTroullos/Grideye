@@ -6,6 +6,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import select
 
 from app.core.clock import utcnow
 from app.core.models import Event, GridOutage, SourceDocument
@@ -139,13 +140,45 @@ def test_weather_is_a_model_and_a_failed_forecast_is_said(db):
     calm = {"time": [hour], "temperature_2m": [10], "relative_humidity_2m": [60], "wind_speed_10m": [3], "wind_gusts_10m": [5], "precipitation": [0], "snowfall": [0]}
     fc = [{"hourly": dict(calm)} for _ in hz.REGIONS]
     fc[0]["hourly"]["wind_gusts_10m"], fc[1]["hourly"]["wind_gusts_10m"] = [31], [21]
-    out = monitoring.weather(db, lambda: fc)
+    out = monitoring.weather(db, lambda: fc, list)
     assert out["dataOrigin"] == "model" and [(i["kind"], i["show"], i["pct"]) for i in out["items"]] == [("storm", "popup", 80), ("storm", "map", 30)]
 
     def fail():
         raise RuntimeError("no network")
 
     assert monitoring.weather(db, fail)["status"] == "not_run"
+
+    # The rest of Europe is context: strong warnings only, never a pop-up and no actions of the Elia Group.
+    europe = [{"hourly": dict(calm)} for _ in hz.EUROPE_POINTS]
+    europe[0]["hourly"]["wind_gusts_10m"], europe[1]["hourly"]["wind_gusts_10m"] = [31], [26]
+    out = monitoring.weather(db, lambda: fc, lambda: europe)
+    context = [i for i in out["items"] if i["place"] == hz.EUROPE_POINTS[0]["name"]]
+    assert len(out["items"]) == 3 and [(i["show"], i["pct"], i["sop"]["level"], i["sop"]["firstActions"]) for i in context] == [("map", 80, "Prepare", [])]
+    # Without the European forecast the Elia Group warnings stay, and the answer says what is missing.
+    out = monitoring.weather(db, lambda: fc, fail)
+    assert out["status"] == "ok" and len(out["items"]) == 2 and any("Rest of Europe" in s for s in out["sources"])
+
+
+def test_map_shows_european_grid_incidents_as_context(client, pieter, db):
+    org = db.scalar(select(Event.org_id).limit(1))
+    base = {"org_id": org, "summary": "", "data_origin": "live", "first_published_at": utcnow(), "priority": "P3", "is_noise": False, "geo_precision": "city"}
+    spain = Event(title="Fire at Madrid substation", event_type="grid_incident", country="ES", lat=40.42, lon=-3.70, **base)
+    texas = Event(title="Texas grid fails", event_type="grid_incident", country="US", lat=31.0, lon=-99.0, **base)
+    tariff = Event(title="Spanish tariff paper", event_type="regulatory", country="ES", lat=40.42, lon=-3.70, **base)
+    db.add_all([spain, texas, tariff])
+    db.commit()
+    try:
+        shown = {x["id"]: x for x in _get(client, "events/map", pieter)["items"]}
+        assert ids.encode("event", spain.id) in shown and shown[ids.encode("event", spain.id)]["relevance"] == 1
+        assert not {ids.encode("event", texas.id), ids.encode("event", tariff.id)} & set(shown)
+        # The map covers Spain, the load flow does not: the draft says so.
+        r = client.post("/v1/ui/scenarios/draft", json={"eventId": ids.encode("event", spain.id)}, headers=pieter)
+        assert r.status_code == 200, r.text
+        assert r.json()["draft"]["proposals"] == [] and r.json()["draft"]["note"].startswith("Spain is outside the grid model")
+    finally:
+        for e in (spain, texas, tariff):
+            db.delete(e)
+        db.commit()
 
 
 def test_channel_switch_and_log_are_personal(client, pieter, as_user):

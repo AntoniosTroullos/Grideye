@@ -35,7 +35,7 @@ function MapLoading() {
   );
 }
 
-/** The three views of the map: the camera moves to the area. */
+/** The views of the map: the camera moves to the area. */
 const VIEWS: { kind: CameraTarget["kind"]; label: string; title: string }[] = [
   { kind: "belgium", label: "Belgium", title: "Show Belgium (Elia)" },
   {
@@ -43,7 +43,8 @@ const VIEWS: { kind: CameraTarget["kind"]; label: string; title: string }[] = [
     label: "Elia Group",
     title: "Show Belgium and the 50Hertz area in Germany",
   },
-  { kind: "central_europe", label: "Europe", title: "Show the grid of Central Europe" },
+  { kind: "central_europe", label: "Central Europe", title: "Show the grid of Central Europe" },
+  { kind: "europe", label: "Europe", title: "Show the grid of all of Europe" },
 ];
 
 const MapView = dynamic(() => import("./map-view"), { ssr: false, loading: MapLoading });
@@ -169,7 +170,7 @@ export function MapShell() {
           <MapLoading />
         )}
 
-        {/* Top left: the scenario of the map, and the three views */}
+        {/* Top left: the scenario of the map, and the views */}
         <div
           style={{ left: `calc(${cover} + 0.75rem)` }}
           className="absolute top-3 z-10 flex max-w-[calc(100%-var(--map-cover)-var(--sim-panel-w)-2.25rem)] flex-wrap items-center gap-1.5 rounded-lg border border-border-strong bg-card px-2 py-1.5 shadow-sm max-md:left-3 max-md:max-w-[calc(100%-1.5rem)]"

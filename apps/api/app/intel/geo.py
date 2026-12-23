@@ -56,6 +56,8 @@ COUNTRIES: dict[str, tuple[str, float, float, list[str]]] = {
     "BA": ("Bosnia and Herzegovina", 43.90, 17.70, ["bosnia"]),
     "AL": ("Albania", 41.10, 20.00, ["albanian"]),
     "XK": ("Kosovo", 42.60, 20.90, []),
+    "ME": ("Montenegro", 42.80, 19.20, ["montenegrin"]),
+    "MK": ("North Macedonia", 41.60, 21.70, []),
     "IS": ("Iceland", 64.90, -18.60, ["icelandic"]),
     "MT": ("Malta", 35.90, 14.40, ["maltese"]),
     "CY": ("Cyprus", 35.10, 33.40, ["cypriot"]),
@@ -173,6 +175,28 @@ CITIES: dict[str, tuple[str, float, float]] = {
     "lviv": ("UA", 49.84, 24.03), "dnipro": ("UA", 48.46, 35.05), "zaporizhzhia": ("UA", 47.84, 35.14), "moscow": ("RU", 55.76, 37.62),
     "st petersburg": ("RU", 59.93, 30.34), "kaliningrad": ("RU", 54.71, 20.51), "minsk": ("BY", 53.90, 27.56), "chisinau": ("MD", 47.01, 28.86), "istanbul": ("TR", 41.01, 28.98),
     "ankara": ("TR", 39.93, 32.86),
+    # All of Europe (europe-v1): the other capitals, and cities and grid sites that power news names. The same rule holds:
+    # a name that is also a common word or another place (Split, Bar, Cork, Bath, Vigo, Most, Varna, Brest, Derby) stays out.
+    "reykjavik": ("IS", 64.15, -21.94), "valletta": ("MT", 35.90, 14.51), "sarajevo": ("BA", 43.86, 18.41), "banja luka": ("BA", 44.77, 17.19),
+    "podgorica": ("ME", 42.44, 19.26), "skopje": ("MK", 42.00, 21.43), "tirana": ("AL", 41.33, 19.82), "pristina": ("XK", 42.66, 21.17), "bern": ("CH", 46.95, 7.45),
+    "lausanne": ("CH", 46.52, 6.63), "basel": ("CH", 47.56, 7.59), "graz": ("AT", 47.07, 15.44), "innsbruck": ("AT", 47.27, 11.39), "salzburg": ("AT", 47.80, 13.04),
+    "brno": ("CZ", 49.20, 16.61), "ostrava": ("CZ", 49.83, 18.28), "temelin": ("CZ", 49.18, 14.38), "dukovany": ("CZ", 49.09, 16.15), "kosice": ("SK", 48.72, 21.26),
+    "wroclaw": ("PL", 51.11, 17.04), "poznan": ("PL", 52.41, 16.93), "katowice": ("PL", 50.26, 19.02), "szczecin": ("PL", 53.43, 14.55), "belchatow": ("PL", 51.27, 19.33),
+    "debrecen": ("HU", 47.53, 21.63), "maribor": ("SI", 46.56, 15.65), "rijeka": ("HR", 45.33, 14.44), "dubrovnik": ("HR", 42.65, 18.09), "novi sad": ("RS", 45.25, 19.85),
+    "cluj": ("RO", 46.77, 23.60), "timisoara": ("RO", 45.75, 21.23), "constanta": ("RO", 44.18, 28.63), "cernavoda": ("RO", 44.32, 28.06), "plovdiv": ("BG", 42.14, 24.75),
+    "kozloduy": ("BG", 43.75, 23.77), "thessaloniki": ("GR", 40.64, 22.94), "heraklion": ("GR", 35.34, 25.14), "limassol": ("CY", 34.68, 33.04),
+    "bologna": ("IT", 44.49, 11.34), "genoa": ("IT", 44.41, 8.93), "palermo": ("IT", 38.12, 13.36), "catania": ("IT", 37.50, 15.09), "trieste": ("IT", 45.65, 13.78),
+    "cagliari": ("IT", 39.22, 9.12), "malaga": ("ES", 36.72, -4.42), "zaragoza": ("ES", 41.65, -0.89), "coimbra": ("PT", 40.21, -8.43),
+    "nantes": ("FR", 47.22, -1.55), "rennes": ("FR", 48.11, -1.68), "grenoble": ("FR", 45.19, 5.72), "montpellier": ("FR", 43.61, 3.88), "flamanville": ("FR", 49.54, -1.88),
+    "gravelines": ("FR", 50.99, 2.13), "cardiff": ("GB", 51.48, -3.18), "liverpool": ("GB", 53.41, -2.99), "sheffield": ("GB", 53.38, -1.47),
+    "sizewell": ("GB", 52.21, 1.62), "hinkley point": ("GB", 51.21, -3.13), "galway": ("IE", 53.27, -9.05), "limerick": ("IE", 52.66, -8.63),
+    "trondheim": ("NO", 63.43, 10.40), "stavanger": ("NO", 58.97, 5.73), "kristiansand": ("NO", 58.15, 8.00), "tromso": ("NO", 69.65, 18.96), "tromsø": ("NO", 69.65, 18.96),
+    "uppsala": ("SE", 59.86, 17.64), "umea": ("SE", 63.83, 20.26), "umeå": ("SE", 63.83, 20.26), "lulea": ("SE", 65.58, 22.15), "luleå": ("SE", 65.58, 22.15),
+    "forsmark": ("SE", 60.40, 18.17), "ringhals": ("SE", 57.26, 12.11), "oskarshamn": ("SE", 57.26, 16.45), "odense": ("DK", 55.40, 10.39), "aalborg": ("DK", 57.05, 9.92),
+    "tampere": ("FI", 61.50, 23.79), "turku": ("FI", 60.45, 22.27), "oulu": ("FI", 65.01, 25.47), "olkiluoto": ("FI", 61.24, 21.44), "loviisa": ("FI", 60.46, 26.22),
+    "tartu": ("EE", 58.38, 26.72), "narva": ("EE", 59.38, 28.19), "daugavpils": ("LV", 55.87, 26.54), "kaunas": ("LT", 54.90, 23.90), "klaipeda": ("LT", 55.71, 21.13),
+    "chernihiv": ("UA", 51.49, 31.29), "sumy": ("UA", 50.91, 34.80), "poltava": ("UA", 49.59, 34.55), "kherson": ("UA", 46.64, 32.62), "mykolaiv": ("UA", 46.97, 31.99),
+    "vinnytsia": ("UA", 49.23, 28.47),
     # Rest of the world: capitals and grid hubs that recur in power news.
     "tel aviv": ("IL", 32.09, 34.78), "jerusalem": ("IL", 31.77, 35.21), "tehran": ("IR", 35.69, 51.39), "baghdad": ("IQ", 33.31, 44.36), "beirut": ("LB", 33.89, 35.50),
     "damascus": ("SY", 33.51, 36.28), "riyadh": ("SA", 24.71, 46.68), "dubai": ("AE", 25.20, 55.27), "abu dhabi": ("AE", 24.45, 54.38), "doha": ("QA", 25.29, 51.53),
@@ -206,6 +230,13 @@ SUBNATIONAL: dict[str, tuple[str, float, float]] = {
     "crete": ("GR", 35.24, 24.81),
     "bornholm": ("DK", 55.10, 14.92),
 }
+
+
+#: The countries of the European map (europe-v1): the ENTSO-E area with Great Britain, Ukraine and Moldova.
+EUROPE = frozenset({
+    "AL", "AT", "BA", "BE", "BG", "CH", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GB", "GR", "HR", "HU", "IE", "IS", "IT", "LT", "LU", "LV",
+    "MD", "ME", "MK", "MT", "NL", "NO", "PL", "PT", "RO", "RS", "SE", "SI", "SK", "UA", "XK",
+})
 
 
 def _find(term: str, text: str) -> int:

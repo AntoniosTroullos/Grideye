@@ -11,7 +11,7 @@ import { type ReactNode, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { Layer, Source, useMap } from "react-map-gl/maplibre";
 import { BELGIUM_AREA } from "./belgium-area";
-import { BELGIUM_BOUNDS, CENTRAL_EUROPE_BOUNDS, ELIA_GROUP_BOUNDS } from "./config";
+import { BELGIUM_BOUNDS, CENTRAL_EUROPE_BOUNDS, ELIA_GROUP_BOUNDS, EUROPE_BOUNDS } from "./config";
 import { mapMemory } from "./map-memory";
 import { SLOT } from "./layer-order";
 import { plantLayerIds, plantLayers } from "./map-symbols";
@@ -110,7 +110,7 @@ const PLANT_PREFIX = "be-plants";
 export const BELGIUM_PLANT_LAYER_IDS = plantLayerIds(PLANT_PREFIX);
 
 export type CameraTarget = {
-  kind: "belgium" | "elia_group" | "central_europe";
+  kind: "belgium" | "elia_group" | "central_europe" | "europe";
   seq: number;
 };
 
@@ -149,7 +149,14 @@ export function plantStatusLabel(status: BelgiumPlant["status"] | string): strin
   return "In operation";
 }
 
-/** Moves the camera to Belgium, the Elia Group area or Central Europe. */
+const VIEW_BOUNDS = {
+  belgium: BELGIUM_BOUNDS,
+  elia_group: ELIA_GROUP_BOUNDS,
+  central_europe: CENTRAL_EUROPE_BOUNDS,
+  europe: EUROPE_BOUNDS,
+} as const;
+
+/** Moves the camera to Belgium, the Elia Group area, Central Europe or all of Europe. */
 export function MapCameraController({
   cameraTarget,
   hasPanel,
@@ -172,14 +179,9 @@ export function MapCameraController({
     const rightPad = hasPanel && wide ? 384 : 32;
     const bottomPad = hasPanel ? 148 : 36;
     // The legend is in the bottom left corner when no simulation runs (not on a phone). Belgium is at
-    // the west edge of the two wide views, so they keep the width of the legend free.
+    // the west edge of the wide views, so they keep the width of the legend free.
     const legendPad = !hasPanel && map.getContainer().clientWidth >= 640 ? 280 : 32;
-    const bounds =
-      cameraTarget.kind === "belgium"
-        ? BELGIUM_BOUNDS
-        : cameraTarget.kind === "elia_group"
-          ? ELIA_GROUP_BOUNDS
-          : CENTRAL_EUROPE_BOUNDS;
+    const bounds = VIEW_BOUNDS[cameraTarget.kind];
     map.fitBounds([bounds[0], bounds[1], bounds[2], bounds[3]], {
       padding: {
         top: 72,
