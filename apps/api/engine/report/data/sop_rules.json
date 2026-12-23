@@ -1,0 +1,2009 @@
+{
+ "version": "sop-v1",
+ "origin": "GridEye_SOP_Rulebook.xlsx",
+ "status": "draft: starting assumptions, not an approved Elia or 50Hertz procedure",
+ "read_me": {
+  "Purpose": "Rulebook of standard operating procedures (SOPs) for GridEye alerts. Each row tells the security team what to do when a threat signal matches a situation, given time to event, likelihood, severity and validation. Built for a hackathon pitch for Elia (Belgian TSO) and 50Hertz; it is a draft, not an approved procedure.",
+  "How to read a rule": "1) Find the threat type. 2) Pick the row whose situation, time-to-event band, likelihood band, severity and validation best match the alert. 3) The escalation level sets who is alerted and how (see Escalation matrix). 4) Run immediate actions first, then physical measures and grid actions, following the numbered how-to steps. 5) Stand down only when the stand-down criterion is met and logged. If two rows match, apply the higher level.",
+  "Inputs (app conventions)": "Likelihood 0-100 (GridEye score). Severity on the ENTSO-E Incident Classification Scale (ICS) 0-3: 0 anomaly/no impact, 1 noteworthy, 2 extensive, 3 wide-area/blackout. Validation: confirmed / reported / unconfirmed. Time to event bands: <24h (incl. ongoing), 1-3 days, 3-7 days, >7 days.",
+  "Escalation logic (likelihood x severity x validation x time -> level)": "Start from likelihood: <40 Watch; 40-69 Prepare; >=70 Act.\nSeverity modifier: ICS 2-3 raises one level (max Emergency); ICS 0 lowers one level (min Watch).\nValidation modifier: confirmed keeps level; reported keeps level but needs analyst check within the response time; unconfirmed lowers one level, except when ICS 3 (never below Prepare).\nTime modifier: <24h or ongoing raises one level if likelihood >=70; >7 days caps at Prepare.\nHard rules: an attack in progress, armed/incendiary intent (e.g. molotovs) confirmed within 72h, or confirmed ICS 3 risk = Emergency. Cyber: route to the CSIRT/NIS2 process (out of GridEye physical scope).",
+  "Levels": "Watch = monitor and log. Prepare = verify, plan, pre-position. Act = deploy measures, notify police and operators. Emergency = crisis cell, police 112/101, grid protective actions now.",
+  "Channel routing": "Likelihood >=70: automated message (push/SMS) + automated call to the on-duty roles for the level. Likelihood <70: email (plus dashboard). Emergency always adds a direct police call (112 for imminent danger, 101 or the local police zone otherwise) placed by the security manager or control-room operator, not by an automated system. Unanswered automated call: retry after 5 min, then escalate to the deputy.",
+  "Caveat": "All thresholds, response times, levels and roles are starting assumptions for discussion. They must be agreed with Elia and 50Hertz corporate security, grid operations and the authorities (NCCN, local police zones, German Landespolizei) before any use. Physical and grid actions must follow existing operator procedures and the ENTSO-E/system-defence plan; this rulebook does not replace them.",
+  "Tabs": "Escalation matrix: who is alerted at each level, by which channel, and how fast. SOP rules: one row per rule (filterable). Sources: public guidance used and assumptions.",
+  "No personal data": "Roles only. No names of individuals. Threat actors are referred to as group types only."
+ },
+ "escalation_matrix": [
+  {
+   "level": "Watch",
+   "trigger": "Likelihood <40, or any signal >7 days out, or unconfirmed low severity",
+   "who": "Security analyst",
+   "channel": "Dashboard + email digest",
+   "response_time": "Review within 24h (working day)",
+   "what_happens": "Log, tag asset, set re-check date; no field action"
+  },
+  {
+   "level": "Prepare",
+   "trigger": "Likelihood 40-69, or 3-7 days out, or unconfirmed with ICS >=2",
+   "who": "Security analyst; security manager; site/asset manager",
+   "channel": "Email (message if likelihood >=70 after re-score)",
+   "response_time": "Acknowledge within 4h; plan within 24h",
+   "what_happens": "Verify with 2nd source, contact police liaison informally, check site measures, pre-book guards/fencing"
+  },
+  {
+   "level": "Act",
+   "trigger": "Likelihood >=70 and confirmed/reported, 1-3 days or less; or ICS 2 with likelihood >=40 within 72h",
+   "who": "Security analyst; security manager; site/asset manager; regional control centre / grid ops; police local zone (101); communications (stand-by); DSO if their assets/feeds are exposed",
+   "channel": "Automated message + automated call (>=70); email for record",
+   "response_time": "Acknowledge within 15 min; measures in place within 12h or before event",
+   "what_happens": "Deploy guards/patrols, extra fencing, CCTV check, grid pre-assessment (N-1 with asset out), formal police notification"
+  },
+  {
+   "level": "Emergency",
+   "trigger": "Attack in progress; confirmed armed/incendiary intent within 72h; confirmed ICS 3 risk; likelihood >=70 and <24h with ICS >=2",
+   "who": "All of Act + management / crisis cell; police 112 (imminent) or 101/zone; DSO; communications active; NCCN (BE) / Lagezentrum of Land (DE) via crisis cell",
+   "channel": "Automated call + message to all; direct voice call to police; crisis bridge",
+   "response_time": "Acknowledge within 5 min; crisis cell convened within 30 min",
+   "what_happens": "Protect life first, keep staff out of danger zone, grid protective topology, coordinated public communication"
+  }
+ ],
+ "rules": [
+  {
+   "id": "SOP-001",
+   "threat_type": "Sabotage / arson",
+   "situation": "Protest movement turning to sabotage: posts call for action against a named substation/line, molotov cocktails mentioned (user example)",
+   "time_raw": "1-3 days (2 days)",
+   "time_bands": [
+    "1-3d"
+   ],
+   "likelihood_raw": ">=70 (80%)",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 2",
+   "ics": [
+    2
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Emergency",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops, Management / crisis cell, Communications (automated call + message); Police 112 or 101 (direct call); DSO",
+   "immediate_actions": [
+    "Automated call + message to all Emergency roles",
+    "security manager calls police zone (101, or 112 if imminent) and shares posts, target and date",
+    "convene crisis cell",
+    "preserve evidence (screenshots, URLs, timestamps)"
+   ],
+   "physical_measures": [
+    "Extra temporary fencing (anti-climb, 2.4 m) around exposed cable runs and transformers",
+    "24/7 guards on site",
+    "mobile CCTV with thermal",
+    "flood lighting",
+    "lock and check all gates",
+    "remove combustibles near fence",
+    "fire extinguishers and fire brigade briefed"
+   ],
+   "grid_actions": [
+    "Grid ops run N-1 assessment with target asset lost",
+    "pre-plan topology change / redispatch",
+    "raise reserves on event day",
+    "postpone planned maintenance that weakens the area",
+    "staff only in pairs"
+   ],
+   "steps": [
+    "Confirm target asset IDs and date.",
+    "Call police, request patrols and joint risk assessment.",
+    "Order fencing + guards (framework contractor) for T-24h.",
+    "Grid ops prepare switching plan.",
+    "Brief DSO and fire brigade.",
+    "Comms prepares holding statement.",
+    "Hourly sitrep to crisis cell until event window ends."
+   ],
+   "stand_down": "Event window passed +24h with no incident and police agree, or credible de-escalation; downgrade to Act then Prepare",
+   "source": "CER Directive art. 13; BBK KRITIS physical protection; CISA physical security; past 'Switch off' arson cases (Threats tab)"
+  },
+  {
+   "id": "SOP-002",
+   "threat_type": "Sabotage / arson",
+   "situation": "Claimed arson campaign active in region (e.g. 'Switch off' style claims) with similar asset type",
+   "time_raw": "3-7 days",
+   "time_bands": [
+    "3-7d"
+   ],
+   "likelihood_raw": "40-69",
+   "likelihood_band": [
+    40,
+    69
+   ],
+   "severity_raw": "ICS 2",
+   "ics": [
+    2
+   ],
+   "validation_raw": "reported",
+   "validation": [
+    "reported"
+   ],
+   "level": "Act",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops (automated message + call); Police local zone 101 (call by Security manager)",
+   "immediate_actions": [
+    "Alert to Act roles",
+    "security analyst checks claim sites and police reports",
+    "police liaison notified"
+   ],
+   "physical_measures": [
+    "Increase patrol frequency at exposed pylon feet and cable bridges",
+    "check CCTV coverage and lighting",
+    "motion sensors at cable shafts"
+   ],
+   "grid_actions": [
+    "Identify single points of failure in region",
+    "check redundancy and spare availability"
+   ],
+   "steps": [
+    "List assets of same type in region.",
+    "Rank by exposure.",
+    "Add patrols to top.",
+    "4. Verify CCTV alerting.",
+    "Review in 48h."
+   ],
+   "stand_down": "No new claims for 14 days and likelihood <40",
+   "source": "Threats tab (sabotage); BBK; CER Directive"
+  },
+  {
+   "id": "SOP-003",
+   "threat_type": "Sabotage / arson",
+   "situation": "Arson or tampering in progress / fire detected at substation or cable run",
+   "time_raw": "<24h (ongoing)",
+   "time_bands": [
+    "<24h"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 2-3",
+   "ics": [
+    2,
+    3
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Emergency",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops, Management / crisis cell, Communications (automated call + message); Police 112 or 101 (direct call); DSO",
+   "immediate_actions": [
+    "Call 112 (fire + police) immediately",
+    "keep staff away",
+    "control centre informed",
+    "crisis cell"
+   ],
+   "physical_measures": [
+    "Secure perimeter with police",
+    "do not enter until released",
+    "preserve scene for forensics"
+   ],
+   "grid_actions": [
+    "Isolate affected asset, topology change, redispatch, raise reserves",
+    "inform DSO of expected outages",
+    "apply system-defence plan if needed"
+   ],
+   "steps": [
+    "112.",
+    "Grid ops isolate/de-energise as needed.",
+    "Crisis cell.",
+    "Comms holding statement.",
+    "Forensics with police.",
+    "Restoration plan."
+   ],
+   "stand_down": "Asset safe, police release site, grid restored to normal state",
+   "source": "ENTSO-E ICS; system defence / restoration (NC ER)"
+  },
+  {
+   "id": "SOP-004",
+   "threat_type": "Sabotage / arson",
+   "situation": "Reconnaissance signs: unknown persons photographing site, cut fence, forum post listing asset coordinates",
+   "time_raw": "1-3 days",
+   "time_bands": [
+    "1-3d"
+   ],
+   "likelihood_raw": "40-69",
+   "likelihood_band": [
+    40,
+    69
+   ],
+   "severity_raw": "ICS 1",
+   "ics": [
+    1
+   ],
+   "validation_raw": "unconfirmed",
+   "validation": [
+    "unconfirmed"
+   ],
+   "level": "Prepare",
+   "who": "Security analyst, Security manager, Site/asset manager (email)",
+   "immediate_actions": [
+    "Analyst verifies with site staff and CCTV",
+    "email to Prepare roles"
+   ],
+   "physical_measures": [
+    "Repair fence at once",
+    "check locks",
+    "extra lighting",
+    "targeted patrol"
+   ],
+   "grid_actions": [],
+   "steps": [
+    "Pull CCTV 7 days.",
+    "Inspect fence.",
+    "Report to police (101) as suspicious activity.",
+    "Re-score."
+   ],
+   "stand_down": "Benign explanation found or 7 days quiet",
+   "source": "CISA suspicious activity guidance; NERC CIP-014 approach"
+  },
+  {
+   "id": "SOP-005",
+   "threat_type": "Copper / metal theft",
+   "situation": "Repeated metal theft in area; earthing wire missing at pylon",
+   "time_raw": "<24h",
+   "time_bands": [
+    "<24h"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 1",
+   "ics": [
+    1
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Act",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops (automated message + call); Police local zone 101 (call by Security manager)",
+   "immediate_actions": [
+    "Message + call to Act roles",
+    "report to police (101)",
+    "safety warning to field staff (live parts without earthing)"
+   ],
+   "physical_measures": [
+    "Patrols at nearby pylons/substations",
+    "marking (SmartWater-type forensic marking)",
+    "alarm on earthing",
+    "lock and guard spare yards"
+   ],
+   "grid_actions": [
+    "Check protection/earthing integrity",
+    "restrict switching until earthing restored"
+   ],
+   "steps": [
+    "Make site electrically safe.",
+    "Police report with photos.",
+    "Replace earthing.",
+    "Check 5 km radius.",
+    "Log for trend."
+   ],
+   "stand_down": "Repair done and no new theft for 14 days",
+   "source": "Threats tab (copper); Elia 2018 earth-wire theft"
+  },
+  {
+   "id": "SOP-006",
+   "threat_type": "Copper / metal theft",
+   "situation": "Copper price spike + regional theft wave reported by rail/telecom",
+   "time_raw": "3-7 days",
+   "time_bands": [
+    "3-7d"
+   ],
+   "likelihood_raw": "40-69",
+   "likelihood_band": [
+    40,
+    69
+   ],
+   "severity_raw": "ICS 1",
+   "ics": [
+    1
+   ],
+   "validation_raw": "reported",
+   "validation": [
+    "reported"
+   ],
+   "level": "Prepare",
+   "who": "Security analyst, Security manager, Site/asset manager (email)",
+   "immediate_actions": [
+    "Email to Prepare roles",
+    "inform police liaison"
+   ],
+   "physical_measures": [
+    "Increase patrols at remote sites and material stores",
+    "check intrusion alarms"
+   ],
+   "grid_actions": [],
+   "steps": [
+    "Map exposed sites.",
+    "Reduce copper stock on open yards.",
+    "Re-check in 7 days."
+   ],
+   "stand_down": "Price and theft trend back to baseline",
+   "source": "Threats tab (copper); Infrabel stats"
+  },
+  {
+   "id": "SOP-007",
+   "threat_type": "Copper / metal theft",
+   "situation": "Single old theft report, unclear location",
+   "time_raw": "> 7 days",
+   "time_bands": [
+    ">7d"
+   ],
+   "likelihood_raw": "<40",
+   "likelihood_band": [
+    0,
+    39
+   ],
+   "severity_raw": "ICS 0",
+   "ics": [
+    0
+   ],
+   "validation_raw": "unconfirmed",
+   "validation": [
+    "unconfirmed"
+   ],
+   "level": "Watch",
+   "who": "Security analyst (email/dashboard)",
+   "immediate_actions": [
+    "Log and tag",
+    "email digest"
+   ],
+   "physical_measures": [],
+   "grid_actions": [],
+   "steps": [
+    "Log.",
+    "Re-check in weekly review."
+   ],
+   "stand_down": "Closed at weekly review",
+   "source": "Assumption"
+  },
+  {
+   "id": "SOP-008",
+   "threat_type": "Protests / blockades / legal",
+   "situation": "Announced peaceful demonstration at a construction site or substation (e.g. new line project)",
+   "time_raw": "3-7 days",
+   "time_bands": [
+    "3-7d"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 0",
+   "ics": [
+    0
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Prepare",
+   "who": "Security analyst, Security manager, Site/asset manager (email)",
+   "immediate_actions": [
+    "Email Prepare roles",
+    "contact police zone",
+    "inform project team and communications"
+   ],
+   "physical_measures": [
+    "Check fence and gate integrity",
+    "signage",
+    "access control plan for contractors",
+    "no provocative barriers"
+   ],
+   "grid_actions": [
+    "Postpone critical works on day",
+    "none for grid"
+   ],
+   "steps": [
+    "Get route/time from municipality/police.",
+    "Brief site staff.",
+    "Comms stakeholder line.",
+    "Re-score day before."
+   ],
+   "stand_down": "Event ended peacefully",
+   "source": "NCCN; police public order practice (assumption)"
+  },
+  {
+   "id": "SOP-009",
+   "threat_type": "Protests / blockades / legal",
+   "situation": "Mass blockade/occupation call (e.g. climate direct action) targeting plant or substation",
+   "time_raw": "1-3 days",
+   "time_bands": [
+    "1-3d"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 1-2",
+   "ics": [
+    1,
+    2
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Act",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops (automated message + call); Police local zone 101 (call by Security manager)",
+   "immediate_actions": [
+    "Message + call Act roles",
+    "police zone formal notice",
+    "communications active"
+   ],
+   "physical_measures": [
+    "Extra fencing at entrances",
+    "guards",
+    "CCTV",
+    "access control",
+    "staff and contractor stand-down plan"
+   ],
+   "grid_actions": [
+    "Grid ops plan for asset unavailability",
+    "postpone maintenance",
+    "keep switching remote"
+   ],
+   "steps": [
+    "Police joint plan.",
+    "Guards at T-12h.",
+    "Brief staff (no confrontation).",
+    "Grid assessment.",
+    "Hourly sitrep on day."
+   ],
+   "stand_down": "Action over, site cleared",
+   "source": "Threat actors A04; Threats tab (protests)"
+  },
+  {
+   "id": "SOP-010",
+   "threat_type": "Protests / blockades / legal",
+   "situation": "Protest radicalising: calls to 'shut down' the line, posts with incendiary/vandalism language",
+   "time_raw": "1-3 days",
+   "time_bands": [
+    "1-3d"
+   ],
+   "likelihood_raw": "40-69",
+   "likelihood_band": [
+    40,
+    69
+   ],
+   "severity_raw": "ICS 2",
+   "ics": [
+    2
+   ],
+   "validation_raw": "reported",
+   "validation": [
+    "reported"
+   ],
+   "level": "Act",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops (automated message + call); Police local zone 101 (call by Security manager)",
+   "immediate_actions": [
+    "Message (email if <70) + escalate to security manager",
+    "police intelligence request"
+   ],
+   "physical_measures": [
+    "As sabotage prepare: fencing, lighting, patrols"
+   ],
+   "grid_actions": [
+    "N-1 check with asset out"
+   ],
+   "steps": [
+    "Verify sources.",
+    "Police contact.",
+    "Pre-book guards.",
+    "Re-score every 12h."
+   ],
+   "stand_down": "Language de-escalates / no target named for 72h",
+   "source": "Sabotage rules; CER"
+  },
+  {
+   "id": "SOP-011",
+   "threat_type": "Protests / blockades / legal",
+   "situation": "New appeal or court suspension of a grid permit",
+   "time_raw": "> 7 days",
+   "time_bands": [
+    ">7d"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 0",
+   "ics": [
+    0
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Watch",
+   "who": "Security analyst (email/dashboard)",
+   "immediate_actions": [
+    "Email to project and legal",
+    "no security action"
+   ],
+   "physical_measures": [],
+   "grid_actions": [
+    "Update project/grid planning timeline"
+   ],
+   "steps": [
+    "Log.",
+    "Inform project lead role."
+   ],
+   "stand_down": "Ruling issued",
+   "source": "Threats tab (legal)"
+  },
+  {
+   "id": "SOP-012",
+   "threat_type": "Drones",
+   "situation": "Drone(s) overflying substation or converter station now",
+   "time_raw": "<24h (ongoing)",
+   "time_bands": [
+    "<24h"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 1",
+   "ics": [
+    1
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Act",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops (automated message + call); Police local zone 101 (call by Security manager)",
+   "immediate_actions": [
+    "Message + call",
+    "police 101 (112 if multiple drones / near nuclear or military)",
+    "record time, direction, description"
+   ],
+   "physical_measures": [
+    "Drone detection/RF scan if available",
+    "staff indoors",
+    "CCTV pointed",
+    "lighting on",
+    "check perimeter afterwards"
+   ],
+   "grid_actions": [
+    "Heightened monitoring",
+    "no maintenance under drone activity"
+   ],
+   "steps": [
+    "Report to police.",
+    "Capture video.",
+    "Report to aviation authority (skeyes BE / DFS DE).",
+    "Sweep site after.",
+    "Share with sector."
+   ],
+   "stand_down": "No sightings 72h and site sweep clean",
+   "source": "Threats tab (drones); BE federal prosecutor reports"
+  },
+  {
+   "id": "SOP-013",
+   "threat_type": "Drones",
+   "situation": "Repeated drone swarms over several energy/military sites in region, state actor suspected",
+   "time_raw": "1-3 days",
+   "time_bands": [
+    "1-3d"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 2",
+   "ics": [
+    2
+   ],
+   "validation_raw": "reported",
+   "validation": [
+    "reported"
+   ],
+   "level": "Emergency",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops, Management / crisis cell, Communications (automated call + message); Police 112 or 101 (direct call); DSO",
+   "immediate_actions": [
+    "Crisis cell",
+    "police and NCCN/Land authorities",
+    "coordinate with other operators"
+   ],
+   "physical_measures": [
+    "Request counter-drone support from authorities",
+    "guards",
+    "protect critical spares"
+   ],
+   "grid_actions": [
+    "Treat as possible pre-attack recon: N-1 review, raise reserves, postpone maintenance"
+   ],
+   "steps": [
+    "Crisis cell.",
+    "Authorities request.",
+    "Grid review.",
+    "Daily sitrep."
+   ],
+   "stand_down": "Authorities lift alert",
+   "source": "State/hybrid rules; CER"
+  },
+  {
+   "id": "SOP-014",
+   "threat_type": "Drones",
+   "situation": "Single drone sighting near site, unverified social post",
+   "time_raw": "3-7 days",
+   "time_bands": [
+    "3-7d"
+   ],
+   "likelihood_raw": "<40",
+   "likelihood_band": [
+    0,
+    39
+   ],
+   "severity_raw": "ICS 0",
+   "ics": [
+    0
+   ],
+   "validation_raw": "unconfirmed",
+   "validation": [
+    "unconfirmed"
+   ],
+   "level": "Watch",
+   "who": "Security analyst (email/dashboard)",
+   "immediate_actions": [
+    "Log",
+    "ask site staff"
+   ],
+   "physical_measures": [],
+   "grid_actions": [],
+   "steps": [
+    "Verify.",
+    "Log."
+   ],
+   "stand_down": "No corroboration in 7 days",
+   "source": "Assumption"
+  },
+  {
+   "id": "SOP-015",
+   "threat_type": "Cyber (out of scope)",
+   "situation": "Any cyber signal (DDoS, ransomware, OT/ICS advisory) - placeholder",
+   "time_raw": "any",
+   "time_bands": [
+    "<24h",
+    "1-3d",
+    "3-7d",
+    ">7d"
+   ],
+   "likelihood_raw": "any",
+   "likelihood_band": [
+    0,
+    100
+   ],
+   "severity_raw": "any",
+   "ics": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "validation_raw": "any",
+   "validation": [
+    "confirmed",
+    "reported",
+    "unconfirmed"
+   ],
+   "level": "Watch",
+   "who": "Security analyst (email/dashboard); CSIRT (email)",
+   "immediate_actions": [
+    "Forward to Elia/50Hertz CSIRT",
+    "GridEye does not run cyber SOPs"
+   ],
+   "physical_measures": [],
+   "grid_actions": [
+    "Per CSIRT/OT procedures"
+   ],
+   "steps": [
+    "Forward to CSIRT.",
+    "Note physical-cyber combined risk if physical signals coexist."
+   ],
+   "stand_down": "CSIRT closes",
+   "source": "NIS2 Directive (EU) 2022/2555; CCB Belgium; BSI"
+  },
+  {
+   "id": "SOP-016",
+   "threat_type": "State / hybrid incl. subsea",
+   "situation": "Suspicious vessel loitering over subsea interconnector / offshore cable",
+   "time_raw": "<24h",
+   "time_bands": [
+    "<24h"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 2",
+   "ics": [
+    2
+   ],
+   "validation_raw": "reported",
+   "validation": [
+    "reported"
+   ],
+   "level": "Emergency",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops, Management / crisis cell, Communications (automated call + message); Police 112 or 101 (direct call); DSO",
+   "immediate_actions": [
+    "Call coast guard/navy via authorities",
+    "crisis cell",
+    "inform interconnector partner TSO"
+   ],
+   "physical_measures": [
+    "Request maritime patrol",
+    "AIS monitoring"
+   ],
+   "grid_actions": [
+    "Prepare for loss of interconnector: redispatch, raise reserves, adjust cross-border capacity"
+   ],
+   "steps": [
+    "AIS data to authorities.",
+    "Partner TSO call.",
+    "Grid contingency.",
+    "Sitrep 2-hourly."
+   ],
+   "stand_down": "Vessel leaves and cable monitoring normal 48h",
+   "source": "Baltic cable incidents; CER; NATO/EU guidance"
+  },
+  {
+   "id": "SOP-017",
+   "threat_type": "State / hybrid incl. subsea",
+   "situation": "Government raises national threat level for critical infrastructure (hybrid threats)",
+   "time_raw": "1-3 days",
+   "time_bands": [
+    "1-3d"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 2",
+   "ics": [
+    2
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Act",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops (automated message + call); Police local zone 101 (call by Security manager)",
+   "immediate_actions": [
+    "Message + call",
+    "align with NCCN / German authorities"
+   ],
+   "physical_measures": [
+    "Raise guarding at top-priority sites",
+    "access control tightened",
+    "visitor checks"
+   ],
+   "grid_actions": [
+    "Postpone non-essential maintenance",
+    "raise reserves"
+   ],
+   "steps": [
+    "Apply national alert measures.",
+    "Top-20 site list.",
+    "Weekly review."
+   ],
+   "stand_down": "Threat level lowered",
+   "source": "NCCN; BBK; CER art. 13"
+  },
+  {
+   "id": "SOP-018",
+   "threat_type": "State / hybrid incl. subsea",
+   "situation": "Intelligence note on hostile mapping of grid assets",
+   "time_raw": "> 7 days",
+   "time_bands": [
+    ">7d"
+   ],
+   "likelihood_raw": "40-69",
+   "likelihood_band": [
+    40,
+    69
+   ],
+   "severity_raw": "ICS 2",
+   "ics": [
+    2
+   ],
+   "validation_raw": "unconfirmed",
+   "validation": [
+    "unconfirmed"
+   ],
+   "level": "Prepare",
+   "who": "Security analyst, Security manager, Site/asset manager (email)",
+   "immediate_actions": [
+    "Email",
+    "security manager liaises with authorities"
+   ],
+   "physical_measures": [
+    "Review publicly exposed asset data"
+   ],
+   "grid_actions": [],
+   "steps": [
+    "Check open data exposure.",
+    "Reduce detail."
+   ],
+   "stand_down": "Assessment closed",
+   "source": "Assumption"
+  },
+  {
+   "id": "SOP-019",
+   "threat_type": "Insider",
+   "situation": "Unauthorised access with valid badge at odd hours / tampering found",
+   "time_raw": "<24h",
+   "time_bands": [
+    "<24h"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 1-2",
+   "ics": [
+    1,
+    2
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Act",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops (automated message + call); Police local zone 101 (call by Security manager)",
+   "immediate_actions": [
+    "Message + call",
+    "suspend badge",
+    "HR/legal",
+    "police if criminal"
+   ],
+   "physical_measures": [
+    "Access control review",
+    "CCTV",
+    "change keys/codes"
+   ],
+   "grid_actions": [
+    "Check protection settings and switching logs for tampering"
+   ],
+   "steps": [
+    "Revoke access.",
+    "Preserve logs.",
+    "Site inspection.",
+    "Investigation."
+   ],
+   "stand_down": "Investigation concluded",
+   "source": "CISA insider threat guidance; NIS2 (personnel security)"
+  },
+  {
+   "id": "SOP-020",
+   "threat_type": "Insider",
+   "situation": "Disgruntled contractor posts threats",
+   "time_raw": "1-3 days",
+   "time_bands": [
+    "1-3d"
+   ],
+   "likelihood_raw": "40-69",
+   "likelihood_band": [
+    40,
+    69
+   ],
+   "severity_raw": "ICS 1",
+   "ics": [
+    1
+   ],
+   "validation_raw": "reported",
+   "validation": [
+    "reported"
+   ],
+   "level": "Prepare",
+   "who": "Security analyst, Security manager, Site/asset manager (email)",
+   "immediate_actions": [
+    "Email",
+    "security manager review",
+    "HR"
+   ],
+   "physical_measures": [
+    "Check access rights"
+   ],
+   "grid_actions": [],
+   "steps": [
+    "Review access.",
+    "Contact contractor company."
+   ],
+   "stand_down": "Resolved",
+   "source": "Assumption"
+  },
+  {
+   "id": "SOP-021",
+   "threat_type": "Terrorism",
+   "situation": "National terror threat level raised for energy sector / specific threat",
+   "time_raw": "<24h",
+   "time_bands": [
+    "<24h"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 3",
+   "ics": [
+    3
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Emergency",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops, Management / crisis cell, Communications (automated call + message); Police 112 or 101 (direct call); DSO",
+   "immediate_actions": [
+    "Crisis cell",
+    "112/police",
+    "NCCN/OCAM guidance"
+   ],
+   "physical_measures": [
+    "Armed police support request",
+    "guards",
+    "vehicle barriers",
+    "restrict access"
+   ],
+   "grid_actions": [
+    "System defence posture: raise reserves, protective topology, suspend maintenance"
+   ],
+   "steps": [
+    "Follow authority instructions.",
+    "Lock down sites.",
+    "Grid posture.",
+    "Comms coordinated with authorities."
+   ],
+   "stand_down": "Authority lowers level",
+   "source": "OCAM/CUTA; NCCN; CER"
+  },
+  {
+   "id": "SOP-022",
+   "threat_type": "Terrorism",
+   "situation": "General terror alert, no energy target",
+   "time_raw": "3-7 days",
+   "time_bands": [
+    "3-7d"
+   ],
+   "likelihood_raw": "40-69",
+   "likelihood_band": [
+    40,
+    69
+   ],
+   "severity_raw": "ICS 1",
+   "ics": [
+    1
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Prepare",
+   "who": "Security analyst, Security manager, Site/asset manager (email)",
+   "immediate_actions": [
+    "Email",
+    "follow authority advice"
+   ],
+   "physical_measures": [
+    "Heightened vigilance, visitor checks"
+   ],
+   "grid_actions": [],
+   "steps": [
+    "Brief staff.",
+    "Review."
+   ],
+   "stand_down": "Alert lowered",
+   "source": "OCAM/CUTA"
+  },
+  {
+   "id": "SOP-023",
+   "threat_type": "Extreme weather",
+   "situation": "Severe icing / freezing rain warning (red/orange) on overhead line corridors",
+   "time_raw": "1-3 days",
+   "time_bands": [
+    "1-3d"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 2",
+   "ics": [
+    2
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Act",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops (automated message + call); Police local zone 101 (call by Security manager)",
+   "immediate_actions": [
+    "Message + call",
+    "field crews on stand-by"
+   ],
+   "physical_measures": [
+    "Pre-position crews and spares",
+    "access routes"
+   ],
+   "grid_actions": [
+    "Anti-icing measures where possible",
+    "redispatch",
+    "raise reserves",
+    "postpone maintenance"
+   ],
+   "steps": [
+    "Met warning check.",
+    "Line list.",
+    "Crews.",
+    "Grid plan."
+   ],
+   "stand_down": "Warning lifted",
+   "source": "KMI/IRM, DWD warnings; ENTSO-E"
+  },
+  {
+   "id": "SOP-024",
+   "threat_type": "Extreme weather",
+   "situation": "Storm with gusts >100 km/h",
+   "time_raw": "<24h",
+   "time_bands": [
+    "<24h"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 2",
+   "ics": [
+    2
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Act",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops (automated message + call); Police local zone 101 (call by Security manager)",
+   "immediate_actions": [
+    "Message + call",
+    "crews ready"
+   ],
+   "physical_measures": [
+    "Secure loose items at sites",
+    "tree checks"
+   ],
+   "grid_actions": [
+    "Raise reserves",
+    "avoid planned outages",
+    "prepare restoration"
+   ],
+   "steps": [
+    "Crews.",
+    "Grid.",
+    "Restoration plan."
+   ],
+   "stand_down": "Storm passed",
+   "source": "KMI/IRM, DWD"
+  },
+  {
+   "id": "SOP-025",
+   "threat_type": "Extreme weather",
+   "situation": "River flood warning affecting substation",
+   "time_raw": "1-3 days",
+   "time_bands": [
+    "1-3d"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 2-3",
+   "ics": [
+    2,
+    3
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Emergency",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops, Management / crisis cell, Communications (automated call + message); Police 112 or 101 (direct call); DSO",
+   "immediate_actions": [
+    "Crisis cell",
+    "DSO",
+    "civil protection"
+   ],
+   "physical_measures": [
+    "Sandbags/mobile barriers",
+    "move spares",
+    "pumps"
+   ],
+   "grid_actions": [
+    "Plan de-energising, topology change"
+   ],
+   "steps": [
+    "Flood level vs site.",
+    "Barriers.",
+    "Pre-emptive switching."
+   ],
+   "stand_down": "Water receded, site inspected",
+   "source": "2021 Ahr/Vesdre floods; BBK"
+  },
+  {
+   "id": "SOP-026",
+   "threat_type": "Extreme weather",
+   "situation": "Heatwave + low wind, high load",
+   "time_raw": "3-7 days",
+   "time_bands": [
+    "3-7d"
+   ],
+   "likelihood_raw": "40-69",
+   "likelihood_band": [
+    40,
+    69
+   ],
+   "severity_raw": "ICS 1",
+   "ics": [
+    1
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Prepare",
+   "who": "Security analyst, Security manager, Site/asset manager (email)",
+   "immediate_actions": [
+    "Email"
+   ],
+   "physical_measures": [
+    "Transformer cooling checks"
+   ],
+   "grid_actions": [
+    "Dynamic line rating review",
+    "reserves"
+   ],
+   "steps": [
+    "Forecast.",
+    "Plan."
+   ],
+   "stand_down": "Heat ends",
+   "source": "ENTSO-E summer outlook"
+  },
+  {
+   "id": "SOP-027",
+   "threat_type": "Extreme weather",
+   "situation": "Wildfire near line corridor",
+   "time_raw": "<24h",
+   "time_bands": [
+    "<24h"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 2",
+   "ics": [
+    2
+   ],
+   "validation_raw": "reported",
+   "validation": [
+    "reported"
+   ],
+   "level": "Act",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops (automated message + call); Police local zone 101 (call by Security manager)",
+   "immediate_actions": [
+    "Message + call",
+    "fire brigade liaison"
+   ],
+   "physical_measures": [
+    "Vegetation clearance"
+   ],
+   "grid_actions": [
+    "De-energise line if fire services require",
+    "redispatch"
+   ],
+   "steps": [
+    "Fire service contact.",
+    "Grid ops decide."
+   ],
+   "stand_down": "Fire out",
+   "source": "Assumption"
+  },
+  {
+   "id": "SOP-028",
+   "threat_type": "Space weather",
+   "situation": "Severe geomagnetic storm (G4-G5) forecast",
+   "time_raw": "1-3 days",
+   "time_bands": [
+    "1-3d"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 2",
+   "ics": [
+    2
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Act",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops (automated message + call); Police local zone 101 (call by Security manager)",
+   "immediate_actions": [
+    "Message + call"
+   ],
+   "physical_measures": [],
+   "grid_actions": [
+    "Monitor GIC on transformers",
+    "raise reserves",
+    "postpone maintenance"
+   ],
+   "steps": [
+    "NOAA/ESA alert.",
+    "Grid posture."
+   ],
+   "stand_down": "Storm over",
+   "source": "NOAA SWPC; ESA space weather"
+  },
+  {
+   "id": "SOP-029",
+   "threat_type": "Space weather",
+   "situation": "Moderate geomagnetic storm (G2-G3)",
+   "time_raw": "3-7 days",
+   "time_bands": [
+    "3-7d"
+   ],
+   "likelihood_raw": "40-69",
+   "likelihood_band": [
+    40,
+    69
+   ],
+   "severity_raw": "ICS 0-1",
+   "ics": [
+    0,
+    1
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Watch",
+   "who": "Security analyst (email/dashboard)",
+   "immediate_actions": [
+    "Email"
+   ],
+   "physical_measures": [],
+   "grid_actions": [
+    "Awareness"
+   ],
+   "steps": [
+    "Monitor."
+   ],
+   "stand_down": "Alert expired",
+   "source": "NOAA SWPC"
+  },
+  {
+   "id": "SOP-030",
+   "threat_type": "Accidents / dig-ins / equipment failure",
+   "situation": "Excavation work near underground cable without notice (KLIM-CICC/Belgium)",
+   "time_raw": "<24h",
+   "time_bands": [
+    "<24h"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 1",
+   "ics": [
+    1
+   ],
+   "validation_raw": "reported",
+   "validation": [
+    "reported"
+   ],
+   "level": "Act",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops (automated message + call); Police local zone 101 (call by Security manager)",
+   "immediate_actions": [
+    "Message + call",
+    "stop works via site visit"
+   ],
+   "physical_measures": [
+    "Site visit",
+    "mark cable"
+   ],
+   "grid_actions": [
+    "Prepare for cable loss"
+   ],
+   "steps": [
+    "Stop works.",
+    "Mark.",
+    "Report."
+   ],
+   "stand_down": "Works compliant",
+   "source": "KLIM-CICC; assumption"
+  },
+  {
+   "id": "SOP-031",
+   "threat_type": "Accidents / dig-ins / equipment failure",
+   "situation": "Transformer fault / fire risk alarm",
+   "time_raw": "<24h",
+   "time_bands": [
+    "<24h"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 2",
+   "ics": [
+    2
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Emergency",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops, Management / crisis cell, Communications (automated call + message); Police 112 or 101 (direct call); DSO",
+   "immediate_actions": [
+    "112 if fire",
+    "crisis cell"
+   ],
+   "physical_measures": [
+    "Fire safety"
+   ],
+   "grid_actions": [
+    "Isolate",
+    "redispatch"
+   ],
+   "steps": [
+    "Isolate.",
+    "Inspect."
+   ],
+   "stand_down": "Asset safe",
+   "source": "ENTSO-E ICS"
+  },
+  {
+   "id": "SOP-032",
+   "threat_type": "Cascading events",
+   "situation": "Large outage in neighbouring grid with cross-border impact",
+   "time_raw": "<24h",
+   "time_bands": [
+    "<24h"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 3",
+   "ics": [
+    3
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Emergency",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops, Management / crisis cell, Communications (automated call + message); Police 112 or 101 (direct call); DSO",
+   "immediate_actions": [
+    "Crisis cell",
+    "neighbouring TSO coordination"
+   ],
+   "physical_measures": [],
+   "grid_actions": [
+    "System defence plan"
+   ],
+   "steps": [
+    "Follow NC ER."
+   ],
+   "stand_down": "Grid normal",
+   "source": "Iberian blackout 2025; NC ER"
+  },
+  {
+   "id": "SOP-033",
+   "threat_type": "Cascading events",
+   "situation": "Combined signals (protest + storm) at same node",
+   "time_raw": "1-3 days",
+   "time_bands": [
+    "1-3d"
+   ],
+   "likelihood_raw": "40-69",
+   "likelihood_band": [
+    40,
+    69
+   ],
+   "severity_raw": "ICS 2",
+   "ics": [
+    2
+   ],
+   "validation_raw": "reported",
+   "validation": [
+    "reported"
+   ],
+   "level": "Act",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops (automated message + call); Police local zone 101 (call by Security manager)",
+   "immediate_actions": [
+    "Message + call (if >=70) else email"
+   ],
+   "physical_measures": [
+    "Per individual rules"
+   ],
+   "grid_actions": [
+    "N-1 with combined loss"
+   ],
+   "steps": [
+    "Combine assessments."
+   ],
+   "stand_down": "One signal lifts",
+   "source": "Assumption"
+  },
+  {
+   "id": "SOP-034",
+   "threat_type": "Supply chain",
+   "situation": "Critical spare (e.g. transformer) shipment delayed / supplier compromised",
+   "time_raw": "> 7 days",
+   "time_bands": [
+    ">7d"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 1",
+   "ics": [
+    1
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Prepare",
+   "who": "Security analyst, Security manager, Site/asset manager (email)",
+   "immediate_actions": [
+    "Email to asset management"
+   ],
+   "physical_measures": [
+    "Guard spares stocks"
+   ],
+   "grid_actions": [
+    "Adjust maintenance schedule"
+   ],
+   "steps": [
+    "Find alternatives."
+   ],
+   "stand_down": "Delivery confirmed",
+   "source": "CER resilience measures"
+  },
+  {
+   "id": "SOP-035",
+   "threat_type": "Supply chain",
+   "situation": "Supplier sanctioned or insolvent",
+   "time_raw": "3-7 days",
+   "time_bands": [
+    "3-7d"
+   ],
+   "likelihood_raw": "40-69",
+   "likelihood_band": [
+    40,
+    69
+   ],
+   "severity_raw": "ICS 1",
+   "ics": [
+    1
+   ],
+   "validation_raw": "reported",
+   "validation": [
+    "reported"
+   ],
+   "level": "Watch",
+   "who": "Security analyst (email/dashboard)",
+   "immediate_actions": [
+    "Email"
+   ],
+   "physical_measures": [],
+   "grid_actions": [],
+   "steps": [
+    "Review contracts."
+   ],
+   "stand_down": "Resolved",
+   "source": "Assumption"
+  },
+  {
+   "id": "SOP-036",
+   "threat_type": "Sabotage / arson",
+   "situation": "Explicit threat letter to operator naming asset and date",
+   "time_raw": "<24h",
+   "time_bands": [
+    "<24h"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 2",
+   "ics": [
+    2
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Emergency",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops, Management / crisis cell, Communications (automated call + message); Police 112 or 101 (direct call); DSO",
+   "immediate_actions": [
+    "112/101 call",
+    "crisis cell",
+    "preserve letter for police"
+   ],
+   "physical_measures": [
+    "Guards, fencing, lighting at named asset"
+   ],
+   "grid_actions": [
+    "N-1 with asset lost",
+    "raise reserves"
+   ],
+   "steps": [
+    "Police.",
+    "Guards T-6h.",
+    "Grid plan.",
+    "Sitrep."
+   ],
+   "stand_down": "Window passed + police agree",
+   "source": "CISA bomb threat/threat guidance"
+  },
+  {
+   "id": "SOP-037",
+   "threat_type": "Copper / metal theft",
+   "situation": "Intrusion alarm at material yard at night",
+   "time_raw": "<24h (ongoing)",
+   "time_bands": [
+    "<24h"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 0",
+   "ics": [
+    0
+   ],
+   "validation_raw": "reported",
+   "validation": [
+    "reported"
+   ],
+   "level": "Act",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops (automated message + call); Police local zone 101 (call by Security manager)",
+   "immediate_actions": [
+    "Call police 101/112",
+    "guard response",
+    "no staff confrontation"
+   ],
+   "physical_measures": [
+    "Check CCTV, repair fence"
+   ],
+   "grid_actions": [],
+   "steps": [
+    "Police.",
+    "Guard check.",
+    "Inventory."
+   ],
+   "stand_down": "Site secured",
+   "source": "Assumption"
+  },
+  {
+   "id": "SOP-038",
+   "threat_type": "Drones",
+   "situation": "Drone sightings at nearby airport/military base, no grid site",
+   "time_raw": "3-7 days",
+   "time_bands": [
+    "3-7d"
+   ],
+   "likelihood_raw": "40-69",
+   "likelihood_band": [
+    40,
+    69
+   ],
+   "severity_raw": "ICS 1",
+   "ics": [
+    1
+   ],
+   "validation_raw": "reported",
+   "validation": [
+    "reported"
+   ],
+   "level": "Prepare",
+   "who": "Security analyst, Security manager, Site/asset manager (email)",
+   "immediate_actions": [
+    "Email",
+    "check own site sightings"
+   ],
+   "physical_measures": [
+    "Staff awareness",
+    "CCTV sky view"
+   ],
+   "grid_actions": [],
+   "steps": [
+    "Brief sites.",
+    "Re-check."
+   ],
+   "stand_down": "No new sightings 7 days",
+   "source": "Threats tab (drones)"
+  },
+  {
+   "id": "SOP-039",
+   "threat_type": "State / hybrid incl. subsea",
+   "situation": "Damage found on subsea/offshore cable, cause unknown",
+   "time_raw": "<24h",
+   "time_bands": [
+    "<24h"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 2",
+   "ics": [
+    2
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Emergency",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops, Management / crisis cell, Communications (automated call + message); Police 112 or 101 (direct call); DSO",
+   "immediate_actions": [
+    "Crisis cell",
+    "authorities",
+    "partner TSO"
+   ],
+   "physical_measures": [
+    "Maritime survey"
+   ],
+   "grid_actions": [
+    "Redispatch, cross-border capacity, reserves"
+   ],
+   "steps": [
+    "Fault location.",
+    "Authorities.",
+    "Repair vessel."
+   ],
+   "stand_down": "Cause known, capacity restored",
+   "source": "Baltic incidents; CER"
+  },
+  {
+   "id": "SOP-040",
+   "threat_type": "Insider",
+   "situation": "Leak of sensitive grid drawings online",
+   "time_raw": "1-3 days",
+   "time_bands": [
+    "1-3d"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 2",
+   "ics": [
+    2
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Act",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops (automated message + call); Police local zone 101 (call by Security manager)",
+   "immediate_actions": [
+    "Message + call",
+    "takedown request",
+    "police"
+   ],
+   "physical_measures": [
+    "Raise protection at exposed sites"
+   ],
+   "grid_actions": [
+    "Review exposed node redundancy"
+   ],
+   "steps": [
+    "Takedown.",
+    "Exposed list.",
+    "Measures."
+   ],
+   "stand_down": "Content removed, measures in place",
+   "source": "Assumption"
+  },
+  {
+   "id": "SOP-041",
+   "threat_type": "Terrorism",
+   "situation": "Suspicious object/vehicle at substation fence",
+   "time_raw": "<24h (ongoing)",
+   "time_bands": [
+    "<24h"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 2",
+   "ics": [
+    2
+   ],
+   "validation_raw": "reported",
+   "validation": [
+    "reported"
+   ],
+   "level": "Emergency",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops, Management / crisis cell, Communications (automated call + message); Police 112 or 101 (direct call); DSO",
+   "immediate_actions": [
+    "Call 112",
+    "evacuate staff",
+    "do not touch"
+   ],
+   "physical_measures": [
+    "Cordon by police"
+   ],
+   "grid_actions": [
+    "Prepare isolation if needed"
+   ],
+   "steps": [
+    "112.",
+    "Evacuate.",
+    "Follow police."
+   ],
+   "stand_down": "Police clear",
+   "source": "CISA bomb threat guidance"
+  },
+  {
+   "id": "SOP-042",
+   "threat_type": "Extreme weather",
+   "situation": "Seasonal storm/icing outlook",
+   "time_raw": "> 7 days",
+   "time_bands": [
+    ">7d"
+   ],
+   "likelihood_raw": "40-69",
+   "likelihood_band": [
+    40,
+    69
+   ],
+   "severity_raw": "ICS 1",
+   "ics": [
+    1
+   ],
+   "validation_raw": "reported",
+   "validation": [
+    "reported"
+   ],
+   "level": "Watch",
+   "who": "Security analyst (email/dashboard)",
+   "immediate_actions": [
+    "Email digest"
+   ],
+   "physical_measures": [
+    "Check spares and crews"
+   ],
+   "grid_actions": [
+    "Seasonal plan"
+   ],
+   "steps": [
+    "Log."
+   ],
+   "stand_down": "Season ends",
+   "source": "ENTSO-E winter outlook"
+  },
+  {
+   "id": "SOP-043",
+   "threat_type": "Accidents / dig-ins / equipment failure",
+   "situation": "Vehicle crash into pylon or fence",
+   "time_raw": "<24h (ongoing)",
+   "time_bands": [
+    "<24h"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 1",
+   "ics": [
+    1
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Act",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops (automated message + call); Police local zone 101 (call by Security manager)",
+   "immediate_actions": [
+    "Message + call",
+    "112 if injury"
+   ],
+   "physical_measures": [
+    "Temporary fence",
+    "guard until repaired"
+   ],
+   "grid_actions": [
+    "Assess line",
+    "redispatch if out"
+   ],
+   "steps": [
+    "Safety.",
+    "Repair fence.",
+    "Inspect."
+   ],
+   "stand_down": "Repaired",
+   "source": "Assumption"
+  },
+  {
+   "id": "SOP-044",
+   "threat_type": "Cascading events",
+   "situation": "Loss of one asset leaves node at N-0 while another threat is active",
+   "time_raw": "<24h",
+   "time_bands": [
+    "<24h"
+   ],
+   "likelihood_raw": ">=70",
+   "likelihood_band": [
+    70,
+    100
+   ],
+   "severity_raw": "ICS 2-3",
+   "ics": [
+    2,
+    3
+   ],
+   "validation_raw": "confirmed",
+   "validation": [
+    "confirmed"
+   ],
+   "level": "Emergency",
+   "who": "Security analyst, Security manager, Site/asset manager, Regional control centre / grid ops, Management / crisis cell, Communications (automated call + message); Police 112 or 101 (direct call); DSO",
+   "immediate_actions": [
+    "Crisis cell",
+    "DSO"
+   ],
+   "physical_measures": [
+    "Guard remaining assets"
+   ],
+   "grid_actions": [
+    "Redispatch, topology change, reserves"
+   ],
+   "steps": [
+    "Grid ops lead.",
+    "Guard."
+   ],
+   "stand_down": "N-1 restored",
+   "source": "ENTSO-E SO GL"
+  }
+ ],
+ "sources": [
+  {
+   "source": "EU CER Directive (EU) 2022/2557",
+   "used_for": "Resilience of critical entities: risk assessment, resilience measures (art. 13), incident notification",
+   "url": "https://eur-lex.europa.eu/eli/dir/2022/2557/oj",
+   "type": "Public law"
+  },
+  {
+   "source": "NIS2 Directive (EU) 2022/2555",
+   "used_for": "Cyber: out of GridEye physical scope, routed to CSIRT",
+   "url": "https://eur-lex.europa.eu/eli/dir/2022/2555/oj",
+   "type": "Public law"
+  },
+  {
+   "source": "ENTSO-E Incident Classification Scale",
+   "used_for": "Severity scale 0-3 used for severity column",
+   "url": "https://www.entsoe.eu/network_codes/sys-ops/annual-reports/",
+   "type": "Public methodology"
+  },
+  {
+   "source": "Network Code Emergency & Restoration (EU) 2017/2196",
+   "used_for": "System defence and restoration plans",
+   "url": "https://eur-lex.europa.eu/eli/reg/2017/2196/oj",
+   "type": "Public law"
+  },
+  {
+   "source": "NCCN Belgium (National Crisis Centre)",
+   "used_for": "National crisis management, critical infrastructure",
+   "url": "https://crisiscentrum.be/en",
+   "type": "Public authority"
+  },
+  {
+   "source": "OCAM/CUTA threat levels",
+   "used_for": "Belgian terror threat levels",
+   "url": "https://cuta.belgium.be/",
+   "type": "Public authority"
+  },
+  {
+   "source": "BBK KRITIS (Germany)",
+   "used_for": "Critical infrastructure protection guidance",
+   "url": "https://www.bbk.bund.de/DE/Themen/Kritische-Infrastrukturen/kritische-infrastrukturen_node.html",
+   "type": "Public authority"
+  },
+  {
+   "source": "KRITIS-Dachgesetz (DE)",
+   "used_for": "German CER implementation",
+   "url": "https://www.gesetze-im-internet.de/",
+   "type": "Public law (see Threats tab)"
+  },
+  {
+   "source": "CISA Physical Security",
+   "used_for": "Physical security, suspicious activity, insider threat",
+   "url": "https://www.cisa.gov/topics/physical-security",
+   "type": "Public guidance"
+  },
+  {
+   "source": "NERC CIP-014 Physical Security",
+   "used_for": "Risk-based physical protection of critical substations",
+   "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/CIP-014-3.pdf",
+   "type": "Public standard (US, used as reference)"
+  },
+  {
+   "source": "NOAA SWPC Space Weather Scales",
+   "used_for": "G1-G5 geomagnetic storm scale",
+   "url": "https://www.swpc.noaa.gov/noaa-scales-explanation",
+   "type": "Public"
+  },
+  {
+   "source": "KMI/IRM and DWD weather warnings",
+   "used_for": "Weather warning levels BE/DE",
+   "url": "https://www.meteo.be/ ; https://www.dwd.de/",
+   "type": "Public"
+  },
+  {
+   "source": "KLIM-CICC",
+   "used_for": "Belgian cable and pipeline information for excavation",
+   "url": "https://www.klim-cicc.be/",
+   "type": "Public"
+  },
+  {
+   "source": "GridEye inputs",
+   "used_for": "Threats, Threat actors tabs; Relevance Rules (Threat types, Rules)",
+   "url": "GridEye_Security_Threats_Sources_Events.xlsx; GridEye_Relevance_Rules.xlsx",
+   "type": "Internal project files"
+  },
+  {
+   "source": "ASSUMPTION",
+   "used_for": "Escalation thresholds, modifiers, response times, role lists, fencing heights and stand-down criteria are team assumptions, not taken from any source. Rows marked 'Assumption' have no external basis.",
+   "url": "-",
+   "type": "To agree with Elia / 50Hertz security"
+  }
+ ]
+}

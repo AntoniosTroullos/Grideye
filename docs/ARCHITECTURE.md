@@ -103,15 +103,24 @@ A separate Python package (PyPSA 1.4 + HiGHS) run by GitHub Actions, because its
 
 ## Web app (`apps/web`)
 
-- Next.js 16 App Router; all pages under `src/app/(app)` share the shell (`components/shell.tsx`): collapsible navigation, global search (⌘K), time and geography filters, critical-alert indicator, notification centre with delivery status and acknowledgment, role selector, and a context-aware assistant drawer (opens with the current company or event as context).
-- Data: TanStack Query via `useApi(path)`; mutations via `useAction` with targeted invalidation.
-- Map: MapLibre GL with a bundled Natural Earth basemap (`world-atlas`), so it works without a tile server or network access. Event circle size and opacity encode location precision.
-- Charts: Recharts. Design tokens in `globals.css`: navy/near-black surfaces, purple/blue/cyan accents, green positive, amber warning, red critical only.
+- Next.js 16 App Router. The pages in `app/(app)` share the frame (sidebar, top bar, data refresh): `/monitoring/live-grid-map`, `/monitoring/signals`, `/monitoring/events`, `/operations/scenarios`, `/administration/settings`, `/administration/logs`. The sign-in page is `app/(auth)/login`. Older paths redirect in `next.config.ts`.
+- Data path: browser → route handlers in `app/api/*` → adapters in `lib/server/*` → `/v1/ui/*` with the token of the HttpOnly cookie `grideye_session`. `proxy.ts` sends a person without a session to the sign-in page; the API decides access on every request.
+- Client data: TanStack Query (`lib/queries/`), with the response types of `shared/`.
+- Map: MapLibre GL with the OpenFreeMap basemap (needs network access to `tiles.openfreemap.org`) and the grid layers in `public/grid/`.
+- Scenario Builder: the chat (`scenario-chat-rules-v1`) is rule-based. It drafts and changes a scenario; the engine calculates every number. No language model is called.
+- Check: `npm run test:e2e` signs in and walks through every page on desktop and phone sizes. Set `GRIDEYE_E2E_BASEMAP=empty` on a machine that cannot reach the basemap.
+
+## Scenario engine and web read models (`apps/api`)
+
+- `app/ui/` (`/v1/ui/*`): events, signals, map pins, outages, weather, notification log and channels, scenario drafts, runs and chats. Records are filtered by organization, and runs and chats also by their author.
+- `engine/`: scenario drafting rules, grid calculation, delay, finance and the PDF report. Runs are stored in `engine_runs`, chats in `scenario_chats` (migration 0009).
+- Price and policy shocks through the zonal market model need PyPSA. It is an optional dependency and is not installed in the Vercel function.
 
 ## Deployment topology
 
 - Web: Vercel project, root `apps/web`, env `GRIDEYE_API_URL`.
 - API: Vercel Python project, root `apps/api` (`api/index.py`, `vercel.json` with a daily cron to `/v1/internal/ingest` protected by `CRON_SECRET`), or the provided Dockerfile on any container host for long-running work.
+- The API upgrades the schema on its first request after a deploy, except on a Vercel preview, which can share the production database.
 - Database: Neon (or any Postgres with pgvector). Migrations with Alembic; seed with `python -m app.seed.seed --reset`.
 - Docker (`docker-compose.yml`, self-contained, for local and on-premise runs): `db` (pgvector/pgvector:pg17), `api` (migrates and seeds an empty database on start), `web` (Next.js standalone, `NEXT_OUTPUT=standalone` at build), `sim` (`grideye_sim.worker`, which replaces the GitHub Actions schedules and the Vercel cron: risk scenarios every 30 s, the daily simulation, the daily ingestion call). The Vercel/Neon deployment does not use these files.
 

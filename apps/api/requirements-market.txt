@@ -1,0 +1,5 @@
+# Optional: the zonal market model of the scenario engine (engine/grid/zonal.py), used by price and policy
+# shocks and by the market panel of a scenario. Too large for a serverless function; install it on a server.
+-r requirements.txt
+highspy==1.16.0
+pypsa==1.4.0

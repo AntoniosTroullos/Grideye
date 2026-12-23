@@ -1,0 +1,266 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+@custom-variant reduce-transparency (@media (prefers-reduced-transparency: reduce));
+
+@theme {
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-foreground-soft: var(--foreground-soft);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-muted-foreground: var(--sidebar-muted-foreground);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-foreground-soft: var(--sidebar-foreground-soft);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring-soft: var(--ring-soft);
+  --color-ring: var(--ring);
+  --color-track: var(--track);
+  --color-input-hover: var(--input-hover);
+  --color-input: var(--input);
+  --color-border-strong: var(--border-strong);
+  --color-border: var(--border);
+  --color-model-border: var(--model-border);
+  --color-model-subtle: var(--model-subtle);
+  --color-model: var(--model);
+  --color-critical-border: var(--critical-border);
+  --color-critical-subtle-hover: var(--critical-subtle-hover);
+  --color-critical-subtle: var(--critical-subtle);
+  --color-critical-hover: var(--critical-hover);
+  --color-critical-foreground: var(--critical-foreground);
+  --color-critical: var(--critical);
+  --color-warning-border: var(--warning-border);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning: var(--warning);
+  --color-balanced-border: var(--balanced-border);
+  --color-balanced-subtle: var(--balanced-subtle);
+  --color-balanced-foreground: var(--balanced-foreground);
+  --color-balanced: var(--balanced);
+  --color-map-grid: var(--map-grid);
+  --color-map-grid-minor: var(--map-grid-minor);
+  --color-map-partner: var(--map-partner);
+  --color-map-plant: var(--map-plant);
+  --color-map-partner-mark: var(--map-partner-mark);
+  --color-map-act-edge: var(--map-act-edge);
+  --color-map-prepare-edge: var(--map-prepare-edge);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-hover: var(--secondary-hover);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-border: var(--primary-border);
+  --color-primary-subtle: var(--primary-subtle);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.85);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.25);
+  --radius-2xl: calc(var(--radius) * 1.5);
+  --radius-3xl: calc(var(--radius) * 1.8);
+  --radius-4xl: calc(var(--radius) * 2.2);
+}
+
+/*
+ * Cloudflare-inspired Light Theme for GRIDEYE.
+ * Ultra-clean pure white surfaces (#FFFFFF) over alabaster canvas (#F9FAFB), crisp 1px borders (#E5E7EB),
+ * high-contrast neutral ink (#1D1F24), Cloudflare Blue (#0051C3) interactive primary, and
+ * high-legibility solid semantic tokens (no opacity modifiers).
+ */
+:root {
+  color-scheme: light;
+
+  /* Text — WCAG AAA/AA high legibility */
+  --foreground: #1d1f24;
+  --foreground-soft: #3f4654;
+  --muted-foreground: #667085;
+
+  /* Surfaces — pure white cards & chrome over ultra-clean alabaster page */
+  --background: #f9fafb;
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
+
+  /* Neutral fills & crisp hairline borders */
+  --muted: #f3f4f6;
+  --secondary: #f3f4f6;
+  --secondary-hover: #e5e7eb;
+  --secondary-foreground: var(--foreground);
+  --accent: #f3f4f6;
+  --accent-foreground: var(--foreground);
+  --border: #e5e7eb;
+  --border-strong: #d1d5db;
+  --input: #d1d5db;
+  --input-hover: #9ca3af;
+  --track: #e5e7eb;
+
+  /* Primary — Cloudflare Dashboard Blue */
+  --primary: #0051c3;
+  --primary-hover: #003e99;
+  --primary-foreground: #ffffff;
+  --primary-subtle: #edf4ff;
+  --primary-border: #b8d4fe;
+  --ring: #2563eb;
+  --ring-soft: #dbeafe;
+
+  /* Signal: critical red */
+  --critical: #d92d20;
+  --critical-hover: #b42318;
+  --critical-foreground: #ffffff;
+  --critical-subtle: #fef3f2;
+  --critical-subtle-hover: #fee4e2;
+  --critical-border: #fecdca;
+  --destructive: var(--critical);
+
+  /* Signal: model / synthetic output */
+  --model: #6941c6;
+  --model-subtle: #f4f3ff;
+  --model-border: #d9d6fe;
+
+  /* Signal: escalating warning (amber-orange) */
+  --warning: #d9680b;
+  --warning-foreground: #ffffff;
+  --warning-subtle: #fff4eb;
+  --warning-border: #fcd5b5;
+
+  /* Signal: balanced / operational green */
+  --balanced: #0e8a44;
+  --balanced-foreground: #ffffff;
+  --balanced-subtle: #ecfdf3;
+  --balanced-border: #abefc6;
+
+  /* The frame: the sidebar and the top bar are one grey (the user rule of 2026-12-09: grey, not
+     blue; set again on 2026-12-10). The hover fill is a darker grey; the current entry is white with
+     a hairline, and its mark is blue. The muted text has its own value here, because the muted text
+     of the page (4.35 on the frame) is too light for the grey. The labels of the menu are soft ink
+     at rest and ink under the pointer and on the current entry (user review, 2026-12-10).
+     Contrast (WCAG 2): ink on frame 14.4, on hover 13.1 · soft ink on frame 8.3, on hover 7.5
+     · muted on frame 5.2, on hover 4.7 · blue on frame 6.2, on white 7.1 (non-text minimum: 3). */
+  --sidebar: #edf0f4;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-foreground-soft: var(--foreground-soft);
+  --sidebar-muted-foreground: #5e656f;
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e1e6eb;
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: #d9dde2;
+  --sidebar-ring: var(--primary);
+
+  /* The live map (components/map/palette.ts reads these, map-style-v3). All solid, no opacity.
+     Hue has one meaning each: blue is the Elia Group grid, grey is every other operator, ink is a
+     plant or an outage, and red and orange are only the action levels (critical, warning).
+     Voltage is the width of a line, not its colour.
+     Contrast against the light basemap (land #f2f3f0, water #c2c8ca). A line has 3:1 or more on the
+     land. A mark has 6:1 or more on the land and 4:1 or more on the water, in its fill or in its
+     edge, and a white halo around it. Land / water: grid 6.4 / 4.2, grid-minor 3.3 / 2.2,
+     partner 3.3 / 2.2, partner-mark 6.6 / 4.4, plant 14.8 / 9.7, act-edge 9.7 / 6.4,
+     prepare-edge 7.7 / 5.1. The fills critical (4.3 / 2.9) and warning (3.2 / 2.1) are below the
+     rule, so an event dot and a forecast diamond always have their edge. */
+  --map-grid: var(--primary);
+  --map-grid-minor: #4f86d6;
+  --map-partner: #7a879b;
+  --map-partner-mark: #4b566b;
+  --map-plant: var(--foreground);
+  --map-act-edge: #7a1610;
+  --map-prepare-edge: #7a3a05;
+
+  /* Charts */
+  --chart-1: #0051c3;
+  --chart-2: #f38020;
+  --chart-3: #0e8a44;
+  --chart-4: #6941c6;
+  --chart-5: #0284c7;
+
+  /* Crisp 8px Cloudflare geometry */
+  --radius: 0.5rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring;
+  }
+  html {
+    @apply font-sans;
+    scrollbar-gutter: stable;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-synthesis-weight: none;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+  ::selection {
+    @apply bg-primary-subtle text-foreground;
+  }
+}
+
+/*
+ * The "thinking" label of the scenario chat:
+ * a darker band moves from left to right across the muted text while the chat or the engine works.
+ * Constant motion, so linear. The band is made of two solid tokens (muted and ink); the text fill is
+ * transparent only so that the gradient shows through the letters. With reduced motion the text is
+ * still and muted.
+ */
+@keyframes text-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+
+@utility text-shimmer {
+  color: var(--muted-foreground);
+  background-image: linear-gradient(
+    90deg,
+    var(--muted-foreground) 0%,
+    var(--muted-foreground) 42%,
+    var(--foreground) 50%,
+    var(--muted-foreground) 58%,
+    var(--muted-foreground) 100%
+  );
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: text-shimmer 2s linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    background-image: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}

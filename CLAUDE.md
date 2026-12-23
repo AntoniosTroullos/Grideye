@@ -17,7 +17,8 @@ Guidance for AI coding agents working in this repository.
 ## Layout
 
 - `apps/api` — FastAPI. Routers in `app/routers/`, domain logic in sibling packages. Models in `app/core/models.py`; every schema change needs an Alembic migration (`alembic revision --autogenerate`, then review) and `alembic check` must pass.
-- `apps/web` — Next.js App Router (Next 16, React 19, Tailwind v4). All API calls go through `/api/gx/*` (`src/app/api/gx/[...path]/route.ts`). Client data access via `useApi` / `useAction` in `src/lib/api.ts`. Shared UI primitives in `src/components/ui.tsx`; colours are tokens in `src/app/globals.css` (red = critical only).
+- `apps/web` — Next.js App Router (Next 16, React 19, Tailwind v4, shadcn/ui). Pages in `app/(app)/`, sign-in in `app/(auth)/`. The browser calls only the route handlers in `app/api/`; they use the thin adapters in `lib/server/` (session cookie → Bearer token → `/v1/ui/*`). Response types are in `shared/`, client queries in `lib/queries/`, colour tokens in `app/globals.css`. Access is decided by the API, not by `proxy.ts`.
+- `apps/api/app/ui` — read models and Scenario Builder for the web app. `apps/api/engine` — the scenario engine (grid, delay, finance, report). All numbers of a scenario come from it.
 
 ## Commands
 

@@ -1,5 +1,7 @@
 # GRIDEYE — Concept, Vision & Project Alignment
 
+> **Web pages since 2026-12-23.** The web app has six pages: Live Grid Map, Signals, Events, Scenarios, Settings and Logs (see [ARCHITECTURE.md](./ARCHITECTURE.md), "Web app"). The older page paths in this document (for example `/risk`, `/live-grid`, `/companies`) are no longer in the web app. The API endpoints behind them are unchanged, and the old pages are in the git history.
+
 _Companion document to [PRODUCT_SPEC.md](./PRODUCT_SPEC.md), [ARCHITECTURE.md](./ARCHITECTURE.md), [DATA_MODEL.md](./DATA_MODEL.md), [DEMO_SCRIPT.md](./DEMO_SCRIPT.md), [DEVELOPMENT_PLAN.md](./DEVELOPMENT_PLAN.md), and [PROGRESS.md](./PROGRESS.md)._
 _Aligned with `main` through PR #11 (`dace761`: Map hover cards & OSM data centres), Wave 1 (`delay-v1`, `delay-cost-v1`, `finance-v2`), `social-pulse-v1`, and research data pipelines on `https://github.com/AntoniosTroullos/Grideye`._
 
@@ -57,7 +59,7 @@ GRIDEYE bridges two information environments through a hybrid **deterministic + 
 
 ## 3. Hackathon MVP Workflow → Verified Demo Alignment
 
-The 5-step conceptual MVP story maps directly onto our verified **14-step main demo** (automated in `apps/web/e2e/demo-flow.mjs` and documented in [DEMO_SCRIPT.md](./DEMO_SCRIPT.md)), complemented by the **6-step Live Data Tour** and the new **Project Risk Radar & Scenario Lab** workflow:
+The 5-step conceptual MVP story maps directly onto our verified **14-step main demo** (tested against the API in `apps/api/tests/test_demo_flow.py` and documented in [DEMO_SCRIPT.md](./DEMO_SCRIPT.md)), complemented by the **6-step Live Data Tour** and the new **Project Risk Radar & Scenario Lab** workflow:
 
 | Workflow Track | Steps & What It Proves |
 |---|---|

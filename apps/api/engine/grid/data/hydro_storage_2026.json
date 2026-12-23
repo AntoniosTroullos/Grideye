@@ -1,0 +1,758 @@
+{
+ "version": "hydro-storage-v1",
+ "fetched_at": "2026-12-10T22:59:43Z",
+ "year": 2026,
+ "psr_types": {
+  "B10": "Hydro Pumped Storage",
+  "B11": "Hydro Run-of-river and poundage",
+  "B12": "Hydro Water Reservoir",
+  "B25": "Energy storage"
+ },
+ "sources": {
+  "entsoe_a68": "ENTSO-E Transparency Platform, 14.1.A Installed Capacity per Production Type (A68), year 2026",
+  "entsoe_a71": "ENTSO-E Transparency Platform, 14.1.B Installed Capacity per Production Unit (A71), year 2026, units of 100 MW or more",
+  "fluvius": "Fluvius open data, 1_22 Energieopslagsystemen die gekoppeld zijn aan het distributienet (Open data license - FLUVIUS, https://opendata.fluvius.be/p/licentieopendatafluvius)"
+ },
+ "attribution": "Source: ENTSO-E Transparency Platform; Fluvius open data.",
+ "country_totals_mw": {
+  "BE": {
+   "B10": 1309.7,
+   "B11": 126.584,
+   "B25": 862.011
+  },
+  "DE": {
+   "B10": 9401.8,
+   "B11": 4093.15,
+   "B12": 1448.8,
+   "B25": 14025.81
+  },
+  "FR": {
+   "B10": 5060.88,
+   "B11": 11748.34,
+   "B12": 8791.12
+  },
+  "NL": {
+   "B10": 0.0,
+   "B11": 38.0,
+   "B12": 0.0
+  }
+ },
+ "units": [
+  {
+   "eic": "22WCOOXII000070C",
+   "name": "COO II T",
+   "zone": "BE",
+   "psr_type": "B10",
+   "mw": 690.0
+  },
+  {
+   "eic": "22WCOOXIX000067T",
+   "name": "COO I T",
+   "zone": "BE",
+   "psr_type": "B10",
+   "mw": 474.0
+  },
+  {
+   "eic": "22WPLATEX000208N",
+   "name": "PLATE-TAILLE T",
+   "zone": "BE",
+   "psr_type": "B10",
+   "mw": 144.0
+  },
+  {
+   "eic": "22W202312042---S",
+   "name": "Vilvoorde BESS",
+   "zone": "BE",
+   "psr_type": "B25",
+   "mw": 200.0
+  },
+  {
+   "eic": "11WD43VIWXHOILLM",
+   "name": "Vorarlberger Illwerke AG",
+   "zone": "DE-LU",
+   "psr_type": "B10",
+   "mw": 2142.0
+  },
+  {
+   "eic": "11WD72VIA2H-KW-0",
+   "name": "Vianden",
+   "zone": "DE-LU",
+   "psr_type": "B10",
+   "mw": 1294.0
+  },
+  {
+   "eic": "11WD8GOLD1H----6",
+   "name": "PSW Goldisthal",
+   "zone": "DE-LU",
+   "psr_type": "B10",
+   "mw": 1060.0
+  },
+  {
+   "eic": "11WD8MARK1H----7",
+   "name": "PSW Markersbach",
+   "zone": "DE-LU",
+   "psr_type": "B10",
+   "mw": 960.0
+  },
+  {
+   "eic": "11WD4SWSW5HD7--F",
+   "name": "Schluchsee",
+   "zone": "DE-LU",
+   "psr_type": "B10",
+   "mw": 870.0
+  },
+  {
+   "eic": "11WD2W2--0002757",
+   "name": "Waldeck II",
+   "zone": "DE-LU",
+   "psr_type": "B10",
+   "mw": 480.0
+  },
+  {
+   "eic": "11WD4WEHR1HS---G",
+   "name": "Schluchseewerk AG",
+   "zone": "DE-LU",
+   "psr_type": "B10",
+   "mw": 455.0
+  },
+  {
+   "eic": "11WD8HOH22H----1",
+   "name": "PSW Hohenwarte II",
+   "zone": "DE-LU",
+   "psr_type": "B10",
+   "mw": 320.0
+  },
+  {
+   "eic": "11WD2KUET000160J",
+   "name": "KW Kühtai",
+   "zone": "DE-LU",
+   "psr_type": "B10",
+   "mw": 289.0
+  },
+  {
+   "eic": "11WD4SWSW5HD4--R",
+   "name": "Schluchseewerk AG",
+   "zone": "DE-LU",
+   "psr_type": "B10",
+   "mw": 258.0
+  },
+  {
+   "eic": "11WD2ERZH0002682",
+   "name": "PSW Erzhausen",
+   "zone": "DE-LU",
+   "psr_type": "B10",
+   "mw": 220.0
+  },
+  {
+   "eic": "11WD4SAEK2HS---S",
+   "name": "Schluchseewerk AG",
+   "zone": "DE-LU",
+   "psr_type": "B10",
+   "mw": 180.0
+  },
+  {
+   "eic": "11WD7KOEP2P--KWG",
+   "name": "Koepchenwerk",
+   "zone": "DE-LU",
+   "psr_type": "B10",
+   "mw": 162.0
+  },
+  {
+   "eic": "11WD7GARE5X-PSWB",
+   "name": "PSW-ROENK-KW",
+   "zone": "DE-LU",
+   "psr_type": "B10",
+   "mw": 140.0
+  },
+  {
+   "eic": "11WD8GEHA5H----R",
+   "name": "PSW Geesthacht",
+   "zone": "DE-LU",
+   "psr_type": "B10",
+   "mw": 120.0
+  },
+  {
+   "eic": "11WD4IFFE5G----Z",
+   "name": "Rheinkraftwerk Iffezheim",
+   "zone": "DE-LU",
+   "psr_type": "B11",
+   "mw": 146.0
+  },
+  {
+   "eic": "11WD2ITOK0002212",
+   "name": "Töging",
+   "zone": "DE-LU",
+   "psr_type": "B11",
+   "mw": 132.0
+  },
+  {
+   "eic": "11W0-0000-0145-O",
+   "name": "Radag",
+   "zone": "DE-LU",
+   "psr_type": "B11",
+   "mw": 112.3
+  },
+  {
+   "eic": "11WD4KWLFB5-S--M",
+   "name": "KW Laufenburg",
+   "zone": "DE-LU",
+   "psr_type": "B11",
+   "mw": 106.0
+  },
+  {
+   "eic": "11WD4KWRHF5-S--Z",
+   "name": "KW Rheinfelden DE",
+   "zone": "DE-LU",
+   "psr_type": "B11",
+   "mw": 100.0
+  },
+  {
+   "eic": "11WD2SILT000157E",
+   "name": "KW Silz",
+   "zone": "DE-LU",
+   "psr_type": "B12",
+   "mw": 500.0
+  },
+  {
+   "eic": "17W100P100P02756",
+   "name": "GRAND MAISON",
+   "zone": "FR",
+   "psr_type": "B10",
+   "mw": 1714.0
+  },
+  {
+   "eic": "17W100P100P02772",
+   "name": "MONTEZIC",
+   "zone": "FR",
+   "psr_type": "B10",
+   "mw": 910.0
+  },
+  {
+   "eic": "17W100P100P02780",
+   "name": "REVIN",
+   "zone": "FR",
+   "psr_type": "B10",
+   "mw": 800.0
+  },
+  {
+   "eic": "17W100P100P02764",
+   "name": "SUPER BISSORTE",
+   "zone": "FR",
+   "psr_type": "B10",
+   "mw": 742.0
+  },
+  {
+   "eic": "17W100P100P0273A",
+   "name": "CHEYLAS",
+   "zone": "FR",
+   "psr_type": "B10",
+   "mw": 485.0
+  },
+  {
+   "eic": "17W100P100P02748",
+   "name": "COCHE",
+   "zone": "FR",
+   "psr_type": "B10",
+   "mw": 384.0
+  },
+  {
+   "eic": "17W100P100P0319C",
+   "name": "GENISSIAT",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 397.5
+  },
+  {
+   "eic": "17W100P100P0324J",
+   "name": "BOLLENE",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 349.2
+  },
+  {
+   "eic": "17W100P100P0302T",
+   "name": "CHASTANG",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 293.0
+  },
+  {
+   "eic": "17W100P100P0323L",
+   "name": "CHATEAUNEUF-DU-RHONE",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 275.4
+  },
+  {
+   "eic": "17W100P100P0327D",
+   "name": "BEAUCAIRE",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 210.0
+  },
+  {
+   "eic": "17W100P100P0321P",
+   "name": "BEAUCHASTEL",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 192.0
+  },
+  {
+   "eic": "17W100P100P0325H",
+   "name": "CADEROUSSE",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 186.6
+  },
+  {
+   "eic": "17W100P100P0320R",
+   "name": "BOURG les VALENCE",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 180.0
+  },
+  {
+   "eic": "17W100P100P0303R",
+   "name": "FESSENHEIM",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 175.0
+  },
+  {
+   "eic": "17W100P100P0307J",
+   "name": "KEMBS",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 162.1
+  },
+  {
+   "eic": "17W100P100P0305N",
+   "name": "MARCKOLSHEIM",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 156.2
+  },
+  {
+   "eic": "17W100P100P0306L",
+   "name": "OTTMARSHEIM",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 156.0
+  },
+  {
+   "eic": "17W100P100P0304P",
+   "name": "RHINAU",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 152.0
+  },
+  {
+   "eic": "17W100P100P0309F",
+   "name": "SAUSSAZ",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 150.0
+  },
+  {
+   "eic": "17W100P100P0308H",
+   "name": "STRASBOURG",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 147.8
+  },
+  {
+   "eic": "17W100P100P0328B",
+   "name": "FR_MAREGES",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 146.0
+  },
+  {
+   "eic": "17W100P100P0310U",
+   "name": "GERSTHEIM",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 140.5
+  },
+  {
+   "eic": "17W100P100P0311S",
+   "name": "VOGELGRUN",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 140.5
+  },
+  {
+   "eic": "17W100P100P0314M",
+   "name": "HERMILLON",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 129.0
+  },
+  {
+   "eic": "17W100P100P0322N",
+   "name": "LOGIS-NEUF 1",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 128.0
+  },
+  {
+   "eic": "17W100P100P0312Q",
+   "name": "RANDENS",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 124.0
+  },
+  {
+   "eic": "17W100P100P03299",
+   "name": "FR_SAINT-PIERRE",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 122.0
+  },
+  {
+   "eic": "17W100P100P0326F",
+   "name": "AVIGNON",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 120.0
+  },
+  {
+   "eic": "17W100P100P0313O",
+   "name": "COUESQUE",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 119.0
+  },
+  {
+   "eic": "17W100P100P0315K",
+   "name": "ASTON",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 104.0
+  },
+  {
+   "eic": "17W100P100P0316I",
+   "name": "PASSY",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 104.0
+  },
+  {
+   "eic": "17W100P100P0317G",
+   "name": "SAINT PIERRE COGNET",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 101.0
+  },
+  {
+   "eic": "17W000001017789F",
+   "name": "CHAUTAGNE",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 90.0
+  },
+  {
+   "eic": "17W000001017790U",
+   "name": "BRENS",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 90.0
+  },
+  {
+   "eic": "17W000001017793O",
+   "name": "PIERRE-BENITE",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 80.0
+  },
+  {
+   "eic": "17W000001017795K",
+   "name": "SABLONS 1",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 80.0
+  },
+  {
+   "eic": "17W000001017796I",
+   "name": "SABLONS 2",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 80.0
+  },
+  {
+   "eic": "17W000001017794M",
+   "name": "VAUGRIS",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 72.0
+  },
+  {
+   "eic": "17W000001017791S",
+   "name": "BREGNIER-CORDON",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 70.0
+  },
+  {
+   "eic": "17W000001017800G",
+   "name": "SAUVETERRE",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 66.0
+  },
+  {
+   "eic": "17W000001017799C",
+   "name": "LOGIS NEUF 2",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 63.8
+  },
+  {
+   "eic": "17W000001017797G",
+   "name": "GERVANS 1",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 60.0
+  },
+  {
+   "eic": "17W000001017798E",
+   "name": "GERVANS 2",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 60.0
+  },
+  {
+   "eic": "17W000001017792Q",
+   "name": "SAULT-BRENAZ",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 44.6
+  },
+  {
+   "eic": "17W000001017788H",
+   "name": "SEYSSEL",
+   "zone": "FR",
+   "psr_type": "B11",
+   "mw": 40.5
+  },
+  {
+   "eic": "17W100P100P0280D",
+   "name": "BATHIE",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 600.0
+  },
+  {
+   "eic": "17W100P100P0290A",
+   "name": "POUGET",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 446.0
+  },
+  {
+   "eic": "17W100P100P02829",
+   "name": "BROMMAT",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 406.0
+  },
+  {
+   "eic": "17W100P100P02926",
+   "name": "SERRE PONCON",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 384.0
+  },
+  {
+   "eic": "17W100P100P02861",
+   "name": "MONTEYNARD",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 366.0
+  },
+  {
+   "eic": "17W100P100P0300X",
+   "name": "VILLARODIN",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 364.0
+  },
+  {
+   "eic": "17W100P100P0279Z",
+   "name": "AIGLE",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 360.0
+  },
+  {
+   "eic": "17W100P100P02853",
+   "name": "MALGOVERT",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 297.0
+  },
+  {
+   "eic": "17W100P100P0301V",
+   "name": "VOUGLANS",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 285.0
+  },
+  {
+   "eic": "17W100P100P02942",
+   "name": "SISTERON",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 240.0
+  },
+  {
+   "eic": "17W100P100P0281B",
+   "name": "BORT",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 235.0
+  },
+  {
+   "eic": "17W100P100P02918",
+   "name": "PRAGNERES",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 189.2
+  },
+  {
+   "eic": "17W100P100P0288Y",
+   "name": "ORAISON",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 187.5
+  },
+  {
+   "eic": "17W100P100P02934",
+   "name": "SARRANS",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 183.0
+  },
+  {
+   "eic": "17W100P100P0296Z",
+   "name": "SAINT CHAMAS",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 159.0
+  },
+  {
+   "eic": "17W100P100P0298V",
+   "name": "SAINT ESTEVE",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 146.0
+  },
+  {
+   "eic": "17W100P100P02845",
+   "name": "CURBANS",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 139.0
+  },
+  {
+   "eic": "17W100P100P0297X",
+   "name": "SAINTE CROIX",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 132.3
+  },
+  {
+   "eic": "17W100B100P0287S",
+   "name": "MONTPEZAT",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 131.8
+  },
+  {
+   "eic": "17W100P100P02837",
+   "name": "COMBE D'AVRIEUX",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 123.0
+  },
+  {
+   "eic": "17W100P100P0299T",
+   "name": "SAINT GUILLERME",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 116.0
+  },
+  {
+   "eic": "17W100P100P0289W",
+   "name": "PIED DE BORNE",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 109.4
+  },
+  {
+   "eic": "17W100P100P02950",
+   "name": "ST ETIENNE CANTALES",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 103.3
+  },
+  {
+   "eic": "17W000000012058D",
+   "name": "MONTAHUT",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 95.0
+  },
+  {
+   "eic": "17W000000012829P",
+   "name": "HOSPITALET",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 92.8
+  },
+  {
+   "eic": "17W0000000128028",
+   "name": "ORLU",
+   "zone": "FR",
+   "psr_type": "B12",
+   "mw": 88.8
+  }
+ ],
+ "fluvius_storage": [
+  {
+   "voltage_level": null,
+   "technology": "Thuisbatterij",
+   "systems": 297,
+   "energy_kwh": 6842.99,
+   "power_kva": 1883.43
+  },
+  {
+   "voltage_level": "LS",
+   "technology": "Batterij ZHV",
+   "systems": 415,
+   "energy_kwh": 47568.07,
+   "power_kva": 41560.45
+  },
+  {
+   "voltage_level": "LS",
+   "technology": "Thuisbatterij",
+   "systems": 198451,
+   "energy_kwh": 1809360.84,
+   "power_kva": 992408.88
+  },
+  {
+   "voltage_level": "MS",
+   "technology": "Batterij ZHV",
+   "systems": 1340,
+   "energy_kwh": 706887.54,
+   "power_kva": 661998.36
+  },
+  {
+   "voltage_level": "MS",
+   "technology": "Thuisbatterij",
+   "systems": 67,
+   "energy_kwh": 4309.52,
+   "power_kva": 672.27
+  }
+ ]
+}

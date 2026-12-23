@@ -4,6 +4,7 @@ argon2-cffi==25.1.0
 email-validator==2.4.0
 fastapi==0.115.0
 feedparser==6.0.14
+fpdf2==2.9.0
 httpx==0.29.0
 numpy==2.5.5
 pgvector==0.5.1

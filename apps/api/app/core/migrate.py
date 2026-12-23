@@ -3,6 +3,9 @@
 Deploys are git-driven, so new code can reach production before anyone runs a migration; every query that
 touches a new column would then fail. The API therefore checks the schema on its first request and upgrades
 it if needed, under a Postgres advisory lock so concurrent cold starts cannot migrate twice.
+
+A Vercel preview never migrates: it can share the production database, and the production code cannot start on a
+schema revision that it does not know.
 """
 
 from __future__ import annotations
@@ -58,5 +61,8 @@ def ensure_schema_once() -> None:
         return
     with _guard:
         if not _done:
-            upgrade_to_head()
+            if os.environ.get("VERCEL_ENV") == "preview":
+                log.warning("Preview deployment: the database schema is not changed")
+            else:
+                upgrade_to_head()
             _done = True

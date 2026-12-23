@@ -28,6 +28,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -987,3 +988,40 @@ class SecurityCaseEvent(Base):
     reason: Mapped[str] = mapped_column(Text, default="")
     added_at: Mapped[datetime] = mapped_column(TS, server_default=_now())
     __table_args__ = (UniqueConstraint("case_id", "event_id"),)
+
+
+class EngineRun(Base):
+    """One stored answer of the scenario engine (``engine/``) for the Scenario Builder and the map. Private to its author.
+
+    ``scenario_run`` is the result of a scenario. The other kinds belong to one (``parent_id``): ``grid_zonal`` (market
+    model), ``scenario_flows`` (flow of every line) and ``report`` (the PDF). Model output, never a measurement.
+    """
+
+    __tablename__ = "engine_runs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)  # UUID, also the id in the page address
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), index=True)
+    author_id: Mapped[int] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    parent_id: Mapped[str | None] = mapped_column(ForeignKey("engine_runs.id", ondelete="CASCADE"), index=True)
+    event_id: Mapped[int | None] = mapped_column(ForeignKey("events.id", ondelete="SET NULL"), index=True)
+    kind: Mapped[str] = mapped_column(String(30))  # scenario_run, grid_zonal, scenario_flows, report
+    status: Mapped[str] = mapped_column(String(12), default="succeeded")  # succeeded, failed
+    inputs: Mapped[dict] = mapped_column(JSONB, default=dict)
+    outputs: Mapped[dict | None] = mapped_column(JSONB)
+    pdf: Mapped[bytes | None] = mapped_column(LargeBinary)  # kind report only
+    error: Mapped[str | None] = mapped_column(Text)
+    engine_version: Mapped[str] = mapped_column(String(40), default="")
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=_now(), index=True)
+
+
+class ScenarioChat(Base):
+    """One conversation of the Scenario Builder: its turns with the lines of each answer. Private to its author."""
+
+    __tablename__ = "scenario_chats"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)  # UUID that the page makes
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), index=True)
+    author_id: Mapped[int] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    event_id: Mapped[int | None] = mapped_column(ForeignKey("events.id", ondelete="SET NULL"))
+    turns: Mapped[list] = mapped_column(JSONB, default=list)
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=_now())
+    updated_at: Mapped[datetime] = mapped_column(TS, server_default=_now(), index=True)

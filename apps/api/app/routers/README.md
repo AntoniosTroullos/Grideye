@@ -20,6 +20,7 @@ Thin FastAPI routers under `/v1`. Each one checks permissions and calls the doma
 | [`strategy.py`](strategy.py) | Strategy profile |
 | [`auth.py`](auth.py) | Sign-in and roles |
 | [`admin.py`](admin.py) | Health, sources, ingestion runs, demo replay, audit, bootstrap and cron refresh |
+| [`ui.py`](ui.py) | Everything the web app reads, and the Scenario Builder (`/v1/ui`) |
 | [`common.py`](common.py) | Shared serialisers |
 
 ## Notes

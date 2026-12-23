@@ -50,7 +50,9 @@ Start with the section you review, open its folder, and GitHub shows the README 
 | [`app/dashboards/`](app/dashboards/) | Role dashboards and department insights |
 | [`app/strategy/`](app/strategy/) | Strategy profile matched to events |
 | Social adapters in [`app/ingestion/adapters.py`](app/ingestion/adapters.py) | Reddit live, X production path |
-| [`../web/`](../web/) | Next.js front end that calls `/v1` through `/api/gx/*` |
+| [`app/ui/`](app/ui/) | Read models and Scenario Builder of the web app (`/v1/ui`) |
+| [`engine/`](engine/) | Scenario engine: grid, delay, finance, PDF report |
+| [`../web/`](../web/) | Next.js front end that calls `/v1/ui` from its route handlers |
 
 ## 6. Platform core · project lead
 

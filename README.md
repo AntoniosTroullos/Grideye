@@ -6,7 +6,19 @@ GRIDEYE turns external signals (multilingual news, official regulatory & TSO pub
 
 > **Demo tenant & provenance.** Every record carries an explicit `data_origin` (`live`, `public_reference`, `model`, `user`, `synthetic`). Employees, internal records, demo projects, and replayed news are **synthetic** and labelled so in the UI. Live grid telemetry, official EU/regulator feeds, power plants, transmission topology, and OpenStreetMap data centres appear with their source and licence. GRIDEYE is a decision-support and screening tool, not a replacement for operational SCADA or grid-control systems.
 
-## What works today
+## The web app
+
+| Page | What it shows |
+|---|---|
+| **Live Grid Map** (`/monitoring/live-grid-map`) | Events with their location precision, current outages, extreme-weather forecast, grid layers, and the result of a calculated scenario with playback |
+| **Signals** (`/monitoring/signals`) | Every fetched item, with its source, tier, and the filter rule that kept or hid it |
+| **Events** (`/monitoring/events`) | Deduplicated events with evidence status, confidence, action level, sources and linked scenarios |
+| **Scenarios** (`/operations/scenarios`) | Scenario Builder: a request in plain language, drafted by rules, calculated by the engine, with follow-ups, saved chats and a PDF report |
+| **Settings**, **Logs** (`/administration/...`) | Notification channels (sandboxed), and the log of notifications |
+
+## What works in the platform
+
+The table below describes the API and its models. Page paths in it (`/risk`, `/live-grid`, `/simulation`, ...) belong to the earlier web app: those pages are no longer in `apps/web`, their endpoints are unchanged, and their code is in the git history.
 
 | Area | Status |
 |---|---|
@@ -72,11 +84,13 @@ apps/
       ai/         citation registry, 23 permission-gated tools, gap detection, providers (extractive / Anthropic)
       strategy/, briefings/, dashboards/, knowledge/, demo/, seed/
       routers/    HTTP API under /v1
-    migrations/   Alembic (0001..0005)
+      ui/         read models and Scenario Builder of the web app (`/v1/ui`)
+    engine/       scenario engine: grid model, delay, finance, PDF report
+    migrations/   Alembic (0001..0009)
     tests/        pytest (unit, risk, data centres, live parsers, end-to-end demo flow against Postgres)
   sim/            PyPSA 1.4 + HiGHS zonal market simulator (GitHub Actions + Docker worker.py)
-  web/            Next.js 16 App Router, React 19, TypeScript, Tailwind v4, TanStack Query, Recharts, MapLibre
-    src/app/api/gx/[...path]/route.ts   BFF proxy (HttpOnly cookie -> Bearer, SSE pass-through)
+  web/            Next.js 16 App Router, React 19, TypeScript, Tailwind v4, shadcn/ui, TanStack Query, MapLibre
+    app/api/      route handlers: HttpOnly cookie -> Bearer, then `/v1/ui` through `lib/server/`
 data/             reproducible public data downloaders + empirical weather & commodity summary CSVs (`data/raw/` gitignored)
 docker/           Postgres init scripts for docker-compose.yml
 docs/             concept & alignment, product spec, architecture, data model, plan, demo script, progress
@@ -100,7 +114,7 @@ Open http://localhost:3100 and pick a demo account (below). The API is on http:/
 |---|---|---|
 | `db` | `pgvector/pgvector:pg17` | Postgres with pgvector. Data stays in the `pgdata` volume. Also holds `grideye_test` for pytest. |
 | `api` | `apps/api/Dockerfile` | Runs `alembic upgrade head`, seeds the demo tenant into an empty database (`SEED_DEMO=true`), then serves FastAPI on port 8000. |
-| `web` | `apps/web/Dockerfile` | Next.js standalone server on port 3000; proxies `/api/gx/*` to `http://api:8000`. |
+| `web` | `apps/web/Dockerfile` | Next.js standalone server on port 3000; its `/api/*` route handlers call `http://api:8000`. |
 | `sim` | `apps/sim/Dockerfile` | `grideye_sim.worker`: does the jobs that GitHub Actions and Vercel Cron do for the hosted deployment. It confirms queued risk scenarios every 30 s, runs the PyPSA simulation daily at 05:30 UTC (and at start when there is no run from the last 24 h), and calls `/v1/internal/ingest` daily at 06:00 UTC. |
 
 * Optional keys (`ANTHROPIC_API_KEY`, `ENTSOE_API_TOKEN`, …) come from the repository-root `.env`. The compose file sets the database and service addresses itself, so a `.env` written for local or Neon use still works.

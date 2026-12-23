@@ -1,6 +1,23 @@
 # Demo script
 
-Duration: about 8 minutes for the main demo, 2 minutes for the secondary demo. Every step below is automated in `apps/web/e2e/demo-flow.mjs`, which takes one screenshot per step.
+## Current web app (about 4 minutes)
+
+Sign in as `pieter.claes@grideye.demo` (password `grideye-demo`). These steps are checked by `apps/web/e2e/smoke.mjs`.
+
+| # | Page | Do | Point out |
+|---|---|---|---|
+| 1 | Live Grid Map | Open an event pin | Location precision, evidence status and the *synthetic* label of replayed items |
+| 2 | Signals | Filter by result "skipped" | Every item keeps the rule that hid it |
+| 3 | Events | Open an event and its sources | Syndicated copies do not count as corroboration |
+| 4 | Scenarios | Ask "Doel substation out for 48 hours", choose a draft | The engine calculates the numbers; the chat only drafts |
+| 5 | Scenarios | Change the duration in a follow-up, then open the report | A new version, and the PDF report |
+| 6 | Live Grid Map | Show the calculated scenario and press play | Model output, labelled as such |
+
+## Earlier web app
+
+The rest of this document describes the web app before 2026-12-23. Its pages are no longer in `apps/web`; the same steps still run against the API in `apps/api/tests/test_demo_flow.py`.
+
+Duration: about 8 minutes for the main demo, 2 minutes for the secondary demo.
 
 **Before you start:** `python -m app.seed.seed --reset` (tenant at replay stage 1), API on :8000, web on :3000. Open two browser windows: one signed in as `demo.presenter`, one as `pieter.claes`. Password: `grideye-demo` unless `GRIDEYE_DEMO_PASSWORD` is set.
 

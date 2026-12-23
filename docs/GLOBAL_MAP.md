@@ -1,5 +1,7 @@
 # Global Intelligence Map: data and integration notes
 
+> **Web pages since 2026-12-23.** The web app has six pages: Live Grid Map, Signals, Events, Scenarios, Settings and Logs (see [ARCHITECTURE.md](./ARCHITECTURE.md), "Web app"). The older page paths in this document (for example `/risk`, `/live-grid`, `/companies`) are no longer in the web app. The API endpoints behind them are unchanged, and the old pages are in the git history.
+
 Owner going forward: data and integration (Apostolos). This page says what the map shows, where each part comes from, and what is still to do.
 
 ## What the page shows (`/map`)
@@ -38,4 +40,4 @@ Words that are also common words or other places (Nice, Reading, Perth, Essen, D
 2. **Geocoding**: the gazetteer is a hand list. Next step is a proper geocoder over named places (GeoNames cities15000, CC BY 4.0) with a confidence score, keeping the honest-precision rule.
 3. **English only for the global queries**: add non-English worldwide queries (ES, PT, AR, ZH) once translation of headlines exists for classification.
 4. **More real event feeds**: ENTSO-E unavailability (as events on the map, at the asset's location), EEX REMIT UMMs, national outage maps (e.g. US EIA-417 / DOE OE-417 grid disturbance reports, PowerOutage.us has no open licence), ACLED for conflict near assets (licence check needed), CISA ICS advisories for cyber.
-5. **Precision on the map**: several events at one country centre are fanned out client-side (`spread()` in `apps/web/src/app/(app)/map/page.tsx`); their spot inside the country carries no meaning, and the layer note says so.
+5. **Precision on the map**: several events at one country centre were fanned out client-side in the earlier web app; their spot inside the country carries no meaning, and the layer note says so.

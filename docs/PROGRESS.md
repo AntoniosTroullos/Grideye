@@ -1,6 +1,17 @@
 # Progress
 
-_Last updated: 2026-12-09_
+_Last updated: 2026-12-23_
+
+## New web app (2026-12-23)
+
+- `apps/web` is replaced by the white, minimal GridEye dashboard: Live Grid Map, Signals, Events, Scenarios (Scenario Builder), Settings and Logs, with a new sign-in page.
+- **API:** new `/v1/ui/*` endpoints (`app/ui/`), the scenario engine in `apps/api/engine/`, tables `engine_runs` and `scenario_chats` (migration 0009).
+- **Removed from the web app:** all earlier pages. Their API endpoints are unchanged and their code is in the git history. Old links redirect where a new page covers the same subject.
+- The scenario chat is rule-based (`scenario-chat-rules-v1`). The assistant bubble on the map is a visual only and is not connected.
+- `e2e/smoke.mjs` replaces `e2e/demo-flow.mjs`. The API side of the 14-step demo is still tested in `apps/api/tests/test_demo_flow.py`.
+- **Not verified yet:** the basemap and the Open-Meteo forecast against the live services, and the zonal market model on Vercel (PyPSA is not installed there).
+
+The sections below are the history of the earlier web app; page paths in them may no longer exist.
 
 ## Implemented and verified
 

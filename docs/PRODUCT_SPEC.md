@@ -1,5 +1,7 @@
 # Product specification (condensed)
 
+> **Web pages since 2026-12-23.** The web app has six pages: Live Grid Map, Signals, Events, Scenarios, Settings and Logs (see [ARCHITECTURE.md](./ARCHITECTURE.md), "Web app"). The older page paths in this document (for example `/risk`, `/live-grid`, `/companies`) are no longer in the web app. The API endpoints behind them are unchanged, and the old pages are in the git history.
+
 Source: "GRIDEYE — Master Product Specification" supplied for the Elia Group *Market Intelligence* challenge (UltraHack Grid Infrastructure AI Hackathon). The referenced PDF and UI mockups were not received; this build follows the written specification. This file condenses it into what the product must do and how this build maps to it.
 
 ## Problem
