@@ -5,7 +5,7 @@ together. Scores are separate on purpose:
 
 * severity   (1-5)   how consequential the event is if true
 * confidence (0-1)   how well the evidence supports that it is true
-* relevance  (0-100) how much it matters to *this* organization
+* relevance  (0-100) how much it matters to a European grid operator (scoring-v4: every operator and country the same)
 * urgency            how soon someone should look
 * priority   P0-P3   routing class derived from the three above
 """
@@ -145,7 +145,7 @@ def relevance(
         expl["companies"] = {"value": rel_pts, "reason": f"involves companies with relationship {sorted(set(company_relationships)) or ['—']}" + ("; internal knowledge exists" if has_internal_knowledge else "")}
     geo = 0
     if any(c in home for c in countries):
-        geo, why = 25, "home market"
+        geo, why = 25, "European market"
     elif any(c in neighbours for c in countries):
         geo, why = 15, "neighbouring / interconnected market"
     elif region and region.lower() in ("north sea", "baltic sea"):

@@ -102,7 +102,7 @@ export const RISK_CATEGORIES: Record<RiskCategory, RiskCategoryDefinition> = {
     label: "Protests and public order",
     weight: 3,
     definition:
-      "Demonstrations, blockades and assemblies near Elia Group sites or grid assets, and their public-order impact.",
+      "Demonstrations, blockades and assemblies near the sites or grid assets of an operator, and their public-order impact.",
     origin: "new",
   },
 };

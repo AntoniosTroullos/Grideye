@@ -52,8 +52,8 @@ REGIONS = [
     {"key": "DE-TH", "name": "Thuringia (Thuringian Forest)", "country": "DE", "lat": 50.65, "lon": 10.80},
 ]
 
-#: One to five weather points for each country of the rest of Europe (europe-v1), for the map only. They are not in ``REGIONS``,
-#: because each hazard of a region becomes an event alert for the Elia Group.
+#: One to five weather points for each country of the rest of Europe (europe-v2), for the map. The same rules hold as for
+#: ``REGIONS``, but they are not in it: a hazard of a region also becomes an event alert, simulated on the grid model.
 EUROPE_POINTS = [{"key": k, "name": name, "country": cc, "lat": lat, "lon": lon} for k, name, cc, lat, lon in [
     ("EU-AT-W", "Vienna", "AT", 48.21, 16.37), ("EU-AT-T", "Tyrol (Innsbruck)", "AT", 47.27, 11.39), ("EU-CH-N", "Zurich", "CH", 47.38, 8.54),
     ("EU-CZ-P", "Prague", "CZ", 50.08, 14.44), ("EU-CZ-M", "Moravia (Brno)", "CZ", 49.20, 16.61), ("EU-PL-C", "Warsaw", "PL", 52.23, 21.01),
@@ -79,7 +79,6 @@ EUROPE_POINTS = [{"key": k, "name": name, "country": cc, "lat": lat, "lon": lon}
     ("EU-EE", "Tallinn", "EE", 59.44, 24.75), ("EU-LV", "Riga", "LV", 56.95, 24.11), ("EU-LT", "Vilnius", "LT", 54.69, 25.28),
     ("EU-IS", "Reykjavik", "IS", 64.15, -21.94),
 ]]
-EUROPE_WARN_PCT = 70  # outside the Elia Group the map shows only the strong warnings
 
 ICING_TEMP = [(-1.0, 10, "0 to -1 °C"), (-3.0, 30, "-1 to -3 °C"), (-5.0, 50, "-3 to -5 °C"), (-99.0, 35, "below -5 °C (drier snow sticks less)")]
 ICING_RH = [(95, 1.5, "RH >= 95 %"), (85, 1.2, "RH 85-95 %"), (75, 0.8, "RH 75-85 %")]

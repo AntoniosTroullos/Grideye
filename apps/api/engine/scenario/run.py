@@ -376,9 +376,9 @@ def _headline(
     if cost.elia_cost_eur is not None:
         period = "a year" if cost.period_hours == 8760 else f"{cost.period_hours:g} h"
         if cost.elia_cost_eur == 0:
-            parts.append("no operating cost for Elia")
+            parts.append("no operating cost for the grid operator")
         else:
-            parts.append(f"about {_eur_text(cost.elia_cost_eur)} for Elia over {period}")
+            parts.append(f"about {_eur_text(cost.elia_cost_eur)} for the grid operator over {period}")
     if cost.one_off_capex_eur:
         parts.append(f"EUR {cost.one_off_capex_eur / 1e6:,.0f}m one-off grid capex")
     if price is not None and "BE" in price:
@@ -466,7 +466,7 @@ def run(req: ScenarioRunRequest) -> ScenarioRunResponse:
         assumptions += finance_assumptions
         notes.append(
             "The cost of the delay uses illustrative defaults for the budget, the revenue and "
-            "the discount rate of the project kind. They are not budgets of Elia Group. The "
+            "the discount rate of the project kind. They are not budgets of a grid operator. The "
             "grid model does not contain planned lines, so the delay gives no load-flow result."
         )
     assumptions.append(

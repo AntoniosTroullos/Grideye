@@ -297,8 +297,8 @@ def public_refresh(db: Session = Depends(get_db)):
     last = db.scalars(select(MarketIngestRun).where(MarketIngestRun.source == "energy-charts").order_by(desc(MarketIngestRun.id)).limit(1)).first()
     market_due = not (last and last.started_at and now - last.started_at < timedelta(minutes=25))
     m = market_ingest(db) if market_due else None
-    elia = _elia_catalog(db) if market_due else None
-    fluvius = _elia_catalog(db, fluvius=True) if time.monotonic() - started < 20 else None
+    elia = _elia_catalog(db) if market_due and time.monotonic() - started < 15 else None
+    fluvius = _elia_catalog(db, fluvius=True) if time.monotonic() - started < 15 else None
     from ..market import outages as outage_service
 
     # Outages every 3 hours, only with a token, and only if the market step left room in the 60 s limit.

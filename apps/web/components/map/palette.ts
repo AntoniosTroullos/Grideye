@@ -1,7 +1,7 @@
 // The style of the live map (map-style-v3, user requests of 2026-12-10): the colours, the line widths and
 // the mark sizes that all map layers share. The rules:
-// - Hue has one meaning each. Blue is the grid of Elia Group (Elia in Belgium, 50Hertz in Germany). Grey
-//   is every other operator. Ink is a plant or an outage. Red and orange are only the action levels
+// - Hue has one meaning each. Blue is the grid, the same for every operator (user request, 2026-12-24).
+//   Grey is a planned line. Ink is a plant or an outage. Red and orange are only the action levels
 //   (Act now, Prepare) of an event, a forecast or a scenario.
 // - Voltage is the width of a line, not its colour. A dashed line is HVDC, or a line that is planned.
 // - Every colour is solid: no opacity on a line, so two lines that cross do not make a darker spot.
@@ -19,15 +19,15 @@
 // time in the browser. The map follows the theme, and no layer has a colour of its own.
 
 export interface MapPalette {
-  /** Elia Group lines and their nodes. */
+  /** The lines of all operators and their nodes. */
   grid: string;
   /** The 150 kV and 70 kV lines of Belgium, and the grid behind a scenario result. */
   gridMinor: string;
-  /** The lines of the other operators, and planned lines. */
+  /** Planned lines. */
   partner: string;
-  /** The marks of the other operators (substation, plant), and the ring of a planned outage. */
+  /** The ring of a planned outage. */
   partnerMark: string;
-  /** A plant in the Elia Group area. */
+  /** A plant. */
   plant: string;
   /** The dark edge of an "Act now" mark and of a "Prepare" mark. */
   actEdge: string;
@@ -103,14 +103,13 @@ type ZoomWidth = ["interpolate", ["linear"], ["zoom"], ...number[]];
 
 /** Line widths in px by zoom. The voltage of a line is its width. */
 export const LINE_WIDTH = {
-  grid380: ["interpolate", ["linear"], ["zoom"], 5, 1.8, 8, 2.8, 11, 4.2],
-  grid220: ["interpolate", ["linear"], ["zoom"], 5, 1, 8, 1.7, 11, 2.8],
+  grid380: ["interpolate", ["linear"], ["zoom"], 3, 0.8, 5, 1.4, 8, 2.6, 11, 4.2],
+  grid220: ["interpolate", ["linear"], ["zoom"], 5, 0.8, 8, 1.6, 11, 2.8],
   /** White under a 380 kV line: 1 px more on each side, so it stays clear of the basemap. */
-  casing: ["interpolate", ["linear"], ["zoom"], 5, 3.4, 8, 4.8, 11, 6.2],
+  casing: ["interpolate", ["linear"], ["zoom"], 3, 1.6, 5, 2.8, 8, 4.6, 11, 6.2],
   minor150: ["interpolate", ["linear"], ["zoom"], 7, 0.9, 10, 1.7, 13, 2.4],
   minor70: ["interpolate", ["linear"], ["zoom"], 8.5, 0.7, 11, 1.1, 13, 1.7],
-  partner380: ["interpolate", ["linear"], ["zoom"], 4, 0.9, 8, 1.4, 11, 2.2],
-  partner220: ["interpolate", ["linear"], ["zoom"], 6, 0.6, 9, 1, 12, 1.5],
+  planned: ["interpolate", ["linear"], ["zoom"], 4, 0.9, 8, 1.4, 11, 2.2],
 } satisfies Record<string, ZoomWidth>;
 
 /** The dash of an HVDC link, and the dash of a planned line (in line widths). */
@@ -119,12 +118,11 @@ export const DASH = { hvdc: [3, 2], planned: [1.5, 2] };
 /** Radius in px of a node (substation) by zoom, without its stroke. */
 export const NODE_RADIUS = {
   grid: ["interpolate", ["linear"], ["zoom"], 6.5, 2.4, 9, 3.8, 12, 5.4],
-  partner: ["interpolate", ["linear"], ["zoom"], 7.5, 1.9, 10, 2.9, 12, 4],
   minor: ["interpolate", ["linear"], ["zoom"], 9.5, 2, 13, 3.8],
 } satisfies Record<string, ZoomWidth>;
 
 /** Width in px of the ring of a node. The fill is white. */
-export const NODE_STROKE = { grid: 2, partner: 1.6, minor: 1.3 };
+export const NODE_STROKE = { grid: 2, minor: 1.3 };
 
 /** The white halo around a mark, and the dark edge of an event dot and a forecast diamond, in px. */
 export const MARK = { halo: 2, edge: 1.5 };

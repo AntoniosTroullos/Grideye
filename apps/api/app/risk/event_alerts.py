@@ -424,7 +424,7 @@ def score(c: dict) -> dict:
               "version": hz.VERSION, "calibrated": False}
         sev = 3 if pct >= THRESHOLD else 2 if pct >= 45 else 1
         sev_why = f"{hzd['label']} chance {pct} % on the lines of {hzd['region']['name']}; {hzd['active_hours']} forecast hour(s) at or above {hz.WARN_PCT} %"
-        rel, rel_why = 3, [f"{hzd['label'].lower()} on Elia Group overhead lines"]
+        rel, rel_why = 3, [f"{hzd['label'].lower()} on overhead lines"]
     else:
         lk = likelihood(c["source_kind"], independent_sources=c["independent"], disruptive_group=c["disruptive"], momentum=c["momentum"],
                         hours_to_event=c["hours"], disputed=c["disputed"])

@@ -4,7 +4,7 @@ import type { ArticleStage, PrefilterRule } from "@grideye/shared";
 
 /** The rule that let an item pass, or the reason of a skip, in words. */
 export const PREFILTER_RULE_LABELS: Record<PrefilterRule, string> = {
-  high_priority: "High priority for Elia Group",
+  high_priority: "High priority for grid operators",
   tracked_company: "Names a tracked company",
   marked_relevant: "Marked as relevant by a person",
   model_relevant: "Like items marked as relevant",

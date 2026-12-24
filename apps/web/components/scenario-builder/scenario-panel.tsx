@@ -895,10 +895,10 @@ function assumptionSource(item: Assumption): string | null {
   if (item.source === String(item.value)) return null;
   if (item.source === "request") return "From the request";
   if (item.source === "illustrative_screening_default")
-    return "Illustrative default, not Elia data";
+    return "Illustrative default, not data of a grid operator";
   // Names and versions in a citation keep their case: only the engine words change.
   return item.source
-    .replaceAll("illustrative_screening_default", "illustrative default, not Elia data")
+    .replaceAll("illustrative_screening_default", "illustrative default, not data of a grid operator")
     .replace(
       /^conditions: ([a-z_]+)$/,
       (_, conditions: string) => `Conditions: ${conditions.replaceAll("_", " ")}`,
@@ -910,7 +910,7 @@ function Limits({ scenario }: { scenario: GeneratedScenario }) {
   const { outputs } = result;
   const limits = [...new Set([...result.notes, ...(result.load_flow?.limitations ?? [])])];
   const definitions = [
-    ["Cost for Elia", outputs.elia_cost_eur.definition],
+    ["Cost for the grid operator", outputs.elia_cost_eur.definition],
     ["Overloaded lines", outputs.overloaded_lines.definition],
     ["Unserved energy", outputs.unserved_mwh.definition],
     ["Price change", outputs.price_change_eur_mwh.definition],
@@ -1040,7 +1040,7 @@ export function ScenarioPanel({
           </Section>
           <Section
             icon={Coins}
-            title="Cost for Elia"
+            title="Cost for the grid operator"
             index={2}
             version={scenario.answer.runId}
             scenarioName={scenarioName}

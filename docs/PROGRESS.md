@@ -1,6 +1,13 @@
 # Progress
 
-_Last updated: 2026-12-23_
+_Last updated: 2026-12-24_
+
+## For every grid operator (2026-12-24)
+
+- GridEye is no longer built around Elia Group. The name, logo and highlighted grid are gone from the map, menus, texts and the PDF report. The map opens on Europe, and all grids have one style.
+- `scoring-v4` and `europe-v2`: every European country and transmission system operator has the same relevance, and the weather rules are the same everywhere. This replaces the ranking by relevance for Elia described in the older sections.
+- **Still specific to Elia:** Elia stays as the factual operator of the Belgian lines and as a data source (Elia Open Data). The demo tenant keeps its name in the database. Scenario costs still use Elia's figures (`elia-cost-v3`), and scenarios still cover the same model area. Several news queries still follow Elia.
+- **First data load of an empty database:** the market and outage requests of `/v1/internal/refresh` stop at a time budget (`core/pool.py`), and the market step commits after each endpoint. Before, the first load ran past the 60 s function limit, stored nothing and started again from zero on each call.
 
 ## New web app (2026-12-23)
 

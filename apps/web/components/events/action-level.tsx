@@ -1,5 +1,5 @@
-// The action level of an event: what Elia Group must do with it. The rules of the API give
-// the level (0 to 3) with its reason (scoring-v3), and only levels 2 and 3 are in the default list.
+// The action level of an event: what the grid operator must do with it. The rules of the API give
+// the level (0 to 3) with its reason (scoring-v4), and only levels 2 and 3 are in the default list.
 // The event list has one section for each group, so the level is said one time and not on each event.
 // Colours (globals.css): critical is "Act now", blue is "Prepare". The label always says the group, so
 // the colour is never the only signal.
@@ -30,9 +30,9 @@ export const ACTION_GROUPS: Record<
 > = {
   act_now: {
     label: "Act now",
-    hint: "Highest priority for Elia and 50Hertz",
+    hint: "Highest priority for European grid operators",
     definition:
-      "A new event of the highest priority for Elia Group: a direct tie to Elia or 50Hertz, their area, their assets or their partners, with a high impact. Level 3 of 3, from the priority P0 or P1 of the rules (scoring-v3). It is not a probability.",
+      "A new event of the highest priority for European grid operators: a direct tie to an operator, its assets, its suppliers or its partners, with a high impact. Level 3 of 3, from the priority P0 or P1 of the rules (scoring-v4). It is not a probability.",
     dotClassName: "bg-critical",
     minLevel: 3,
   },
@@ -40,13 +40,13 @@ export const ACTION_GROUPS: Record<
     label: "Prepare",
     hint: "Can change a plan, a cost, a schedule or the security measures",
     definition:
-      "A new fact that can change a plan, a cost, a schedule or the security measures of Elia Group. Level 2 of 3, from the priority P2 of the rules (scoring-v3). It is not a probability.",
+      "A new fact that can change a plan, a cost, a schedule or the security measures of a grid operator. Level 2 of 3, from the priority P2 of the rules (scoring-v4). It is not a probability.",
     dotClassName: "bg-primary",
     minLevel: 2,
   },
   no_action: {
     label: "No action",
-    hint: "No consequence for Elia Group",
+    hint: "No consequence for a grid operator",
     definition:
       "Topics that the rules put aside: a low priority (P3), or an item that the noise filter removed, such as news that is not about the grid. They are not in the list “To act on”.",
     dotClassName: "bg-border-strong",

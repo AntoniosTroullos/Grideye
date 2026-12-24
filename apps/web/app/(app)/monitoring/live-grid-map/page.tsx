@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Live Grid Map" };
 export default function LiveGridMapPage() {
   return (
     <>
-      <h1 className="sr-only">Map of the Elia Group area</h1>
+      <h1 className="sr-only">Map of the European grid</h1>
       <MapShell />
       {/* The search params are request data: the hook is in Suspense (Next.js cacheComponents). */}
       <Suspense fallback={null}>

@@ -19,6 +19,7 @@ from . import entsoe
 
 VERSION = "outages-v1"
 DUE_EVERY = timedelta(minutes=90)
+RETRY_AFTER = timedelta(minutes=30)
 RETENTION = timedelta(days=35)
 UPCOMING = timedelta(days=7)
 METHOD = [
@@ -62,7 +63,11 @@ def due(db: Session) -> bool:
         return False
     last = db.scalars(select(MarketIngestRun).where(MarketIngestRun.source == entsoe.SOURCE, MarketIngestRun.status.in_(("success", "partial")))
                       .order_by(desc(MarketIngestRun.id)).limit(1)).first()
-    return not (last and last.started_at and utcnow() - last.started_at < DUE_EVERY)
+    if last and last.started_at and utcnow() - last.started_at < DUE_EVERY:
+        return False
+    # While ENTSO-E is down, a try takes most of the refresh: leave the next ones to the other sources.
+    failed = db.scalars(select(MarketIngestRun).where(MarketIngestRun.source == entsoe.SOURCE).order_by(desc(MarketIngestRun.id)).limit(1)).first()
+    return not (failed and failed.started_at and utcnow() - failed.started_at < RETRY_AFTER)
 
 
 def _row(o: GridOutage, at: datetime) -> dict:

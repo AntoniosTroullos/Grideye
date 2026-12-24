@@ -6,8 +6,7 @@
 // the GridKit extract of the ENTSO-E map and powerplantmatching (scripts/build_europe_grid.py): those
 // features have a `src`, and their routes are indicative.
 // Belgium itself stays on the Belgium layers (Elia data), so these files skip it, except the lines across
-// the border. Blue is Elia Group: the 50Hertz grid, the lines to Belgium and the three HVDC links of the
-// group (Nemo Link, ALEGrO, Kontek). Grey is every other operator.
+// the border. Every operator has the same colour (user request, 2026-12-24).
 import type { MapEvent } from "@grideye/shared";
 import type { ExpressionSpecification } from "maplibre-gl";
 import { useMemo } from "react";
@@ -40,29 +39,18 @@ export const FUEL_LABELS: Record<string, string> = {
   storage: "Pumped storage",
 };
 
-const GROUP_PLANTS = "eu-plants-group";
-const PARTNER_PLANTS = "eu-plants-partner";
+const PLANTS = "eu-plants";
 
 /** The ids of the layers that answer a click (map-view.tsx). */
 export const EUROPE_LAYER_IDS = {
-  group380: "eu-group-380",
-  group220: "eu-group-220",
-  partner380: "eu-partner-380",
-  partner220: "eu-partner-220",
-  groupHvdc: "eu-group-hvdc",
-  partnerHvdc: "eu-partner-hvdc",
-  groupNodes: "eu-group-nodes",
-  partnerNodes: "eu-partner-nodes",
+  lines380: "eu-lines-380",
+  lines220: "eu-lines-220",
+  hvdc: "eu-hvdc",
+  nodes: "eu-nodes",
   projects: "eu-projects",
 } as const;
-export const EUROPE_PLANT_LAYER_IDS = {
-  group: plantLayerIds(GROUP_PLANTS),
-  partner: plantLayerIds(PARTNER_PLANTS),
-};
+export const EUROPE_PLANT_LAYER_IDS = plantLayerIds(PLANTS);
 
-const isTrue = (key: string): ExpressionSpecification => ["==", ["get", key], true];
-const isNot = (key: string): ExpressionSpecification => ["!=", ["get", key], true];
-const is220: ExpressionSpecification = ["==", ["get", "kv"], 220];
 const not220: ExpressionSpecification = ["!=", ["get", "kv"], 220];
 /** 220 kV is the main grid of Ireland and Iceland, so it shows from the first zoom, as 380 kV does. */
 const backbone: ExpressionSpecification = [
@@ -73,9 +61,9 @@ const backbone: ExpressionSpecification = [
 const ROUND = { "line-cap": "round", "line-join": "round" } as const;
 
 /**
- * `simulation`: a simulation is on the map (scenario-layers.tsx). The Elia Group grid then goes to the
- * light blue, and the plants and the substations hide. With `full` the simulation draws the grid model
- * of the engine, so the AC lines here hide too. The HVDC links stay: the grid model has no HVDC.
+ * `simulation`: a simulation is on the map (scenario-layers.tsx). The grid then goes to the light blue,
+ * and the plants and the substations hide. With `full` the simulation draws the grid model of the
+ * engine, so the AC lines here hide too. The HVDC links stay: the grid model has no HVDC.
  */
 export function EuropeGridLayers({
   toggles,
@@ -86,10 +74,8 @@ export function EuropeGridLayers({
 }) {
   const color = useMemo(() => mapPalette(), []);
   const idle = simulation === "off";
-  const groupColor = idle ? color.grid : color.gridMinor;
-  const partner = toggles.partnerGrid ? "visible" : "none";
-  const acGroup = simulation === "full" ? "none" : "visible";
-  const acPartner = toggles.partnerGrid && simulation !== "full" ? "visible" : "none";
+  const gridColor = idle ? color.grid : color.gridMinor;
+  const ac = simulation === "full" ? "none" : "visible";
 
   return (
     <>
@@ -103,87 +89,40 @@ export function EuropeGridLayers({
           layout={{ "line-cap": "butt", visibility: toggles.planned && idle ? "visible" : "none" }}
           paint={{
             "line-color": color.partner,
-            "line-width": LINE_WIDTH.partner380,
+            "line-width": LINE_WIDTH.planned,
             "line-dasharray": DASH.planned,
           }}
         />
       </Source>
 
       <Source id="eu-lines-src" type="geojson" data="/grid/lines.geojson">
-        {/* The other operators: one grey, thin, so that the Elia Group grid stands out */}
         <Layer
-          id={EUROPE_LAYER_IDS.partner220}
+          id={EUROPE_LAYER_IDS.lines220}
           type="line"
-          beforeId={SLOT.partner}
+          beforeId={SLOT.grid}
           minzoom={6}
-          filter={["all", ["!", backbone], isNot("elia_group")]}
-          layout={{ ...ROUND, visibility: acPartner }}
-          paint={{ "line-color": color.partner, "line-width": LINE_WIDTH.partner220 }}
+          filter={["!", backbone]}
+          layout={{ ...ROUND, visibility: ac }}
+          paint={{ "line-color": gridColor, "line-width": LINE_WIDTH.grid220 }}
         />
         <Layer
-          id={EUROPE_LAYER_IDS.partner380}
-          type="line"
-          beforeId={SLOT.partner}
-          filter={["all", backbone, isNot("elia_group")]}
-          layout={{ ...ROUND, visibility: acPartner }}
-          paint={{ "line-color": color.partner, "line-width": LINE_WIDTH.partner380 }}
-        />
-        {/* Elia Group: 50Hertz, and the lines from Belgium across the border */}
-        <Layer
-          id="eu-group-casing"
+          id={EUROPE_LAYER_IDS.lines380}
           type="line"
           beforeId={SLOT.grid}
-          filter={isTrue("elia_group")}
-          layout={{ ...ROUND, visibility: acGroup }}
-          paint={{ "line-color": color.card, "line-width": LINE_WIDTH.casing }}
-        />
-        <Layer
-          id={EUROPE_LAYER_IDS.group220}
-          type="line"
-          beforeId={SLOT.grid}
-          filter={["all", is220, isTrue("elia_group")]}
-          layout={{ ...ROUND, visibility: acGroup }}
-          paint={{ "line-color": groupColor, "line-width": LINE_WIDTH.grid220 }}
-        />
-        <Layer
-          id={EUROPE_LAYER_IDS.group380}
-          type="line"
-          beforeId={SLOT.grid}
-          filter={["all", not220, isTrue("elia_group")]}
-          layout={{ ...ROUND, visibility: acGroup }}
-          paint={{ "line-color": groupColor, "line-width": LINE_WIDTH.grid380 }}
+          filter={backbone}
+          layout={{ ...ROUND, visibility: ac }}
+          paint={{ "line-color": gridColor, "line-width": LINE_WIDTH.grid380 }}
         />
       </Source>
 
       <Source id="eu-hvdc-src" type="geojson" data="/grid/hvdc.geojson">
         <Layer
-          id={EUROPE_LAYER_IDS.partnerHvdc}
-          type="line"
-          beforeId={SLOT.partner}
-          filter={isNot("elia_group")}
-          layout={{ "line-cap": "butt", "line-join": "round", visibility: partner }}
-          paint={{
-            "line-color": color.partner,
-            "line-width": LINE_WIDTH.partner380,
-            "line-dasharray": DASH.hvdc,
-          }}
-        />
-        <Layer
-          id="eu-group-hvdc-casing"
+          id={EUROPE_LAYER_IDS.hvdc}
           type="line"
           beforeId={SLOT.grid}
-          filter={isTrue("elia_group")}
-          layout={ROUND}
-          paint={{ "line-color": color.card, "line-width": LINE_WIDTH.casing }}
-        />
-        <Layer
-          id={EUROPE_LAYER_IDS.groupHvdc}
-          type="line"
-          beforeId={SLOT.grid}
-          filter={isTrue("elia_group")}
           layout={{ "line-cap": "butt", "line-join": "round" }}
           paint={{
-            "line-color": groupColor,
+            "line-color": gridColor,
             "line-width": LINE_WIDTH.grid380,
             "line-dasharray": DASH.hvdc,
           }}
@@ -192,50 +131,22 @@ export function EuropeGridLayers({
 
       <Source id="eu-substations-src" type="geojson" data="/grid/substations.geojson">
         <Layer
-          id={EUROPE_LAYER_IDS.partnerNodes}
+          id={EUROPE_LAYER_IDS.nodes}
           type="circle"
           beforeId={SLOT.nodes}
-          minzoom={7.5}
-          filter={isNot("fifty_hertz")}
-          layout={{
-            visibility: toggles.partnerGrid && toggles.substations && idle ? "visible" : "none",
-          }}
-          paint={{
-            "circle-radius": NODE_RADIUS.partner,
-            "circle-color": color.card,
-            "circle-stroke-color": color.partnerMark,
-            "circle-stroke-width": NODE_STROKE.partner,
-          }}
-        />
-        <Layer
-          id={EUROPE_LAYER_IDS.groupNodes}
-          type="circle"
-          beforeId={SLOT.nodes}
-          minzoom={6.5}
-          filter={isTrue("fifty_hertz")}
+          minzoom={7}
           layout={{ visibility: toggles.substations && idle ? "visible" : "none" }}
           paint={{
             "circle-radius": NODE_RADIUS.grid,
             "circle-color": color.card,
-            "circle-stroke-color": groupColor,
+            "circle-stroke-color": gridColor,
             "circle-stroke-width": NODE_STROKE.grid,
           }}
         />
       </Source>
 
       <Source id="eu-plants-src" type="geojson" data="/grid/plants.geojson">
-        {plantLayers({
-          prefix: PARTNER_PLANTS,
-          tone: "partner",
-          visible: toggles.plants && toggles.partnerGrid && idle,
-          filter: isNot("fifty_hertz"),
-        })}
-        {plantLayers({
-          prefix: GROUP_PLANTS,
-          tone: "group",
-          visible: toggles.plants && idle,
-          filter: isTrue("fifty_hertz"),
-        })}
+        {plantLayers({ prefix: PLANTS, tone: "active", visible: toggles.plants && idle })}
       </Source>
     </>
   );

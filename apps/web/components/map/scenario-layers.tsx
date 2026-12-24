@@ -5,8 +5,7 @@
 // person can pause, go back and drag the playhead.
 //
 // What a person sees, in the style of the map (palette.ts: one hue for one meaning, shapes and no icons):
-// - the grid model of the engine as quiet lines: light blue for Elia Group, grey for the other
-//   operators. The engine calculates on this grid, so the simulation draws it in place of the grid
+// - the grid model of the engine as quiet lines: the same colour for every operator. The engine calculates on this grid, so the simulation draws it in place of the grid
 //   layers of the map;
 // - the lines of the story, strong, with white dashes that move in the direction of the power flow.
 //   Blue is a line in its limits; orange is a line to watch (above 70 % of its rating, or with a
@@ -54,8 +53,7 @@ const WAVE_STEPS = 30;
 export const SIM_LAYER_IDS = {
   story: "sim-story",
   out: "sim-out",
-  group: "sim-ctx-group",
-  partner: "sim-ctx-partner",
+  grid: "sim-ctx-grid",
   cutOff: "sim-cutoff",
   plants: "sim-plants",
 } as const;
@@ -74,15 +72,10 @@ function widthByKv(stops: [number, number, number][]): ExpressionSpecification {
 }
 
 const WIDTH = {
-  group: widthByKv([
+  grid: widthByKv([
     [5, 1.1, 0.7],
     [8, 1.9, 1.2],
     [11, 3, 2],
-  ]),
-  partner: widthByKv([
-    [5, 0.7, 0.4],
-    [8, 1.2, 0.8],
-    [11, 2, 1.3],
   ]),
   story: widthByKv([
     [5, 3, 2.4],
@@ -570,22 +563,12 @@ export function ScenarioLayers({
         {/* The grid model, quiet: the lines that are not in the story */}
         {scenario.fullGrid ? (
           <Layer
-            id={SIM_LAYER_IDS.partner}
-            type="line"
-            beforeId={SLOT.partner}
-            filter={["all", ["!=", get("group"), true], ["!=", get("story"), true]]}
-            layout={ROUND}
-            paint={{ "line-color": color.partner, "line-width": WIDTH.partner }}
-          />
-        ) : null}
-        {scenario.fullGrid ? (
-          <Layer
-            id={SIM_LAYER_IDS.group}
+            id={SIM_LAYER_IDS.grid}
             type="line"
             beforeId={SLOT.grid}
-            filter={["all", ["==", get("group"), true], ["!=", get("story"), true]]}
+            filter={["!=", get("story"), true]}
             layout={ROUND}
-            paint={{ "line-color": color.gridMinor, "line-width": WIDTH.group }}
+            paint={{ "line-color": color.gridMinor, "line-width": WIDTH.grid }}
           />
         ) : null}
 
@@ -803,8 +786,7 @@ export function inspectSimulation(
   if (
     layerId === ids.story ||
     layerId === ids.out ||
-    layerId === ids.group ||
-    layerId === ids.partner
+    layerId === ids.grid
   ) {
     const state = String(p.state ?? "none");
     return {

@@ -242,7 +242,7 @@ def _price_policy(spec: ScenarioSpec, inputs: ActionInputs) -> list[_Act]:
     if stage in ("draft_proposal", "consultation"):
         acts.append(
             _Act(
-                "Prepare Elia's consultation response before the deadline.",
+                "Prepare the consultation response before the deadline.",
                 "Regulatory Affairs",
                 "weeks",
                 [f"Legal stage: {stage.replace('_', ' ')} (not yet adopted)"],

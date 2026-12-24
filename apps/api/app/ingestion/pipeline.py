@@ -329,7 +329,8 @@ def recompute_event(db: Session, event: Event) -> None:
         db.scalar(select(func.count()).select_from(KnowledgeEntry).where(KnowledgeEntry.company_id.in_(company_ids))) or
         db.scalar(select(func.count()).select_from(Meeting).where(Meeting.company_id.in_(company_ids)))
     )
-    rels = [ec.company.org_relationship for ec in ecs if ec.company.org_relationship and ec.company.org_relationship != "none"]
+    # Every grid operator is a peer (scoring-v4): news about one operator does not weigh more than news about another.
+    rels = [ec.company.org_relationship for ec in ecs if ec.company.company_type != "tso" and ec.company.org_relationship and ec.company.org_relationship != "none"]
     if any(ec.company.company_type == "tso" for ec in ecs):
         rels.append("peer")
     loc_countries = [event.country] if event.country else []
@@ -343,7 +344,7 @@ def recompute_event(db: Session, event: Event) -> None:
     prio, prio_reason = scoring.priority(sev, rel, urg)
     event.severity, event.relevance, event.urgency, event.priority = sev, rel, urg, prio
     event.scoring = {
-        "version": "scoring-v3",
+        "version": "scoring-v4",
         "severity": sev_expl,
         "evidence": ev_expl,
         "relevance": rel_expl,

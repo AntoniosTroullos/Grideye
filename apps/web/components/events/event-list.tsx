@@ -46,7 +46,7 @@ const VIEWS: FilterSwitchOption<EventView>[] = [
   {
     value: "important",
     label: "To act on",
-    definition: "Only the energy events that Elia Group must act on or prepare for.",
+    definition: "Only the energy events that a grid operator must act on or prepare for.",
   },
   {
     value: "all",
@@ -56,18 +56,9 @@ const VIEWS: FilterSwitchOption<EventView>[] = [
   },
 ];
 
-/** The countries of the Elia Group area: Elia (Belgium) and 50Hertz (Germany). */
-const HOME_COUNTRIES = ["BE", "DE"];
-
-/** Belgium and Germany first (the Elia Group area), then the other countries by name. */
+/** The countries by name. */
 function orderCountries(codes: string[]): string[] {
-  const rank = (code: string) => {
-    const index = HOME_COUNTRIES.indexOf(code);
-    return index === -1 ? HOME_COUNTRIES.length : index;
-  };
-  return [...codes].sort(
-    (a, b) => rank(a) - rank(b) || formatCountry(a).localeCompare(formatCountry(b)),
-  );
+  return [...codes].sort((a, b) => formatCountry(a).localeCompare(formatCountry(b)));
 }
 
 /** The filters, without the view: the view is not a filter, and "Clear" keeps it. */
@@ -300,7 +291,7 @@ export function EventList() {
               {hasFilter
                 ? "Clear the filters to see all events."
                 : hasOtherTopics
-                  ? "The sources gave topics, but the rules rated none of them as an event that Elia Group must act on or prepare for."
+                  ? "The sources gave topics, but the rules rated none of them as an event that a grid operator must act on or prepare for."
                   : "The sources gave no event yet. GRIDEYE reads them again while this page is open, and the list then refreshes."}
             </p>
             {hasFilter || hasOtherTopics ? (

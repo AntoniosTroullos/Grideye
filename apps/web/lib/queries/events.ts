@@ -21,7 +21,7 @@ export interface EventFilters {
   /** Percent: only the events with this confidence or more. */
   minConfidence?: number;
   /**
-   * important (the default): only the events that Elia Group must act on or prepare for.
+   * important (the default): only the events that a grid operator must act on or prepare for.
    * all: also the candidates and the events that the gate dismissed.
    */
   view?: "important" | "all";

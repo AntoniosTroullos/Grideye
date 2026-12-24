@@ -148,13 +148,13 @@ def test_weather_is_a_model_and_a_failed_forecast_is_said(db):
 
     assert monitoring.weather(db, fail)["status"] == "not_run"
 
-    # The rest of Europe is context: strong warnings only, never a pop-up and no actions of the Elia Group.
+    # Every European country has the same rules: the levels, the pop-up and the first actions.
     europe = [{"hourly": dict(calm)} for _ in hz.EUROPE_POINTS]
     europe[0]["hourly"]["wind_gusts_10m"], europe[1]["hourly"]["wind_gusts_10m"] = [31], [26]
     out = monitoring.weather(db, lambda: fc, lambda: europe)
-    context = [i for i in out["items"] if i["place"] == hz.EUROPE_POINTS[0]["name"]]
-    assert len(out["items"]) == 3 and [(i["show"], i["pct"], i["sop"]["level"], i["sop"]["firstActions"]) for i in context] == [("map", 80, "Prepare", [])]
-    # Without the European forecast the Elia Group warnings stay, and the answer says what is missing.
+    rest = [i for i in out["items"] if i["place"] in {p["name"] for p in hz.EUROPE_POINTS}]
+    assert len(out["items"]) == 4 and [(i["show"], i["pct"], i["sop"]["level"], bool(i["sop"]["firstActions"])) for i in rest] == [("popup", 80, "Act", True), ("map", 55, "Prepare", True)]
+    # Without the second forecast the other warnings stay, and the answer says what is missing.
     out = monitoring.weather(db, lambda: fc, fail)
     assert out["status"] == "ok" and len(out["items"]) == 2 and any("Rest of Europe" in s for s in out["sources"])
 

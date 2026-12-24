@@ -98,7 +98,6 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
   // The layers of the legend (map-legend.tsx). All are on at the start, but not the plants (user
   // request, 2026-12-10).
   const [toggles, setToggles] = useState<LayerToggles>({
-    partnerGrid: true,
     lowerVoltage: true,
     plants: false,
     substations: true,
@@ -157,7 +156,7 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
   const exit = useCallback(() => {
     setActive(false);
     clock.reset();
-    fly({ kind: "belgium" });
+    fly({ kind: "europe" });
   }, [clock, fly]);
 
   const chapters = scenario?.chapters;

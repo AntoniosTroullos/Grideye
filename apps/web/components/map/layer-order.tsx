@@ -4,9 +4,9 @@
 // that it already has, and some of our data arrives late (the Belgian grid, the events). Without a fixed
 // order a late line would cover an event. So the map gets empty "slot" layers first, in a fixed order,
 // and each data layer goes below its slot (`beforeId`). From the bottom:
-//   partner  the grid of the other operators
+//   partner  the planned lines
 //   minor    the 150 kV and 70 kV lines of Belgium
-//   grid     the Elia Group lines, and the lines of a scenario result
+//   grid     the lines of all operators, and the lines of a scenario result
 //   lineMarks  a line that is out (outage layer), above the line itself
 //   (the place names of the basemap)
 //   nodeBase the small square of a plant with an outage, below the plant squares

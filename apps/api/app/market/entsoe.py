@@ -24,15 +24,17 @@ import re
 import time
 import xml.etree.ElementTree as ET
 import zipfile
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 import httpx
 
+from ..core.pool import gather
 from ..core.settings import get_settings
 
 URL = "https://web-api.tp.entsoe.eu/api"
+#: Seconds for all queries of one refresh (the function stops at 60 s); a query without an answer is an error in the log.
+FETCH_BUDGET = 25.0
 SOURCE = "entsoe-outages"
 ATTRIBUTION = "ENTSO-E Transparency Platform (transparency.entsoe.eu)"
 LICENSE_NOTE = "ENTSO-E Transparency Platform data, reused under its Terms and Conditions (attribution to ENTSO-E required)"
@@ -311,7 +313,7 @@ def fetch_all(days_back: int = 1, days_ahead: int = 30, token: str | None = None
         except PermissionError:
             raise
         except Exception as e:  # one failing query must not lose the others
-            return [], {"query": q.label, "error": f"{type(e).__name__}: {e}"[:200].replace(token, "***")}
+            return [], {"query": q.label, "error": f"{type(e).__name__}: {e}".replace(token, "***")[:200]}
         if "exceeds the allowed maximum" in str(entry.get("note", "")) and depth < 3:
             # Too many outage documents for one request (busy zones such as DE-LU): split the period in two.
             a = datetime.strptime(q.params["periodStart"], "%Y%m%d%H%M")
@@ -325,8 +327,11 @@ def fetch_all(days_back: int = 1, days_ahead: int = 30, token: str | None = None
             return [o for got_, _ in halves for o in got_], merged
         return got, entry
 
-    with ThreadPoolExecutor(max_workers=12) as pool:
-        results = list(pool.map(run, qs))
+    results = []
+    for q, (result, error) in zip(qs, gather(run, qs, workers=12, budget=FETCH_BUDGET), strict=True):
+        if isinstance(error, PermissionError):
+            raise error
+        results.append(result if error is None else ([], {"query": q.label, "error": f"{type(error).__name__}: {error}".replace(token, "***")[:200]}))
     outages = latest_revisions([o for got, _ in results for o in got])
     return outages, [entry for _, entry in results]
 

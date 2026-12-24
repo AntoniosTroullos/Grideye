@@ -48,7 +48,7 @@ const TEXT_LINK =
 const DISMISSED_REASON: Partial<Record<EventStatusReason, string>> = {
   not_energy: "It is not about the electricity system.",
   background: "It is background, with no new fact to act on.",
-  low_significance: "It needs no action from Elia Group.",
+  low_significance: "It needs no action from a grid operator.",
   
 };
 
