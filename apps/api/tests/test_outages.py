@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import time
 import zipfile
 from datetime import UTC, datetime, timedelta
 
@@ -189,6 +190,36 @@ def test_failed_run_waits_before_the_next_try(db, monkeypatch):
     run.started_at = datetime.now(UTC) - outages.RETRY_AFTER - timedelta(minutes=1)
     db.commit()
     assert outages.due(db) is True
+    db.delete(run)
+    db.commit()
+
+
+def test_slow_source_goes_round_all_zones(db, monkeypatch):
+    monkeypatch.setattr(entsoe, "FETCH_BUDGET", 0.3)
+    monkeypatch.setattr(outages.get_settings(), "entsoe_api_token", "SECRET-TOKEN")
+    total = {q.label for q in entsoe.queries(NOW, NOW + timedelta(days=30))}
+    asked: set[str] = set()
+    log = None
+    for _ in range(12):
+        def slow(q, token):
+            asked.add(q.label)
+            time.sleep(0.2)
+            return [], {"query": q.label, "documents": 0}
+
+        _, log = entsoe.fetch_all(token="SECRET-TOKEN", fetch=slow, previous=log)
+        time.sleep(0.2)  # the requests that still run end before the next refresh
+        if asked == total:
+            break
+    assert asked == total
+
+    # A run that did not get to all zones goes on sooner than a complete one.
+    run = outages.ingest(db, fetch=lambda: ([], [{"query": "A80:ES", "error": "NotStarted", "not_started": True}, {"query": "A80:BE", "documents": 0}]))
+    run.status, run.started_at = "partial", datetime.now(UTC) - outages.CONTINUE_AFTER - timedelta(minutes=1)
+    db.commit()
+    assert outages.due(db) is True
+    run.detail = [{"query": "A80:ES", "documents": 0}]
+    db.commit()
+    assert outages.due(db) is False
     db.delete(run)
     db.commit()
 
