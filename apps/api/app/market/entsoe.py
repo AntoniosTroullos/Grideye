@@ -5,6 +5,9 @@ Three document types are read:
 * ``A80`` unavailability of generation units and ``A77`` of production units, per bidding zone;
 * ``A78`` unavailability of transmission infrastructure (interconnectors), per pair of control areas.
 
+Belgium, the Netherlands, France and Germany have all three. The other bidding zones of Europe have ``A80`` for the next two days
+only (outages-europe-v1): that is what the map shows, and it keeps the daily run inside the time limit of the function.
+
 The token is read from ``ENTSOE_API_TOKEN`` and never stored or logged. Without it nothing is
 fetched and the API says outages are not configured, so no outage is ever invented.
 
@@ -36,9 +39,24 @@ LICENSE_NOTE = "ENTSO-E Transparency Platform data, reused under its Terms and C
 
 #: Bidding zones for generation outages (A77/A80). GB left the platform in 2021.
 BIDDING_ZONES = {"BE": "10YBE----------2", "NL": "10YNL----------L", "FR": "10YFR-RTE------C", "DE": "10Y1001A1001A82H"}
+#: The other bidding zones of Europe: (country, EIC). Great Britain left the platform in 2021. Norway, Sweden, Denmark and Italy
+#: have several zones. An outage keeps the country, not the zone. EIC codes from the ENTSO-E area list (as in entsoe-py).
+EUROPE_ZONES = [
+    ("AT", "10YAT-APG------L"), ("CH", "10YCH-SWISSGRIDZ"), ("CZ", "10YCZ-CEPS-----N"), ("PL", "10YPL-AREA-----S"), ("SK", "10YSK-SEPS-----K"),
+    ("HU", "10YHU-MAVIR----U"), ("SI", "10YSI-ELES-----O"), ("HR", "10YHR-HEP------M"), ("BA", "10YBA-JPCC-----D"), ("RS", "10YCS-SERBIATSOV"),
+    ("ME", "10YCS-CG-TSO---S"), ("MK", "10YMK-MEPSO----8"), ("AL", "10YAL-KESH-----5"), ("XK", "10Y1001C--00100H"), ("BG", "10YCA-BULGARIA-R"),
+    ("RO", "10YRO-TEL------P"), ("GR", "10YGR-HTSO-----Y"), ("CY", "10YCY-1001A0003J"), ("MD", "10Y1001A1001A990"), ("UA", "10Y1001C--00003F"),
+    ("ES", "10YES-REE------0"), ("PT", "10YPT-REN------W"), ("IE", "10Y1001A1001A59C"),
+    ("EE", "10Y1001A1001A39I"), ("LV", "10YLV-1001A00074"), ("LT", "10YLT-1001A0008Q"), ("FI", "10YFI-1--------U"),
+    ("DK", "10YDK-1--------W"), ("DK", "10YDK-2--------M"),
+    ("SE", "10Y1001A1001A44P"), ("SE", "10Y1001A1001A45N"), ("SE", "10Y1001A1001A46L"), ("SE", "10Y1001A1001A47J"),
+    ("NO", "10YNO-1--------2"), ("NO", "10YNO-2--------T"), ("NO", "10YNO-3--------J"), ("NO", "10YNO-4--------9"), ("NO", "10Y1001A1001A48H"),
+    ("IT", "10Y1001A1001A73I"), ("IT", "10Y1001A1001A70O"), ("IT", "10Y1001A1001A71M"), ("IT", "10Y1001A1001A788"), ("IT", "10Y1001C--00096J"),
+    ("IT", "10Y1001A1001A75E"), ("IT", "10Y1001A1001A74G"),
+]
 #: Control areas for transmission outages (A78) on Belgium's borders.
 CONTROL_AREAS = {"BE": "10YBE----------2", "NL": "10YNL----------L", "FR": "10YFR-RTE------C", "DE": "10YDE-RWENET---I", "GB": "10YGB----------A"}
-EIC_TO_ZONE = {v: k for k, v in BIDDING_ZONES.items()} | {v: k for k, v in CONTROL_AREAS.items()}
+EIC_TO_ZONE = {eic: cc for cc, eic in EUROPE_ZONES} | {v: k for k, v in BIDDING_ZONES.items()} | {v: k for k, v in CONTROL_AREAS.items()}
 BE_BORDERS = ["NL", "FR", "DE", "GB"]
 
 BUSINESS = {"A53": "planned", "A54": "forced"}
@@ -243,6 +261,9 @@ def queries(start: datetime, end: datetime) -> list[Query]:
     for nb in BE_BORDERS:
         for a, b in (("BE", nb), (nb, "BE")):
             out.append(Query(f"A78:{a}>{b}", {"documentType": "A78", "In_Domain": CONTROL_AREAS[b], "Out_Domain": CONTROL_AREAS[a], **period}))
+    # The map needs the outages of now: a short period keeps the answers of the other zones small.
+    near = {**period, "periodEnd": f"{min(end, start + timedelta(days=3)):%Y%m%d%H%M}"}
+    out += [Query(f"A80:{cc}:{eic}", {"documentType": "A80", "biddingZone_Domain": eic, **near}) for cc, eic in EUROPE_ZONES]
     return out
 
 
@@ -304,7 +325,7 @@ def fetch_all(days_back: int = 1, days_ahead: int = 30, token: str | None = None
             return [o for got_, _ in halves for o in got_], merged
         return got, entry
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=12) as pool:
         results = list(pool.map(run, qs))
     outages = latest_revisions([o for got, _ in results for o in got])
     return outages, [entry for _, entry in results]

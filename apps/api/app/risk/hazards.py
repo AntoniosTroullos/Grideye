@@ -52,6 +52,35 @@ REGIONS = [
     {"key": "DE-TH", "name": "Thuringia (Thuringian Forest)", "country": "DE", "lat": 50.65, "lon": 10.80},
 ]
 
+#: One to five weather points for each country of the rest of Europe (europe-v1), for the map only. They are not in ``REGIONS``,
+#: because each hazard of a region becomes an event alert for the Elia Group.
+EUROPE_POINTS = [{"key": k, "name": name, "country": cc, "lat": lat, "lon": lon} for k, name, cc, lat, lon in [
+    ("EU-AT-W", "Vienna", "AT", 48.21, 16.37), ("EU-AT-T", "Tyrol (Innsbruck)", "AT", 47.27, 11.39), ("EU-CH-N", "Zurich", "CH", 47.38, 8.54),
+    ("EU-CZ-P", "Prague", "CZ", 50.08, 14.44), ("EU-CZ-M", "Moravia (Brno)", "CZ", 49.20, 16.61), ("EU-PL-C", "Warsaw", "PL", 52.23, 21.01),
+    ("EU-PL-N", "Pomerania (Gdansk)", "PL", 54.35, 18.65), ("EU-PL-S", "Upper Silesia (Katowice)", "PL", 50.26, 19.02),
+    ("EU-SK", "Central Slovakia (Zilina)", "SK", 49.22, 18.74), ("EU-HU", "Budapest", "HU", 47.50, 19.04), ("EU-SI", "Ljubljana", "SI", 46.05, 14.51),
+    ("EU-HR-N", "Zagreb", "HR", 45.81, 15.98), ("EU-HR-S", "Dalmatia (Split)", "HR", 43.51, 16.44), ("EU-BA", "Sarajevo", "BA", 43.86, 18.41),
+    ("EU-RS", "Belgrade", "RS", 44.79, 20.45), ("EU-ME", "Podgorica", "ME", 42.44, 19.26), ("EU-MK", "Skopje", "MK", 42.00, 21.43),
+    ("EU-AL", "Tirana", "AL", 41.33, 19.82), ("EU-XK", "Pristina", "XK", 42.66, 21.17), ("EU-BG", "Sofia", "BG", 42.70, 23.32),
+    ("EU-RO-S", "Bucharest", "RO", 44.43, 26.10), ("EU-RO-N", "Transylvania (Cluj)", "RO", 46.77, 23.60), ("EU-MD", "Chisinau", "MD", 47.01, 28.86),
+    ("EU-GR-S", "Athens", "GR", 37.98, 23.73), ("EU-GR-N", "Thessaloniki", "GR", 40.64, 22.94), ("EU-UA-W", "Lviv", "UA", 49.84, 24.03),
+    ("EU-UA-C", "Kyiv", "UA", 50.45, 30.52), ("EU-UA-S", "Odesa", "UA", 46.48, 30.73), ("EU-IT-N", "Milan", "IT", 45.46, 9.19),
+    ("EU-IT-C", "Rome", "IT", 41.90, 12.50), ("EU-IT-S", "Naples", "IT", 40.85, 14.27), ("EU-IT-I", "Sicily (Palermo)", "IT", 38.12, 13.36),
+    ("EU-ES-C", "Madrid", "ES", 40.42, -3.70), ("EU-ES-E", "Catalonia (Barcelona)", "ES", 41.39, 2.17), ("EU-ES-S", "Andalusia (Seville)", "ES", 37.39, -5.99),
+    ("EU-ES-N", "Galicia (A Coruna)", "ES", 43.36, -8.41), ("EU-PT-N", "Porto", "PT", 41.15, -8.61), ("EU-PT-S", "Lisbon", "PT", 38.72, -9.14),
+    ("EU-FR-N", "Paris region", "FR", 48.86, 2.35), ("EU-FR-W", "Brittany (Rennes)", "FR", 48.11, -1.68), ("EU-FR-SW", "Toulouse", "FR", 43.60, 1.44),
+    ("EU-FR-SE", "Rhone valley (Lyon)", "FR", 45.76, 4.84), ("EU-FR-M", "Provence (Marseille)", "FR", 43.30, 5.37), ("EU-NL", "Amsterdam", "NL", 52.37, 4.90),
+    ("EU-DE-W", "Ruhr area (Dortmund)", "DE", 51.51, 7.47), ("EU-DE-S", "Bavaria (Munich)", "DE", 48.14, 11.58), ("EU-LU", "Luxembourg", "LU", 49.61, 6.13),
+    ("EU-GB-S", "London", "GB", 51.51, -0.13), ("EU-GB-M", "Manchester", "GB", 53.48, -2.24), ("EU-GB-N", "Scotland (Glasgow)", "GB", 55.86, -4.25),
+    ("EU-IE", "Dublin", "IE", 53.35, -6.26), ("EU-IE-W", "West of Ireland (Galway)", "IE", 53.27, -9.05), ("EU-DK-W", "Jutland (Aarhus)", "DK", 56.16, 10.20),
+    ("EU-DK-E", "Copenhagen", "DK", 55.68, 12.57), ("EU-NO-S", "Oslo", "NO", 59.91, 10.75), ("EU-NO-W", "Bergen", "NO", 60.39, 5.32),
+    ("EU-NO-M", "Trondheim", "NO", 63.43, 10.40), ("EU-SE-S", "Malmo", "SE", 55.60, 13.00), ("EU-SE-C", "Stockholm", "SE", 59.33, 18.07),
+    ("EU-SE-N", "Lulea", "SE", 65.58, 22.15), ("EU-FI-S", "Helsinki", "FI", 60.17, 24.94), ("EU-FI-N", "Oulu", "FI", 65.01, 25.47),
+    ("EU-EE", "Tallinn", "EE", 59.44, 24.75), ("EU-LV", "Riga", "LV", 56.95, 24.11), ("EU-LT", "Vilnius", "LT", 54.69, 25.28),
+    ("EU-IS", "Reykjavik", "IS", 64.15, -21.94),
+]]
+EUROPE_WARN_PCT = 70  # outside the Elia Group the map shows only the strong warnings
+
 ICING_TEMP = [(-1.0, 10, "0 to -1 °C"), (-3.0, 30, "-1 to -3 °C"), (-5.0, 50, "-3 to -5 °C"), (-99.0, 35, "below -5 °C (drier snow sticks less)")]
 ICING_RH = [(95, 1.5, "RH >= 95 %"), (85, 1.2, "RH 85-95 %"), (75, 0.8, "RH 75-85 %")]
 ICING_WIND = [(10, 1.3, ">= 10 m/s"), (5, 1.1, "5-10 m/s"), (0, 1.0, "< 5 m/s")]
@@ -127,20 +156,22 @@ _CACHE: dict[str, tuple[float, list]] = {}
 HOURLY = "temperature_2m,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,precipitation,snowfall"
 
 
-def fetch_forecast(timeout: float = 8.0) -> list[dict]:
+def fetch_forecast(timeout: float = 8.0, regions: list[dict] | None = None) -> list[dict]:
     """Open-Meteo hourly forecast for every region in one request (next 3 days, UTC, wind in m/s)."""
-    hit = _CACHE.get("wx")
+    points = REGIONS if regions is None else regions
+    key = ",".join(x["key"] for x in points)
+    hit = _CACHE.get(key)
     if hit and time.time() - hit[0] < 1800:
         return hit[1]
     s = get_settings()
     with httpx.Client(timeout=timeout, headers={"User-Agent": s.ingestion_user_agent}) as c:
-        r = c.get("https://api.open-meteo.com/v1/forecast", params={"latitude": ",".join(str(x["lat"]) for x in REGIONS),
-                                                                   "longitude": ",".join(str(x["lon"]) for x in REGIONS), "hourly": HOURLY,
+        r = c.get("https://api.open-meteo.com/v1/forecast", params={"latitude": ",".join(str(x["lat"]) for x in points),
+                                                                   "longitude": ",".join(str(x["lon"]) for x in points), "hourly": HOURLY,
                                                                    "wind_speed_unit": "ms", "forecast_days": 3, "timezone": "UTC"})
         r.raise_for_status()
         j = r.json()
     out = j if isinstance(j, list) else [j]
-    _CACHE["wx"] = (time.time(), out)
+    _CACHE[key] = (time.time(), out)
     return out
 
 
@@ -169,10 +200,10 @@ def _apply(kind: str, h: dict) -> dict | None:
     return heat(h["temp"])
 
 
-def weather_hazards(forecast: list[dict], now: datetime) -> list[dict]:
+def weather_hazards(forecast: list[dict], now: datetime, regions: list[dict] | None = None) -> list[dict]:
     """Per region and hazard: the worst forecast hour, if it reaches WARN_PCT, with the first warning hour."""
     out = []
-    for reg, j in zip(REGIONS, forecast, strict=False):
+    for reg, j in zip(REGIONS if regions is None else regions, forecast, strict=False):
         hours = _hours(j, now)
         for kind in RULES:
             best, best_h, first, active = None, None, None, 0

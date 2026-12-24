@@ -21,6 +21,12 @@ export const ELIA_GROUP_BOUNDS = [2.3, 49.4, 15.1, 55.0] as const;
 export const CENTRAL_EUROPE_BOUNDS = [-1.0, 45.5, 19.0, 57.8] as const;
 
 /**
+ * Europe from Portugal to Ukraine and from Crete to the North Cape. The grid layers (grid-layers-v4) also
+ * have Iceland, at the edge of this view.
+ */
+export const EUROPE_BOUNDS = [-11.0, 34.5, 40.0, 71.0] as const;
+
+/**
  * The basemap: the OpenFreeMap "positron" style (OpenMapTiles vector tiles, OpenStreetMap data).
  * It needs no API key. Its grey land and water keep the data layers and the palette readable.
  * The attribution control of the map shows the attribution of the style.

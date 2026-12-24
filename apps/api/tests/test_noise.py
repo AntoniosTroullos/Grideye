@@ -19,7 +19,7 @@ HOME = ["Belgium capacity market auction results", "Germany grid connection refo
 
 
 def _ev(title, **kw):
-    return NS(id=kw.get("id", 1), title=title, summary="", priority=kw.get("priority", "P3"), relevance=kw.get("relevance", 10), data_origin="live", companies=[])
+    return NS(id=kw.get("id", 1), title=title, summary="", priority=kw.get("priority", "P3"), relevance=kw.get("relevance", 10), data_origin="live", companies=[], country=kw.get("country"))
 
 
 def test_geography_and_weak_labels():

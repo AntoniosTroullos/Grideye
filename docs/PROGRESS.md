@@ -340,3 +340,11 @@ Scenarios no longer spread each country's demand equally over its substations.
 - `routing-v2`: phone call, WhatsApp or email by likelihood, severity and time left (sandbox only).
 - Pop-up (`components/alert-popup.tsx`): a new event with likelihood 70+ (or severity 2+ within 24 h) opens a card that runs its grid scenario and proposes the first actions and the channel; dismissals are remembered per browser.
 - A synthetic icing demonstration (Ardennes, -2.5 °C, RH 97 %, 11 m/s, freezing rain) shows the chain when the real forecast is calm.
+
+## All of Europe (2026-12-23)
+
+- The Live Grid Map shows the grid of all of Europe (`grid-layers-v4`): about 7,700 lines, 4,300 stations, 40 HVDC links, 1,400 plants and 180 planned projects, with a new "Europe" view next to "Central Europe". Outside Central Europe the routes are indicative and the line ratings are not given.
+- Outages: generation units of the other European bidding zones (ENTSO-E A80) get their place from the plant layer. Transmission outages stay on Belgium and its borders, because only Elia publishes the station places. Great Britain is not on the ENTSO-E platform.
+- Events: P3 grid incidents, security threats and extreme weather in Europe are on the map as grey context. Alerts, priorities and the event list still rank by the relevance for Elia. The gazetteer has every European country and about 85 more cities and grid sites; two GDELT queries cover the outlets of northern and southern Europe (run `/v1/internal/bootstrap` once to add them).
+- Weather: about 65 more points, strong warnings only (70 % or more), never a pop-up.
+- Scenarios stay on the calibrated grid model (BE, DE, NL, LU, FR, CH, AT, CZ, western PL and DK). A request for a place outside it now gets a clear answer. A load flow elsewhere needs a separate regional grid with its own fleet, load and frequency data.

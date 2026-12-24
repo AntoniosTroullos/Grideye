@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from ..auth.access import Principal
 from ..core.clock import utcnow
 from ..core.models import Alert, EngineRun, Event, IngestionRun, Source, SourceDocument
+from ..intel.geo import EUROPE
 from ..risk import taxonomy
 from .ids import decode, encode
 
@@ -42,6 +43,11 @@ SOURCE_KIND = {"rss": "rss", "gdelt": "gdelt", "press_page": "html"}  # every ot
 LEVEL = case((Event.priority.in_(("P0", "P1")), 3), (Event.priority == "P2", 2), else_=1)
 SEEN = func.coalesce(Event.first_published_at, Event.first_detected_at)
 IS_ACTIVE = and_(Event.is_noise.is_(False), Event.priority.in_(("P0", "P1", "P2")))
+
+#: The map also shows what happens to the grids of the rest of Europe (europe-v1). The priority is the relevance for Elia, so an
+#: incident in Spain is P3: it is on the map as context (grey), and it is not an active event anywhere else.
+EUROPE_CONTEXT = and_(Event.is_noise.is_(False), Event.priority == "P3", Event.country.in_(sorted(EUROPE)),
+                      Event.event_type.in_(("grid_incident", "security_threat", "extreme_weather")))
 
 
 def origin(value: str | None) -> str:
@@ -217,7 +223,7 @@ def list_events(db: Session, p: Principal, *, limit: int, cursor: str | None, ca
 
 
 def map_events(db: Session, p: Principal) -> dict:
-    active = and_(scope(p), IS_ACTIVE)
+    active = and_(scope(p), or_(IS_ACTIVE, EUROPE_CONTEXT))
     placed = and_(Event.lat.is_not(None), Event.lon.is_not(None), Event.geo_precision.in_(PRECISION))
     rows = list(db.scalars(select(Event).where(active, placed).order_by(desc(LEVEL), desc(SEEN), desc(Event.id)).limit(MAP_LIMIT)).unique())
     total = db.scalar(select(func.count()).select_from(Event).where(active)) or 0
