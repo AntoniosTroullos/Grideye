@@ -185,7 +185,7 @@ def compute(
         if any(set(ln.countries) - {"BE", "DE"} for ln in lines):
             notes.append(
                 "The cost rules count each newly overloaded line of the model, also lines "
-                "outside Belgium and Germany. Elia Group does not pay for those lines."
+                "outside Belgium and Germany. The model has no operator cost for those lines."
             )
 
     if connections > 0:

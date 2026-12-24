@@ -63,11 +63,11 @@ export const eventListItemSchema = z.object({
   categoriesOrigin: z.enum(["rules", "llm"]),
   classifyVersion: z.string().nullable(),
   /**
-   * Must Elia Group act on the event? 3 act now, 2 prepare, 1 context, 0 not about the electricity
+   * Must the grid operator act on the event? 3 act now, 2 prepare, 1 context, 0 not about the electricity
    * system. From the priority of the rules (scoring-v3). Null: no priority yet.
    */
   relevance: z.number().int().min(0).max(3).nullable(),
-  /** One sentence from the rules: what the event means for Elia Group, or why it needs no action. */
+  /** One sentence from the rules: what the event means for the grid operator, or why it needs no action. */
   relevanceReason: z.string().nullable(),
   permitStage: permitStageSchema.nullable(),
   placeName: z.string().nullable(),

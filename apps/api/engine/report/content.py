@@ -604,7 +604,7 @@ def kpis(run: Json) -> tuple[list[Json], str]:
         items.append(
             {
                 "value": eur(cost_value),
-                "label": "cost for Elia"
+                "label": "cost for the grid operator"
                 + (f" over {period:,.0f} h" if period else "")
                 + " (operating, model)",
             }
@@ -829,7 +829,7 @@ def build(
         )
         + ". Then downgrade one level at a time. Log each step.",
         "footer": (
-            "Prepared for Elia Group security • Restricted, internal use • "
+            "Restricted, internal use • "
             "Thresholds are starting assumptions"
         ),
         "filename": f"{issued_id}_scenario_report.pdf",

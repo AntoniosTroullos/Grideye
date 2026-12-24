@@ -4,14 +4,14 @@ Port of the renderer of the reference app (`apps/api/app/reports/pdf.py`). Rende
 Python, with no system libraries. The layout is the team template
 `GridEye_Incident_Report_Template.pdf`: the escalation band, the two maps, situation and
 timeline, evidence, then grid impact, affected assets, teams, actions, SOP and stand-down on
-page 2. The look is that of Elia Group's own reports: Montserrat, orange bold section titles,
+page 2. The look: Montserrat, orange bold section titles,
 dash bullets, tables with a slate header row in white bold text and thin grey row lines on a
 plain white page.
 
 Fonts: Montserrat (SIL Open Font License 1.1, see fonts/OFL.txt), Latin subset.
 Map outlines: Natural Earth 1:50m via world-atlas (public domain).
 Logos: assets/grideye-logo.svg, the GridEye logo at the top left of page 1, and
-assets/client-logo.png, the Elia Group logo that the team supplied (assets/README.md).
+assets/client-logo.png, the logo of the operator, when the installation has one (assets/README.md).
 """
 
 from __future__ import annotations
@@ -174,7 +174,7 @@ class _Doc(FPDF):
         x: float = LEFT,
         colour: Rgb = ORANGE,
     ) -> None:
-        """Section title as in Elia's reports: orange bold; `extra` follows in small grey."""
+        """Section title: orange bold; `extra` follows in small grey."""
         self.set_y(self.get_y() + gap)
         y = self.get_y()
         self.set_xy(x, y)
@@ -425,7 +425,7 @@ class _Doc(FPDF):
 
 
 def _band(d: _Doc) -> None:
-    """The escalation band: a table in the Elia report style."""
+    """The escalation band: a table in the report style."""
     m = d.m
     y = TOP + 18
     hh, vh = 6.0, 13.5
@@ -554,7 +554,7 @@ def _situation(d: _Doc) -> None:
     situation = m["situation"]
     happened = _plain(situation["what_happened"])
     meaning = _plain(situation["what_it_means"])
-    text = f"<b>What happened.</b> {happened}\n<b>What it means for Elia.</b> {meaning}"
+    text = f"<b>What happened.</b> {happened}\n<b>What it means for the grid operator.</b> {meaning}"
     d.set_font("Mont", "", 9.5)
     n = d.lines_of(lw - 3, 4.4, _md(text), markdown=True)
     d.set_xy(LEFT, box_y + 1)
@@ -604,8 +604,6 @@ def _page1(d: _Doc) -> None:
     d.set_xy(LEFT, TOP + 10.5)
     d.set_font("Mont", "", 9.5)
     d.set_text_color(*MUTED)
-    lead = "Prepared for Elia Group security   |   "
-    d.cell(d.get_string_width(lead), 5, lead)
     d.set_font("Mont", "B", 9.5)
     d.set_text_color(*ORANGE)
     d.cell(0, 5, m["banner"])

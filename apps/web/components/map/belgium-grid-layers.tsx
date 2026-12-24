@@ -11,7 +11,7 @@ import { type ReactNode, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { Layer, Source, useMap } from "react-map-gl/maplibre";
 import { BELGIUM_AREA } from "./belgium-area";
-import { BELGIUM_BOUNDS, CENTRAL_EUROPE_BOUNDS, ELIA_GROUP_BOUNDS, EUROPE_BOUNDS } from "./config";
+import { BELGIUM_BOUNDS, CENTRAL_EUROPE_BOUNDS, EUROPE_BOUNDS } from "./config";
 import { mapMemory } from "./map-memory";
 import { SLOT } from "./layer-order";
 import { plantLayerIds, plantLayers } from "./map-symbols";
@@ -77,11 +77,9 @@ export type BelgiumGridData = {
 
 /**
  * The layers that a person can turn on and off in the legend (map-legend.tsx). The 380 kV and 220 kV
- * lines and the HVDC links of Elia Group have no switch: they are the subject of the map.
+ * lines and the HVDC links have no switch: they are the subject of the map.
  */
 export type LayerToggles = {
-  /** The 220-380 kV lines, nodes and plants of the other operators (europe-grid-layers.tsx). */
-  partnerGrid: boolean;
   /** The 150 kV and 70 kV lines of Belgium, and their substations close up. */
   lowerVoltage: boolean;
   plants: boolean;
@@ -110,7 +108,7 @@ const PLANT_PREFIX = "be-plants";
 export const BELGIUM_PLANT_LAYER_IDS = plantLayerIds(PLANT_PREFIX);
 
 export type CameraTarget = {
-  kind: "belgium" | "elia_group" | "central_europe" | "europe";
+  kind: "belgium" | "central_europe" | "europe";
   seq: number;
 };
 
@@ -151,12 +149,11 @@ export function plantStatusLabel(status: BelgiumPlant["status"] | string): strin
 
 const VIEW_BOUNDS = {
   belgium: BELGIUM_BOUNDS,
-  elia_group: ELIA_GROUP_BOUNDS,
   central_europe: CENTRAL_EUROPE_BOUNDS,
   europe: EUROPE_BOUNDS,
 } as const;
 
-/** Moves the camera to Belgium, the Elia Group area, Central Europe or all of Europe. */
+/** Moves the camera to Belgium, Central Europe or all of Europe. */
 export function MapCameraController({
   cameraTarget,
   hasPanel,
@@ -332,7 +329,7 @@ export function BelgiumGridLayers({
           status: plant.status,
           operator: plant.operator,
           gridLevel: plant.grid_level,
-          tone: plant.status === "active" ? "group" : "idle",
+          tone: plant.status === "active" ? "active" : "idle",
         },
       })),
     };
@@ -454,7 +451,7 @@ export function BelgiumGridLayers({
             id={BELGIUM_LAYER_IDS.substations}
             type="circle"
             beforeId={SLOT.nodes}
-            minzoom={6.5}
+            minzoom={7}
             layout={{ visibility: toggles.substations && !behind ? "visible" : "none" }}
             paint={{
               "circle-radius": NODE_RADIUS.grid,

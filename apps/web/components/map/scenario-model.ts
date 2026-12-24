@@ -22,7 +22,7 @@ import type {
   ModelGrid,
 } from "@grideye/shared";
 import type { ZonalRunAnswer } from "@/lib/queries/scenarios";
-import { BELGIUM_BOUNDS, CENTRAL_EUROPE_BOUNDS, ELIA_GROUP_BOUNDS } from "./config";
+import { BELGIUM_BOUNDS, CENTRAL_EUROPE_BOUNDS, WIDE_BOUNDS } from "./config";
 import { countryName, formatEur, formatMw, formatPct, plural } from "./scenario-format";
 
 export const MAP_SCENARIO_VERSION = "map-scenario-v4";
@@ -117,8 +117,6 @@ export type SimLine = {
   state: FlowLineState;
   /** True: the map draws the line strong, with a moving flow. */
   story: boolean;
-  /** True: one end is in Belgium or in the 50Hertz area. */
-  group: boolean;
   coords: Point[];
   /** The point at half of the length, for a label. */
   mid: Point;
@@ -361,7 +359,6 @@ function linesFromField(field: MapFlowField, grid: ModelGrid): SimLine[] {
       riskPct: lines.risk_loading_pct[i]!,
       state: lines.state[i]!,
       story: false,
-      group: model.group,
       coords: model.coords,
       mid: midpoint(model.coords),
       distKm: 0,
@@ -412,7 +409,6 @@ function linesFromRun(result: ScenarioRunResponse, grid: ModelGrid | undefined):
       riskPct: state === "out" ? 0 : (flowOf?.risk_loading_pct ?? 0),
       state,
       story: true,
-      group: model?.group ?? ref.countries.some((c) => c === "BE" || c === "DE"),
       coords: path,
       mid: midpoint(path),
       distKm: 0,
@@ -503,7 +499,6 @@ function lineFeature(line: SimLine): LineFeature {
       id: line.id,
       name: line.name,
       kv: line.kv ?? 380,
-      group: line.group,
       story: line.story,
       state: line.state,
       d: line.distKm,
@@ -994,7 +989,7 @@ export function toSimulationScenario(
     bounds: {
       focus,
       reach,
-      market: market ? MARKET_BOUNDS : [...ELIA_GROUP_BOUNDS],
+      market: market ? MARKET_BOUNDS : [...WIDE_BOUNDS],
     },
     geo: {
       grid: { type: "FeatureCollection", features: lines.map(lineFeature) },

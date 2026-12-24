@@ -37,14 +37,9 @@ function MapLoading() {
 
 /** The views of the map: the camera moves to the area. */
 const VIEWS: { kind: CameraTarget["kind"]; label: string; title: string }[] = [
-  { kind: "belgium", label: "Belgium", title: "Show Belgium (Elia)" },
-  {
-    kind: "elia_group",
-    label: "Elia Group",
-    title: "Show Belgium and the 50Hertz area in Germany",
-  },
-  { kind: "central_europe", label: "Central Europe", title: "Show the grid of Central Europe" },
   { kind: "europe", label: "Europe", title: "Show the grid of all of Europe" },
+  { kind: "central_europe", label: "Central Europe", title: "Show the grid of Central Europe" },
+  { kind: "belgium", label: "Belgium", title: "Show Belgium" },
 ];
 
 const MapView = dynamic(() => import("./map-view"), { ssr: false, loading: MapLoading });

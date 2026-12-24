@@ -1,7 +1,7 @@
 "use client";
 
-// The full-size map of the live grid map page (map-style-v3, palette.ts): the Elia Group grid in blue,
-// the other operators in grey, and above them the plants, the outages, the events and the weather
+// The full-size map of the live grid map page (map-style-v3, palette.ts): the grid of every operator
+// in blue, and above it the plants, the outages, the events and the weather
 // forecast. While a simulation plays (scenario-layers.tsx, map-scenario-v4) the signals hide and the
 // grid goes quiet. This file owns the map, the order of the layers (layer-order.tsx) and the panel text
 // of a clicked mark.
@@ -32,7 +32,7 @@ import {
   plantStatusLabel,
   type SimulationMode,
 } from "./belgium-grid-layers";
-import { BASEMAP_STYLE, BELGIUM_BOUNDS, MAP_ID } from "./config";
+import { BASEMAP_STYLE, EUROPE_BOUNDS, MAP_ID } from "./config";
 import { lengthPx } from "./css-length";
 import {
   EUROPE_GRID_ATTRIBUTION,
@@ -58,12 +58,12 @@ import { inspectWeather, WEATHER_LAYER_ID, WeatherLayers } from "./weather-layer
 
 maplibregl.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href);
 
-const [WEST, SOUTH, EAST, NORTH] = BELGIUM_BOUNDS;
-const BELGIUM_AREA: [number, number, number, number] = [WEST, SOUTH, EAST, NORTH];
+const [WEST, SOUTH, EAST, NORTH] = EUROPE_BOUNDS;
+const START_AREA: [number, number, number, number] = [WEST, SOUTH, EAST, NORTH];
 const FIT_PADDING = 36;
 
 const INITIAL_VIEW: NonNullable<MapProps["initialViewState"]> = {
-  bounds: BELGIUM_AREA,
+  bounds: START_AREA,
   fitBoundsOptions: { padding: FIT_PADDING },
 };
 
@@ -85,7 +85,7 @@ function SidebarPadding({ cover }: { cover: string }) {
       if (!saved) {
         const { top = 0, right = 0, bottom = 0 } = map.getPadding();
         map.setPadding({ top, right, bottom, left: lengthPx(container, cover) });
-        map.fitBounds(BELGIUM_AREA, {
+        map.fitBounds(START_AREA, {
           padding: { top: 76, bottom: 36, left: 32, right: 32 },
           duration: 0,
         });
@@ -227,10 +227,7 @@ function inspectGrid(layerId: string, p: Props): InspectedAsset | null {
       source: "Belgian generation fleet of 2026 (reference list)",
     };
   }
-  if (
-    EUROPE_PLANT_LAYER_IDS.group.includes(layerId) ||
-    EUROPE_PLANT_LAYER_IDS.partner.includes(layerId)
-  ) {
+  if (EUROPE_PLANT_LAYER_IDS.includes(layerId)) {
     return {
       kind: `Plant · ${FUEL_LABELS[text(p.fuel)] ?? text(p.fuel, "Other")}`,
       name: text(p.name, "Plant"),
@@ -265,7 +262,7 @@ function inspectGrid(layerId: string, p: Props): InspectedAsset | null {
       source: OSM_TILES,
     };
   }
-  if (layerId === eu.groupNodes || layerId === eu.partnerNodes) {
+  if (layerId === eu.nodes) {
     return {
       kind: "Substation",
       name: text(p.name, "Substation"),
@@ -277,7 +274,7 @@ function inspectGrid(layerId: string, p: Props): InspectedAsset | null {
     };
   }
 
-  if (layerId === eu.groupHvdc || layerId === eu.partnerHvdc) {
+  if (layerId === eu.hvdc) {
     return {
       kind: "HVDC link",
       name: text(p.name, "HVDC link"),
@@ -301,12 +298,7 @@ function inspectGrid(layerId: string, p: Props): InspectedAsset | null {
       source: "TYNDP 2020 via PyPSA-Eur (CC BY 4.0)",
     };
   }
-  if (
-    layerId === eu.group380 ||
-    layerId === eu.group220 ||
-    layerId === eu.partner380 ||
-    layerId === eu.partner220
-  ) {
+  if (layerId === eu.lines380 || layerId === eu.lines220) {
     const from = text(p.from);
     const to = text(p.to);
     return {
@@ -418,45 +410,34 @@ export default function MapView({
         SIM_LAYER_IDS.plants,
         SIM_LAYER_IDS.out,
         SIM_LAYER_IDS.story,
-        SIM_LAYER_IDS.group,
-        SIM_LAYER_IDS.partner,
-        EUROPE_LAYER_IDS.groupHvdc,
+        SIM_LAYER_IDS.grid,
+        EUROPE_LAYER_IDS.hvdc,
       );
       if (simulation === "context") {
         assets.push(
           BELGIUM_LAYER_IDS.lines380,
           BELGIUM_LAYER_IDS.lines220,
-          EUROPE_LAYER_IDS.group380,
-          EUROPE_LAYER_IDS.group220,
+          EUROPE_LAYER_IDS.lines380,
+          EUROPE_LAYER_IDS.lines220,
         );
       }
-      if (toggles.partnerGrid) assets.push(EUROPE_LAYER_IDS.partnerHvdc);
       return { signals, assets, all: assets };
     }
     if (toggles.plants) {
-      assets.push(...BELGIUM_PLANT_LAYER_IDS, ...EUROPE_PLANT_LAYER_IDS.group);
-      if (toggles.partnerGrid) assets.push(...EUROPE_PLANT_LAYER_IDS.partner);
+      assets.push(...BELGIUM_PLANT_LAYER_IDS, ...EUROPE_PLANT_LAYER_IDS);
     }
     if (toggles.substations) {
-      assets.push(BELGIUM_LAYER_IDS.substations, EUROPE_LAYER_IDS.groupNodes);
+      assets.push(BELGIUM_LAYER_IDS.substations, EUROPE_LAYER_IDS.nodes);
       if (toggles.lowerVoltage) assets.push(BELGIUM_LAYER_IDS.minorNodes);
-      if (toggles.partnerGrid) assets.push(EUROPE_LAYER_IDS.partnerNodes);
     }
     assets.push(
       BELGIUM_LAYER_IDS.lines380,
       BELGIUM_LAYER_IDS.lines220,
-      EUROPE_LAYER_IDS.groupHvdc,
-      EUROPE_LAYER_IDS.group380,
-      EUROPE_LAYER_IDS.group220,
+      EUROPE_LAYER_IDS.hvdc,
+      EUROPE_LAYER_IDS.lines380,
+      EUROPE_LAYER_IDS.lines220,
     );
     if (toggles.lowerVoltage) assets.push(BELGIUM_LAYER_IDS.minor150, BELGIUM_LAYER_IDS.minor70);
-    if (toggles.partnerGrid) {
-      assets.push(
-        EUROPE_LAYER_IDS.partnerHvdc,
-        EUROPE_LAYER_IDS.partner380,
-        EUROPE_LAYER_IDS.partner220,
-      );
-    }
     if (toggles.planned) assets.push(BELGIUM_LAYER_IDS.planned, EUROPE_LAYER_IDS.projects);
     return { signals, assets, all: [...signals, ...assets] };
   }, [idle, simulation, toggles]);

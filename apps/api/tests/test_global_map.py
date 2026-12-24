@@ -88,3 +88,17 @@ def test_news_from_the_rest_of_europe_is_not_distant_news():
         assert noise._HOME.search(word.lower()), word
     assert noise.geography(Event(title="Fire at Thessaloniki substation", summary="", country="GR")) == "home"
     assert noise.geography(Event(title="Fire at Lagos substation", summary="", country="NG")) != "home"
+
+
+def test_every_european_country_and_operator_counts_the_same():
+    from app.core.settings import Settings
+    from app.intel import scoring
+
+    home = Settings(_env_file=None).home_country_set
+    assert home == geo.EUROPE
+
+    def points(cc):
+        return scoring.relevance(event_type="grid_incident", countries=[cc], region=None, company_relationships=["peer"], has_internal_knowledge=False,
+                                 affects_org_asset=False, techs=[], home=home, neighbours=set())[0]
+
+    assert points("BE") == points("ES") == points("FI") > points("US")

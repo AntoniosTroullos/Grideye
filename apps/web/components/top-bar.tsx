@@ -49,12 +49,12 @@ const CRUMB_ENTER =
   "transition-[opacity,translate] duration-200 ease-out-strong starting:opacity-0 motion-safe:starting:translate-y-1 motion-reduce:transition-opacity";
 const CRUMB_STAGGER_MS = 40;
 
-// The bar is one line. In a narrow bar (below 42rem), "Elia Group" and its chevron go first; after
+// The bar is one line. In a narrow bar (below 42rem), "GridEye" and its chevron go first; after
 // that, each item cuts its text with an ellipsis.
 const ROOT_NARROW = "hidden @2xl/top-bar:block";
 
-/** "Elia Group", then one item for each part of the path: `/operations/scenarios` gives
- *  Elia Group > Operations > Scenarios. The last item is the current page. */
+/** "GridEye", then one item for each part of the path: `/operations/scenarios` gives
+ *  GridEye > Operations > Scenarios. The last item is the current page. */
 function TopBarBreadcrumb() {
   const pathname = usePathname();
   const segments = pathname.split("/").filter((s) => s !== "");
@@ -66,11 +66,11 @@ function TopBarBreadcrumb() {
     enterFrom: null,
   });
   if (shown.segments.join("/") !== segments.join("/")) {
-    // Index 0 is "Elia Group", so segment n is item n + 1.
+    // Index 0 is "GridEye", so segment n is item n + 1.
     setShown({ segments, enterFrom: firstChange(shown.segments, segments) + 1 });
   }
   const enterFrom = shown.enterFrom;
-  const items = ["Elia Group", ...segments.map((_, index) => itemLabel(segments, index))];
+  const items = ["GridEye", ...segments.map((_, index) => itemLabel(segments, index))];
 
   return (
     <nav aria-label="Breadcrumb" className="hidden min-w-0 md:block">

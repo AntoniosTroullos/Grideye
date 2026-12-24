@@ -16,7 +16,7 @@ export type EvidenceStatus = z.infer<typeof evidenceStatusSchema>;
 /**
  * Life cycle of an event. The product shows only `active` events by default.
  * - candidate: a cluster of articles with no priority yet.
- * - active: one energy story that Elia Group must act on or prepare for.
+ * - active: one energy story that a grid operator must act on or prepare for.
  * - dismissed: rated, but not an event for this product (not about energy, background, or low value).
  * - merged: its articles moved to another event that tells the same story.
  */

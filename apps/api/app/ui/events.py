@@ -1,6 +1,6 @@
 """Events and source items for the web app: the event list, the map pins, the fetched items, and the top bar.
 
-The action level comes from the rule-based priority (scoring-v3), not from a language model:
+The action level comes from the rule-based priority (scoring-v4), not from a language model:
 P0 and P1 are level 3 (act now), P2 is level 2 (prepare), P3 is level 1 (no action). An item that the noise filter hides
 (ml/noise.py, intel/quality.py) is never "to act on"; it stays visible under "All signals" with the reason.
 """
@@ -44,8 +44,8 @@ LEVEL = case((Event.priority.in_(("P0", "P1")), 3), (Event.priority == "P2", 2),
 SEEN = func.coalesce(Event.first_published_at, Event.first_detected_at)
 IS_ACTIVE = and_(Event.is_noise.is_(False), Event.priority.in_(("P0", "P1", "P2")))
 
-#: The map also shows what happens to the grids of the rest of Europe (europe-v1). The priority is the relevance for Elia, so an
-#: incident in Spain is P3: it is on the map as context (grey), and it is not an active event anywhere else.
+#: The map also shows the European incidents of a low priority (europe-v1) as context (grey), for example those that were rated
+#: before all countries counted the same (scoring-v4). They are not active events anywhere else.
 EUROPE_CONTEXT = and_(Event.is_noise.is_(False), Event.priority == "P3", Event.country.in_(sorted(EUROPE)),
                       Event.event_type.in_(("grid_incident", "security_threat", "extreme_weather")))
 

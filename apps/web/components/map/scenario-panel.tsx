@@ -45,7 +45,6 @@ type Point = [number, number];
 type MarkKind =
   | "line-blue"
   | "line-quiet"
-  | "line-grey"
   | "line-orange"
   | "line-red"
   | "line-out"
@@ -62,7 +61,6 @@ function Mark({ kind }: { kind: MarkKind | null }) {
   const line: Partial<Record<MarkKind, string>> = {
     "line-blue": "bg-map-grid h-[3px]",
     "line-quiet": "bg-map-grid-minor h-0.5",
-    "line-grey": "bg-map-partner h-0.5",
     "line-orange": "bg-warning h-[3px]",
     "line-red": "bg-critical h-[3px]",
     link: "bg-model h-[3px]",
@@ -338,18 +336,8 @@ function Before({ scenario }: { scenario: SimulationScenario }) {
               <>
                 <Row
                   mark="line-quiet"
-                  label="Elia Group grid, 220-380 kV"
-                  value={formatCount(
-                    scenario.lines.filter((line) => line.group && !line.story).length,
-                  )}
-                  hint="The lines of the grid model with one end in Belgium or in the 50Hertz area."
-                />
-                <Row
-                  mark="line-grey"
-                  label="Other operators"
-                  value={formatCount(
-                    scenario.lines.filter((line) => !line.group && !line.story).length,
-                  )}
+                  label="Rest of the grid model, 220-380 kV"
+                  value={formatCount(scenario.lines.filter((line) => !line.story).length)}
                 />
               </>
             ) : null}
@@ -652,7 +640,7 @@ function Market({ scenario, clock }: { scenario: SimulationScenario; clock: Play
         <Row
           label="System cost"
           value={`${market.systemCostChangeEur >= 0 ? "+" : "−"}${formatEurAmount(Math.abs(market.systemCostChangeEur))}`}
-          hint="The change of the total cost of generation of the model over the hours of the scenario. It is not a cost for Elia."
+          hint="The change of the total cost of generation of the model over the hours of the scenario. It is not a cost for a grid operator."
         />
         {market.unservedMwh > 0 ? (
           <Row label="Energy not served" value={formatMwh(market.unservedMwh)} />
@@ -722,7 +710,7 @@ function Result({ scenario }: { scenario: SimulationScenario }) {
         ) : null}
         {cost.value !== null ? (
           <Row
-            label="Operating cost for Elia"
+            label="Operating cost for the grid operator"
             value={formatEurAmount(cost.value)}
             hint={`${cost.definition} Period: ${durationLabel(cost.period_hours)}.`}
           />

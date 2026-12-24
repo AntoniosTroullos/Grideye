@@ -56,9 +56,10 @@ class Settings(BaseSettings):
     vapid_public_key: str | None = None
     vapid_private_key: str | None = None
 
-    # Elia-style organizational interest profile used by the relevance score.
-    home_countries: str = "BE,DE"
-    neighbour_countries: str = "NL,FR,LU,GB,DK,PL,CZ,AT,NO"
+    # The countries of the relevance score (scoring-v4). GridEye is for every European operator, so all of Europe (geo.EUROPE)
+    # counts the same. An installation for one operator can set its own home and neighbour countries.
+    home_countries: str = ("AL,AT,BA,BE,BG,CH,CY,CZ,DE,DK,EE,ES,FI,FR,GB,GR,HR,HU,IE,IS,IT,LT,LU,LV,MD,ME,MK,MT,NL,NO,PL,PT,RO,RS,SE,SI,SK,UA,XK")
+    neighbour_countries: str = ""
 
     @property
     def cors_origins(self) -> list[str]:

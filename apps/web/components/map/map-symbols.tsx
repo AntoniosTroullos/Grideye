@@ -2,8 +2,8 @@
 
 // The marks of the map that are not lines or circles (map-style-v3, palette.ts). A shape says what a
 // mark is, with no icon:
-// - a square is a plant. Its size is the capacity class. Its tone is the place: ink in the Elia Group
-//   area, dark grey for the other operators, hollow for a plant that is not in operation;
+// - a square is a plant. Its size is the capacity class. It is ink, and
+//   hollow for a plant that is not in operation;
 // - a diamond is an item of the weather forecast: red for Act, orange for Prepare;
 // - a dot is an event: red for Act now, orange for Prepare. A ring around the dot says that the place
 //   is only a region or a country.
@@ -19,7 +19,7 @@ import { Layer, useMap } from "react-map-gl/maplibre";
 import { SLOT } from "./layer-order";
 import { MARK, MARK_ICON_SIZE, type MapPalette, mapPalette } from "./palette";
 
-export type PlantTone = "group" | "partner" | "idle";
+export type PlantTone = "active" | "idle";
 export type DiamondTone = "act" | "prepare";
 export type EventTone = "act_now" | "prepare" | "other";
 
@@ -33,7 +33,7 @@ const PLANT_CLASSES = [
 /** The largest square with its halo, from corner to corner, in px. An outage ring must be larger. */
 export const PLANT_MAX_DIAGONAL = (PLANT_CLASSES[0].side + 2 * MARK.halo) * Math.SQRT2;
 
-const PLANT_TONES: PlantTone[] = ["group", "partner", "idle"];
+const PLANT_TONES: PlantTone[] = ["active", "idle"];
 const DIAMOND_TONES: DiamondTone[] = ["act", "prepare"];
 /** Width and height of the diamond in px, with its edge and its halo. */
 export const DIAMOND_SIZE = 22;
@@ -48,9 +48,9 @@ const EVENT_RING = { radius: 14.5, width: 1.5 };
 
 const plantImageId = (tone: string, key: string) => `plant-${tone}-${key}`;
 /** The smallest square: the mark of a plant with an outage, when its own square is not on the map. */
-export const PLANT_SMALL_IMAGE = plantImageId("partner", "s");
+export const PLANT_SMALL_IMAGE = plantImageId("active", "s");
 /** The square of a plant in a simulation: in operation, and out of service (hollow). One size. */
-export const SIM_PLANT_IMAGE = { on: plantImageId("group", "m"), off: plantImageId("idle", "m") };
+export const SIM_PLANT_IMAGE = { on: plantImageId("active", "m"), off: plantImageId("idle", "m") };
 export const diamondImageId = (tone: DiamondTone) => `diamond-${tone}`;
 /** The image of an event dot. `wide`: with the ring of a place that is a region or a country. */
 export const eventImageId = (tone: EventTone, wide: boolean) =>
@@ -74,7 +74,7 @@ function drawSquare(side: number, tone: PlantTone, palette: MapPalette, ratio: n
     ctx.fillRect(inset, inset, size - 2 * inset, size - 2 * inset);
   };
   square(0, palette.card);
-  square(halo, tone === "partner" ? palette.partnerMark : palette.plant);
+  square(halo, palette.plant);
   if (tone === "idle") square(halo + IDLE_EDGE * ratio, palette.card);
   return ctx.getImageData(0, 0, size, size);
 }

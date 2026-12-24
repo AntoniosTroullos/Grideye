@@ -392,7 +392,7 @@ def test_a_calm_case_gives_one_monitor_action() -> None:
     assert [a.kind for a in result.actions.actions] == ["monitor"]
     assert result.actions.eur_at_stake_total is None
     assert result.outputs.elia_cost_eur.value == 0
-    assert "no operating cost for Elia" in result.headline
+    assert "no operating cost for the grid operator" in result.headline
 
 
 def test_followup_rules_change_only_what_the_message_asks() -> None:

@@ -1,9 +1,9 @@
 "use client";
 
 // The legend of the live map (map-style-v3, palette.ts). It is also the layer control: a row with a
-// switch is a layer that a person can hide. The Elia Group lines have no switch, because they are the
-// subject of the map. The legend says each rule of the map one time: blue is Elia Group, grey is the
-// other operators, a thicker line is a higher voltage, red is Act now and orange is Prepare.
+// switch is a layer that a person can hide. The lines have no switch, because they are the subject of
+// the map. The legend says each rule of the map one time: blue is the grid of every operator, a thicker
+// line is a higher voltage, a grey dashed line is planned, red is Act now and orange is Prepare.
 // A row has no text under it (user request, 2026-12-10). What its marks mean and where its data comes
 // from is the tooltip of the row, and the panel of a mark gives its source.
 import type { OutageMapResponse } from "@grideye/shared";
@@ -144,12 +144,12 @@ export function MapLegend({
     >
       <h2 className="px-1.5 pb-1 text-[11px] font-medium text-muted-foreground">Grid</h2>
       <Row
-        swatch={<LineSwatch className="text-map-grid" width={3.6} />}
-        label="Elia Group, 380 kV"
+        swatch={<LineSwatch className="text-map-grid" width={3} />}
+        label="Lines, 300 kV and more"
       />
       <Row
         swatch={<LineSwatch className="text-map-grid" width={1.8} />}
-        label="Elia Group, 220 kV"
+        label="Lines, 220 kV"
       />
       <Row
         swatch={<LineSwatch className="text-map-grid" width={3} dash="6 4" />}
@@ -159,11 +159,6 @@ export function MapLegend({
         swatch={<LineSwatch className="text-map-grid-minor" width={1.6} />}
         label="Belgium, 150 and 70 kV"
         toggle={toggle("lowerVoltage")}
-      />
-      <Row
-        swatch={<LineSwatch className="text-map-partner" width={1.6} />}
-        label="Other operators"
-        toggle={toggle("partnerGrid")}
       />
       <Row
         swatch={<LineSwatch className="text-map-partner" width={1.6} dash="3 3" />}

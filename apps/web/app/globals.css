@@ -178,7 +178,7 @@
   --sidebar-ring: var(--primary);
 
   /* The live map (components/map/palette.ts reads these, map-style-v3). All solid, no opacity.
-     Hue has one meaning each: blue is the Elia Group grid, grey is every other operator, ink is a
+     Hue has one meaning each: blue is the grid of every operator, grey is a planned line, ink is a
      plant or an outage, and red and orange are only the action levels (critical, warning).
      Voltage is the width of a line, not its colour.
      Contrast against the light basemap (land #f2f3f0, water #c2c8ca). A line has 3:1 or more on the
