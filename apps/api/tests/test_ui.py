@@ -282,3 +282,26 @@ def test_a_duration_in_words_counts(client, pieter):
     assert spec["duration_hours"] == 72
     changed = _post(client, "scenarios/followup", {"spec": spec, "message": "make it two weeks"}, pieter)["proposal"]["spec"]
     assert changed["duration_hours"] == 336
+
+
+def test_event_pages_do_not_load_the_article_text(client, pieter):
+    """The database plan has a monthly transfer limit, and these requests repeat while a page is open."""
+    from sqlalchemy import event
+
+    from app.core.db import get_engine
+
+    seen: list[str] = []
+
+    def record(conn, cursor, statement, *_):
+        seen.append(statement)
+
+    event.listen(get_engine(), "before_cursor_execute", record)
+    try:
+        for path in ("events?limit=100", "events/map", "articles?pageSize=100"):
+            _get(client, path, pieter)
+    finally:
+        event.remove(get_engine(), "before_cursor_execute", record)
+    loaded = [s.split(" \nFROM ")[0] for s in seen if "source_documents" in s]
+    assert loaded
+    for column in ("content", "search", "embedding", "shingles"):
+        assert not [s for s in loaded if f"source_documents.{column} " in f"{s.replace(',', ' ')} "]

@@ -11,7 +11,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 
 from sqlalchemy import Integer, and_, case, desc, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer, load_only
 
 from ..auth.access import Principal
 from ..core.clock import utcnow
@@ -102,6 +102,8 @@ def _sources(db: Session, ids: list[int]) -> dict[int, list[dict]]:
         return {}
     out: dict[int, list[dict]] = defaultdict(list)
     rows = db.execute(select(SourceDocument, Source.name, Source.adapter).join(Source, Source.id == SourceDocument.source_id)
+                      .options(load_only(SourceDocument.event_id, SourceDocument.title, SourceDocument.url, SourceDocument.publisher, SourceDocument.language,
+                                         SourceDocument.published_at, SourceDocument.trust_tier, SourceDocument.is_independent))
                       .where(SourceDocument.event_id.in_(ids))
                       .order_by(desc(SourceDocument.is_independent), SourceDocument.trust_tier, desc(SourceDocument.published_at), SourceDocument.id))
     for d, name, adapter in rows:
@@ -278,7 +280,9 @@ def list_articles(db: Session, p: Principal, *, page: int, page_size: int, resul
         where.append(SourceDocument.source_id == (decode("source", source_id) or 0))
     if tier:
         where.append(SourceDocument.trust_tier >= 3 if tier == 3 else SourceDocument.trust_tier == tier)
-    joined = select(SourceDocument, Source, Event.is_noise, RULE.label("rule")).join(Source, Source.id == SourceDocument.source_id) \
+    # The list shows no article text, so the text stays in the database.
+    joined = select(SourceDocument, Source, Event.is_noise, RULE.label("rule")).options(defer(SourceDocument.content), defer(SourceDocument.summary)) \
+        .join(Source, Source.id == SourceDocument.source_id) \
         .join(Event, Event.id == SourceDocument.event_id, isouter=True).where(*where)
     rows = db.execute(joined.order_by(desc(func.coalesce(SourceDocument.published_at, SourceDocument.retrieved_at)), desc(SourceDocument.id))
                       .limit(page_size).offset((page - 1) * page_size)).unique().all()

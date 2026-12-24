@@ -34,7 +34,7 @@ import {
 import { EventItem } from "./event-item";
 import { EventListSkeleton } from "./event-list-skeleton";
 
-const REFRESH_MS = 60_000;
+const REFRESH_MS = 5 * 60_000;
 // New events fade in one after the other. The delay stops after a few events, so that a long page does
 // not wait for its last event.
 const STAGGER_MS = 30;

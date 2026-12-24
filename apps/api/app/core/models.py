@@ -140,12 +140,13 @@ class Company(Base):
     data_origin: Mapped[str] = mapped_column(String(24), default="synthetic")
     provenance: Mapped[str] = mapped_column(Text, default="")
     updated_at: Mapped[datetime] = mapped_column(TS, server_default=_now(), onupdate=_now())
-    search: Mapped[Any] = mapped_column(
+    search: Mapped[Any] = mapped_column(  # for queries only: never loaded with the row
         TSVECTOR,
         Computed(
             "to_tsvector('english', coalesce(name,'') || ' ' || coalesce(gx_arr(aliases),'') || ' ' || coalesce(description,'') || ' ' || coalesce(gx_arr(technologies),''))",
             persisted=True,
         ),
+        deferred=True,
     )
     __table_args__ = (Index("ix_companies_search", "search", postgresql_using="gin"),)
 
@@ -318,9 +319,10 @@ class Event(Base):
     noise_score: Mapped[float | None] = mapped_column(Float)
     is_noise: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_text("false"), index=True)
     noise_explanation: Mapped[dict | None] = mapped_column(JSONB)
-    search: Mapped[Any] = mapped_column(
+    search: Mapped[Any] = mapped_column(  # for queries only: never loaded with the row
         TSVECTOR,
         Computed("to_tsvector('english', coalesce(title,'') || ' ' || coalesce(summary,''))", persisted=True),
+        deferred=True,
     )
     __table_args__ = (Index("ix_events_search", "search", postgresql_using="gin"),)
 
@@ -345,7 +347,7 @@ class SourceDocument(Base):
     detected_at: Mapped[datetime] = mapped_column(TS, server_default=_now())
     retrieved_at: Mapped[datetime] = mapped_column(TS, server_default=_now())
     content_hash: Mapped[str] = mapped_column(String(64), index=True)
-    shingles: Mapped[list[int]] = mapped_column(ARRAY(BigInteger), default=list)  # MinHash signature
+    shingles: Mapped[list[int]] = mapped_column(ARRAY(BigInteger), default=list, deferred=True)  # MinHash signature
     # Syndicated copy / rewrite of another document: not independent evidence.
     origin_document_id: Mapped[int | None] = mapped_column(ForeignKey("source_documents.id", ondelete="SET NULL"))
     similarity_to_origin: Mapped[float | None] = mapped_column(Float)
@@ -353,10 +355,11 @@ class SourceDocument(Base):
     trust_tier: Mapped[int] = mapped_column(Integer, default=2)
     category: Mapped[str] = mapped_column(String(40), default="news")
     data_origin: Mapped[str] = mapped_column(String(24), default="live")
-    embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM))
-    search: Mapped[Any] = mapped_column(
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM), deferred=True)
+    search: Mapped[Any] = mapped_column(  # for queries only: never loaded with the row
         TSVECTOR,
         Computed("to_tsvector('english', coalesce(title,'') || ' ' || coalesce(summary,'') || ' ' || coalesce(content,''))", persisted=True),
+        deferred=True,
     )
     __table_args__ = (
         UniqueConstraint("org_id", "content_hash"),
@@ -461,9 +464,10 @@ class InternalDocument(Base):
     created_at: Mapped[datetime] = mapped_column(TS, server_default=_now())
     retention_until: Mapped[date | None] = mapped_column(Date)
     data_origin: Mapped[str] = mapped_column(String(24), default="synthetic")
-    search: Mapped[Any] = mapped_column(
+    search: Mapped[Any] = mapped_column(  # for queries only: never loaded with the row
         TSVECTOR,
         Computed("to_tsvector('english', coalesce(title,'') || ' ' || coalesce(content,''))", persisted=True),
+        deferred=True,
     )
     __table_args__ = (Index("ix_internal_documents_search", "search", postgresql_using="gin"),)
 
@@ -485,10 +489,11 @@ class KnowledgeEntry(Base):
     resolved: Mapped[bool] = mapped_column(Boolean, default=False)  # for open_question entries
     created_at: Mapped[datetime] = mapped_column(TS, server_default=_now())
     data_origin: Mapped[str] = mapped_column(String(24), default="synthetic")
-    embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM))
-    search: Mapped[Any] = mapped_column(
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM), deferred=True)
+    search: Mapped[Any] = mapped_column(  # for queries only: never loaded with the row
         TSVECTOR,
         Computed("to_tsvector('english', coalesce(content,'') || ' ' || coalesce(technology,''))", persisted=True),
+        deferred=True,
     )
     __table_args__ = (Index("ix_knowledge_entries_search", "search", postgresql_using="gin"),)
 

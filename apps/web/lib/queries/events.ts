@@ -53,13 +53,14 @@ async function fetchMapEvents(signal: AbortSignal): Promise<MapEventsResponse> {
 }
 
 export const eventQueries = {
-  /** The pins of the map. The map stays open for a long time, so it asks again each minute. */
+  /** The pins of the map. The map stays open for a long time, so it asks again every 5 minutes.
+   * New data also comes in when `DataRefresh` reports a refresh. Each answer uses the data transfer of the database. */
   map: () =>
     queryOptions({
       queryKey: queryKeys.events.map(),
       queryFn: ({ signal }) => fetchMapEvents(signal),
       staleTime: 30_000,
-      refetchInterval: 60_000,
+      refetchInterval: 5 * 60_000,
     }),
   list: (filters: EventFilters = {}) =>
     infiniteQueryOptions({
