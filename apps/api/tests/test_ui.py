@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import select
 
+from app.auth.access import Principal
 from app.core.clock import utcnow
-from app.core.models import Event, GridOutage, SourceDocument
+from app.core.db import get_sessionmaker
+from app.core.models import Employee, EngineRun, Event, GridOutage, SourceDocument
 from app.risk import hazards as hz
-from app.ui import ids, monitoring
+from app.ui import events, ids, monitoring, shared
 
 OTHER = "amelie.dubois"
 OUTAGE = "Doel substation out for 48 hours"
@@ -290,6 +293,7 @@ def test_event_pages_do_not_load_the_article_text(client, pieter):
 
     from app.core.db import get_engine
 
+    shared.clear()
     seen: list[str] = []
 
     def record(conn, cursor, statement, *_):
@@ -305,3 +309,65 @@ def test_event_pages_do_not_load_the_article_text(client, pieter):
     assert loaded
     for column in ("content", "search", "embedding", "shingles"):
         assert not [s for s in loaded if f"source_documents.{column} " in f"{s.replace(',', ' ')} "]
+
+
+@pytest.fixture()
+def builds(monkeypatch):
+    """How often the events were read from the database for the list and the map."""
+    count: list[int] = []
+    real = events._items
+    monkeypatch.setattr(events, "_items", lambda db, p, rows: count.append(len(rows)) or real(db, p, rows))
+    shared.clear()
+    return count
+
+
+def test_visitors_share_one_copy_and_new_data_shows_at_once(client, pieter, db, builds):
+    first = _get(client, "events/map", pieter)
+    assert _get(client, "events/map", pieter) == first and len(builds) == 1
+    e = db.get(Event, ids.decode("event", first["items"][0]["id"]))
+    title = e.title
+    try:
+        e.title = "A changed title"
+        db.commit()
+        assert _get(client, "events/map", pieter)["items"][0]["title"] == "A changed title" and len(builds) == 2
+    finally:
+        e.title = title
+        db.commit()
+    assert _get(client, "events/map", pieter) == first
+    # An event that leaves the time window writes no row, but the copy must change.
+    p = SimpleNamespace(org_id=e.org_id)
+    later = utcnow() + timedelta(days=events.WINDOW_DAYS + 1)
+    assert shared.fingerprint(db, e.org_id, events.scope(p)) != shared.fingerprint(db, e.org_id, events.scope(p, later))
+
+
+def test_a_filter_or_a_role_has_its_own_copy(client, pieter, builds):
+    _get(client, "events?limit=5", pieter)
+    _get(client, "events?limit=5&view=all", pieter)
+    assert len(builds) == 2
+    people = [Principal(employee_id=0, org_id=org, name="", email="", department="", clearance="", active_role=role) for org, role in
+              ((1, "executive"), (1, "legal"), (999_999, "executive"))]
+    with get_sessionmaker()() as db:
+        maps = [events.map_events(db, p) for p in people]
+    assert len(builds) == 5 and maps[0]["items"] and maps[2] == {"items": [], "unplacedEvents": 0}
+
+
+def test_the_shared_copy_never_shows_the_scenarios_of_another_person(client, pieter, as_user, db):
+    """Two people of the same organization and role get the same copy."""
+    shared.clear()
+    p = db.scalar(select(Employee).where(Employee.email == "pieter.claes@grideye.demo"))
+    event = db.get(Event, ids.decode("event", _get(client, "events/map", pieter)["items"][0]["id"]))
+    run = EngineRun(id=str(uuid4()), org_id=p.org_id, author_id=p.id, event_id=event.id, kind="scenario_run", status="succeeded", inputs={}, outputs={"title": "Mine"})
+    db.add(run)
+    db.commit()
+    try:
+        me = Principal(employee_id=p.id, org_id=p.org_id, name="", email="", department="", clearance="", active_role="executive")
+        colleague = Principal(**{**vars(me), "employee_id": 0})
+        for read in (lambda who: events.map_events(db, who)["items"],
+                     lambda who: events.list_events(db, who, limit=100, cursor=None, category=None, evidence=None, kind=None, country=None, min_confidence=None, view="all")["items"]):
+            mine = next(i for i in read(me) if i["id"] == ids.encode("event", event.id))
+            theirs = next(i for i in read(colleague) if i["id"] == ids.encode("event", event.id))
+            assert "Mine" in [s["title"] for s in mine["scenarios"]]
+            assert theirs["scenarios"] == [] and theirs["scenarioCount"] == 0
+    finally:
+        db.delete(run)
+        db.commit()

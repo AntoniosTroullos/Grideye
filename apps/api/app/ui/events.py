@@ -19,6 +19,7 @@ from ..core.models import Alert, EngineRun, Event, IngestionRun, Source, SourceD
 from ..intel.geo import EUROPE
 from ..risk import taxonomy
 from .ids import decode, encode
+from .shared import fingerprint, shared
 
 #: The list and the map show the events of this window, as the event feed (/v1/events) does.
 WINDOW_DAYS = 30
@@ -129,13 +130,12 @@ def _scenarios(db: Session, p: Principal, ids: list[int]) -> dict[int, list[dict
     return out
 
 
-def items(db: Session, p: Principal, events: list[Event]) -> list[dict]:
-    ids = [e.id for e in events]
-    sources, scenarios = _sources(db, ids), _scenarios(db, p, ids)
+def _items(db: Session, p: Principal, events: list[Event]) -> list[dict]:
+    """The events for the shared copy: of ``p``, only the organization and the role may change the result."""
+    sources = _sources(db, [e.id for e in events])
     out = []
     for e in events:
         status, reason = _status(e)
-        runs = scenarios.get(e.id, [])
         text = f"{e.title}. {e.summary or ''}"
         cats = categories(e)
         seen = e.first_published_at or e.first_detected_at
@@ -149,9 +149,16 @@ def items(db: Session, p: Principal, events: list[Event]) -> list[dict]:
             "permitStage": taxonomy.permit_stage(text) if "permit_legal" in cats else None,
             "placeName": e.region or None, "country": e.country if e.country and len(e.country) == 2 and e.country.isalpha() else None,
             "firstSeenAt": iso(seen), "lastSeenAt": iso(seen), "articleCount": e.document_count or 0, "sourceCount": e.independent_source_count or 0,
-            "dataOrigin": origin(e.data_origin), "sources": sources.get(e.id, []), "scenarios": runs[:MAX_SCENARIOS], "scenarioCount": len(runs),
+            "dataOrigin": origin(e.data_origin), "sources": sources.get(e.id, []),
         })
     return out
+
+
+def _with_scenarios(db: Session, p: Principal, items: list[dict]) -> list[dict]:
+    """New items with the scenarios of the person. The items of the shared copy stay as they are."""
+    runs = _scenarios(db, p, [decode("event", item["id"]) for item in items])
+    own = [runs.get(decode("event", item["id"]), []) for item in items]
+    return [item | {"scenarios": r[:MAX_SCENARIOS], "scenarioCount": len(r)} for item, r in zip(items, own, strict=True)]
 
 
 def last_ingest(db: Session, p: Principal) -> datetime | None:
@@ -172,6 +179,15 @@ def _cursor(value: str) -> tuple[int, datetime, int]:
 
 def list_events(db: Session, p: Principal, *, limit: int, cursor: str | None, category: str | None, evidence: str | None, kind: str | None,
                 country: str | None, min_confidence: int | None, view: str) -> dict:
+    after = _cursor(cursor) if cursor else None
+    key = ("list", p.org_id, p.active_role, limit, cursor, category, evidence, kind, country, min_confidence, view)
+    copy = shared(key, fingerprint(db, p.org_id, scope(p)), lambda: _read_list(
+        db, p, limit=limit, after=after, category=category, evidence=evidence, kind=kind, country=country, min_confidence=min_confidence, view=view))
+    return copy | {"items": _with_scenarios(db, p, copy["items"]), "totals": copy["totals"] | {"lastIngestAt": iso(last_ingest(db, p))}}
+
+
+def _read_list(db: Session, p: Principal, *, limit: int, after: tuple[int, datetime, int] | None, category: str | None, evidence: str | None, kind: str | None,
+               country: str | None, min_confidence: int | None, view: str) -> dict:
     base = scope(p)
     in_view = base if view == "all" else and_(base, IS_ACTIVE)
     where = [in_view]
@@ -185,7 +201,6 @@ def list_events(db: Session, p: Principal, *, limit: int, cursor: str | None, ca
         where.append(Event.country == country)
     if min_confidence:
         where.append(Event.confidence >= min_confidence / 100 - 1e-9)
-    after = _cursor(cursor) if cursor else None
     found: list[Event] = []
     # The categories are rules on the text, not a column: read on until the page is full.
     while len(found) <= limit:
@@ -200,7 +215,7 @@ def list_events(db: Session, p: Principal, *, limit: int, cursor: str | None, ca
             break
         last = rows[-1]
         after = (3 if last.priority in ("P0", "P1") else 2 if last.priority == "P2" else 1, last.first_published_at or last.first_detected_at, last.id)
-    page = items(db, p, found[:limit])
+    page = _items(db, p, found[:limit])
     tail = page[-1] if len(found) > limit else None
 
     total, active = db.execute(select(func.count(), func.coalesce(func.sum(case((IS_ACTIVE, 1), else_=0)), 0).cast(Integer)).where(base)).one()
@@ -217,7 +232,7 @@ def list_events(db: Session, p: Principal, *, limit: int, cursor: str | None, ca
             "mergedEvents": db.scalar(select(func.count()).select_from(Event).where(Event.org_id == p.org_id, Event.status == "superseded")) or 0,
             "articles": docs, "skippedArticles": skipped,
             "sources": db.scalar(select(func.count()).select_from(Source).where(Source.org_id == p.org_id, Source.is_active.is_(True))) or 0,
-            "unclassifiedEvents": 0, "lastIngestAt": iso(last_ingest(db, p)),
+            "unclassifiedEvents": 0,
         },
         "options": {"kinds": [k for k in KIND_ORDER if k in kinds],
                     "countries": sorted(c for c in db.scalars(select(Event.country).where(in_view, Event.country.is_not(None)).distinct()) if len(c) == 2 and c.isalpha())},
@@ -225,12 +240,17 @@ def list_events(db: Session, p: Principal, *, limit: int, cursor: str | None, ca
 
 
 def map_events(db: Session, p: Principal) -> dict:
+    copy = shared(("map", p.org_id, p.active_role), fingerprint(db, p.org_id, scope(p)), lambda: _read_map(db, p))
+    return copy | {"items": _with_scenarios(db, p, copy["items"])}
+
+
+def _read_map(db: Session, p: Principal) -> dict:
     active = and_(scope(p), or_(IS_ACTIVE, EUROPE_CONTEXT))
     placed = and_(Event.lat.is_not(None), Event.lon.is_not(None), Event.geo_precision.in_(PRECISION))
     rows = list(db.scalars(select(Event).where(active, placed).order_by(desc(LEVEL), desc(SEEN), desc(Event.id)).limit(MAP_LIMIT)).unique())
     total = db.scalar(select(func.count()).select_from(Event).where(active)) or 0
     out = [item | {"point": {"latitude": e.lat, "longitude": e.lon, "precision": PRECISION[e.geo_precision], "name": e.region, "basis": None}}
-           for item, e in zip(items(db, p, rows), rows, strict=True)]
+           for item, e in zip(_items(db, p, rows), rows, strict=True)]
     return {"items": out, "unplacedEvents": total - len(out)}
 
 

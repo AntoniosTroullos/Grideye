@@ -358,3 +358,8 @@ Scenarios no longer spread each country's demand equally over its substations.
 - Events: P3 grid incidents, security threats and extreme weather in Europe are on the map as grey context. Alerts, priorities and the event list still rank by the relevance for Elia. The gazetteer has every European country and about 85 more cities and grid sites; two GDELT queries cover the outlets of northern and southern Europe (run `/v1/internal/bootstrap` once to add them).
 - Weather: about 65 more points, strong warnings only (70 % or more), never a pop-up.
 - Scenarios stay on the calibrated grid model (BE, DE, NL, LU, FR, CH, AT, CZ, western PL and DK). A request for a place outside it now gets a clear answer. A load flow elsewhere needs a separate regional grid with its own fleet, load and frequency data.
+
+## Less database traffic (2026-12-24)
+
+- The free database plan sends at most 5 GB a month. The map and the event list now reload every 5 minutes (was 1 minute), and the pages, the noise filter and the tidy step read only the columns and the rows they use.
+- All visitors of one organization and role share one copy of the map and of the event list (`ui/shared.py`). The rows are read again only when a fingerprint of the data changes, so new data shows at the next reload. The copy is in the memory of each server process and never holds the scenarios of a person.
