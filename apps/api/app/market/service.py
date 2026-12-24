@@ -8,7 +8,6 @@ averaging and summing of stored observations; each KPI carries its definition.
 from __future__ import annotations
 
 from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 from sqlalchemy import delete, func, select, text
@@ -17,11 +16,14 @@ from sqlalchemy.orm import Session
 
 from ..core.clock import utcnow
 from ..core.models import MarketIngestRun, MarketObservation, MarketSeries
+from ..core.pool import gather
 from . import elexon, elia
 from . import energy_charts as ec
 
 STALE_AFTER = timedelta(hours=36)
 RETENTION = timedelta(days=35)
+#: Seconds for all requests of one ingest; what did not answer is recorded as failed and comes with the next run.
+FETCH_BUDGET = 15.0
 GROUP_ORDER = ["nuclear", "gas", "coal", "oil", "biomass", "hydro", "wind", "wind_onshore", "wind_offshore", "solar", "geothermal", "other", "storage_discharge"]
 
 
@@ -53,7 +55,9 @@ def ingest(db: Session, days: int | None = None, *, fetch_power=ec.fetch_public_
     """Fetch the recent window for every market. Backfills 7 days the first time, else 2 days.
 
     Requests run in a small thread pool (the refresh must fit a 60 s serverless limit); parsing and
-    storing stay sequential on the one session. Observations older than ``RETENTION`` are pruned.
+    storing stay sequential on the one session. The start of the run and each endpoint are committed at once:
+    a run that is cut off keeps what it stored, and the next refresh goes on with the other sources.
+    Observations older than ``RETENTION`` are pruned.
     """
     if days is None:
         days = 2 if db.scalar(select(func.count()).select_from(MarketObservation)) else 7
@@ -61,7 +65,7 @@ def ingest(db: Session, days: int | None = None, *, fetch_power=ec.fetch_public_
     start = end - timedelta(days=days)
     run = MarketIngestRun(source=ec.SOURCE)
     db.add(run)
-    db.flush()
+    db.commit()
     jobs = [(country, kind, fetch, parse) for country in ec.MARKETS
             for kind, fetch, parse in (("public_power", fetch_power, ec.parse_public_power), ("price", fetch_price, ec.parse_price), ("cbpf", fetch_flows, ec.parse_cbpf))]
     jobs.append(("GB", "elexon_fuelinst", lambda _c, s, e: fetch_gb(s, e), lambda _c, payload: elexon.parse_fuelinst(payload)))
@@ -71,13 +75,9 @@ def ingest(db: Session, days: int | None = None, *, fetch_power=ec.fetch_public_
 
     def get(job):
         country, _kind, fetch, _parse = job
-        try:
-            return fetch(country, start, end), None
-        except Exception as e:  # one failing endpoint must not lose the others
-            return None, e
+        return fetch(country, start, end)
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        fetched = list(pool.map(get, jobs))
+    fetched = gather(get, jobs, workers=6, budget=FETCH_BUDGET)  # one failing endpoint must not lose the others
     detail, failures = [], 0
     for (country, kind, _fetch, parse), (payload, err) in zip(jobs, fetched, strict=True):
         try:
@@ -87,6 +87,7 @@ def ingest(db: Session, days: int | None = None, *, fetch_power=ec.fetch_public_
                 parsed = parse(country, payload)
                 n = store(db, parsed)
             run.points += n
+            db.commit()
             detail.append({"country": country, "endpoint": kind, "points": n, "skipped": parsed.skipped})
         except Exception as e:
             failures += 1

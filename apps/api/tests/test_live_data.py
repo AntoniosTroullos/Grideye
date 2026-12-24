@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import threading
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import func, select
+
 from app.core.clock import utcnow
-from app.core.models import MarketObservation, MarketSeries, Source
+from app.core.db import get_sessionmaker
+from app.core.models import MarketIngestRun, MarketObservation, MarketSeries, Source
 from app.ingestion.adapters import parse_gdelt
 from app.ingestion.pipeline import run_source
 from app.market import elexon, grid, service
@@ -148,6 +152,26 @@ def test_failed_endpoint_does_not_lose_the_others(db):
 
     run = service.ingest(db, days=1, fetch_power=boom, fetch_price=lambda c, s, e: price_payload(), **STUBS)
     assert run.status == "partial" and run.points > 0
+
+
+def test_slow_endpoint_is_dropped_and_the_run_is_already_recorded(db, monkeypatch):
+    monkeypatch.setattr(service, "FETCH_BUDGET", 0.3)
+    release = threading.Event()
+    seen = []
+
+    def slow(country, start, end):
+        with get_sessionmaker()() as other:  # what a refresh sees if this one is cut off now
+            seen.append(other.scalar(select(func.count()).select_from(MarketIngestRun).where(MarketIngestRun.status == "running")))
+        release.wait(5)
+        return power_payload()
+
+    try:
+        run = service.ingest(db, days=1, fetch_power=slow, fetch_price=lambda c, s, e: price_payload(), **STUBS)
+    finally:
+        release.set()
+    assert seen and min(seen) >= 1
+    assert run.status == "partial" and run.points > 0
+    assert any("TimeoutError" in d.get("error", "") for d in run.detail)
 
 
 def test_market_api(client, as_user):
