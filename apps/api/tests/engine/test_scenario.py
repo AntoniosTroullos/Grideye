@@ -213,13 +213,14 @@ def test_large_load_runs_the_load_flow_and_costs_the_connection() -> None:
         grid={"be_average_load_mw": 9500},
     )
 
-    assert result.engines[0] == "dcflow-gridkit-v5"
+    assert result.engines[0] == "dcflow-gridkit-v6"
     lines = result.outputs.overloaded_lines.value
     assert lines is not None
     assert [(line.id, line.loading_pct) for line in lines] == [
-        (14133, 137.5),
-        (9958, 135.7),
+        (14133, 177.1),
         (3714, 133.5),
+        (9959, 124.3),
+        (537, 118.8),
     ]
     assert [s.drawn_mw for s in result.sites] == [2250.0, 2250.0]
     cost = result.outputs.elia_cost_eur

@@ -319,9 +319,10 @@ def test_field_and_run_of_one_spec_agree() -> None:
     lines = run.outputs.overloaded_lines.value
     assert lines is not None
     assert [(line.id, line.loading_pct) for line in lines] == [
-        (14133, 137.5),
-        (9958, 135.7),
+        (14133, 177.1),
         (3714, 133.5),
+        (9959, 124.3),
+        (537, 118.8),
     ]
     assert run.load_flow is not None
     buses = {row.id: _key(row) for row in run.load_flow.new_overloads}

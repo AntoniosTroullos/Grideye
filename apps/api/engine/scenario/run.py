@@ -3,7 +3,7 @@
 Port of the reference project's `scenarios/engine.py` (`scenario-engine-v1`, TASKS.md T5.7).
 
 The source of each output:
-1. the DC load flow on the grid model (`dcflow-gridkit-v5`) for the types that it can express;
+1. the DC load flow on the grid model (`dcflow-gridkit-v6`) for the types that it can express;
    since engine-0.8.0 an outage or a large load with the conditions "normal" takes the wind, the
    sun and the temperature from the weather forecast of its hours (`weather-flow-v2`);
 2. the zonal PyPSA market model (`zonal-pypsa-v2`) for the price change of a price or policy

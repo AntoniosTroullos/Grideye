@@ -1,7 +1,7 @@
 """PyPSA zonal market model, solved per request (`zonal-pypsa-v2`, POST /v1/grid/zonal).
 
 One node per country (BE, DE, NL, FR; Great Britain as an external market), the interconnectors
-between them, and the 2026 plant fleet of the engine (`fleet-calibration-v3`). PyPSA builds a
+between them, and the 2026 plant fleet of the engine (`fleet-calibration-v4`). PyPSA builds a
 linear optimal power flow for each hour of the period and HiGHS solves it: first the baseline,
 then the risk case. A 24-hour case solves in a few seconds, so it runs inside the request.
 
@@ -264,7 +264,7 @@ def solar_cf_cloud(cloud_cover_pct: np.ndarray, clear_share: np.ndarray) -> np.n
 
 LIMITATIONS = [
     "One node per country: no internal grid, so internal lines and substations do not limit "
-    "flows here. The DC load flow (dcflow-gridkit-v5) covers the internal grid.",
+    "flows here. The DC load flow (dcflow-gridkit-v6) covers the internal grid.",
     "Typical hourly profiles and a stated average load, not observed hours. The nightly PyPSA "
     "run of the GridEye app (apps/sim) uses the observed week.",
     "Great Britain is an external market at an assumed price.",

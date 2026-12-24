@@ -11,7 +11,7 @@
 * POST /v1/scenario/flows (since engine-0.9.0; `flow-field-v2` since engine-0.10.0): every line
   of the grid model for one spec, for a map that plays the scenario (`engine.scenario.flows`,
   `engine.grid.flow_field`). The body is the body of /v1/scenario/run. The answer has, from the
-  same two load flows as the run (`dcflow-gridkit-v5`):
+  same two load flows as the run (`dcflow-gridkit-v6`):
   - `lines`: columns with one position for each line of the synchronous model: `id`, `from_bus`,
     `to_bus`, `base_mw` and `risk_mw` (positive from the first bus to the second),
     `base_loading_pct`, `risk_loading_pct` and `state` (out, overload by `materiality-v1`, watch

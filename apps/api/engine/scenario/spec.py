@@ -58,7 +58,7 @@ class _Strict(BaseModel):
 
 
 class OutageParams(_Strict):
-    """The inputs of one disruption of the DC load flow (`dcflow-gridkit-v5`)."""
+    """The inputs of one disruption of the DC load flow (`dcflow-gridkit-v6`)."""
 
     disruption: OutageDisruption
     line_id: int | None = Field(default=None, description="Line ID of the grid model.")

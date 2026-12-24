@@ -4,4 +4,4 @@ Increase it when the engine logic or its contract changes. The version
 stands in every stored run.
 """
 
-ENGINE_VERSION = "engine-0.11.0"
+ENGINE_VERSION = "engine-0.12.0"
