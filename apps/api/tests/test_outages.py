@@ -6,7 +6,7 @@ import io
 import zipfile
 from datetime import UTC, datetime, timedelta
 
-from app.core.models import GridOutage
+from app.core.models import GridOutage, MarketIngestRun
 from app.market import entsoe, outages
 
 NS = "urn:iec62325.351:tc57wg16:451-6:outagedocument:3:0"
@@ -177,6 +177,20 @@ def test_not_configured_run_and_api(client, as_user, db, monkeypatch):
     assert r.status_code == 200
     body = r.json()
     assert body["configured"] is False and body["available"] is False and body["version"] == "outages-v1"
+
+
+def test_failed_run_waits_before_the_next_try(db, monkeypatch):
+    monkeypatch.setattr(outages.get_settings(), "entsoe_api_token", "SECRET-TOKEN")
+    db.query(MarketIngestRun).filter(MarketIngestRun.source == entsoe.SOURCE).delete()
+    db.commit()
+    assert outages.due(db) is True
+    run = outages.ingest(db, fetch=lambda: ([], [{"query": "stub", "error": "HTTP 599"}]))
+    assert run.status == "failed" and outages.due(db) is False
+    run.started_at = datetime.now(UTC) - outages.RETRY_AFTER - timedelta(minutes=1)
+    db.commit()
+    assert outages.due(db) is True
+    db.delete(run)
+    db.commit()
 
 
 def test_oversized_queries_are_split_by_period():
