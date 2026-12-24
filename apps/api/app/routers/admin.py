@@ -346,7 +346,8 @@ def public_refresh(db: Session = Depends(get_db)):
                 continue
             r = run_source(db, s)
             out.append({"source": s.key, "status": r.status, "fetched": r.fetched, "new": r.new_documents, "events_created": r.events_created, "error": r.error})
-        if any(o["status"] not in ("deferred",) for o in out):
+        # Without new items the filter would give the same result, and it reads every recent event.
+        if any(o.get("new") or o.get("events_created") for o in out):
             noise_stats = _retrain_noise(db, org.id)
     from ..alerts import brief_bot
 

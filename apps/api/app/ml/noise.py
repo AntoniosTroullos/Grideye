@@ -21,10 +21,11 @@ import re
 import zlib
 from collections import Counter
 from collections.abc import Iterable
+from datetime import timedelta
 
 import numpy as np
-from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, defer, selectinload
 
 from ..core.clock import utcnow
 from ..core.models import Event, EventFeedback, MlModel
@@ -157,8 +158,15 @@ def _metrics(y: np.ndarray, p: np.ndarray) -> dict:
             "definition": "Holdout = events with id % 5 == 0. Precision: share of items called noise that were labelled noise. Recall: share of labelled noise that was caught."}
 
 
+#: The filter reads the events of this window only. Older ones keep their last decision; the pages show 30 days.
+WINDOW_DAYS = 60
+
+
 def _events(db: Session, org_id: int) -> list[Event]:
-    return list(db.scalars(select(Event).options(selectinload(Event.companies)).where(Event.org_id == org_id, Event.superseded_by_id.is_(None))))
+    """The recent events, without the long explanations that the filter does not use (the database transfer is limited)."""
+    seen = func.coalesce(Event.first_published_at, Event.first_detected_at)
+    return list(db.scalars(select(Event).options(selectinload(Event.companies), defer(Event.scoring), defer(Event.implications))
+                           .where(Event.org_id == org_id, Event.superseded_by_id.is_(None), seen >= utcnow() - timedelta(days=WINDOW_DAYS))))
 
 
 def train(db: Session, org_id: int) -> MlModel | None:

@@ -25,7 +25,7 @@ from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from ..core.clock import utcnow
 from ..core.models import Event, IngestionRun, Source, SourceDocument
@@ -182,13 +182,17 @@ def rule_gate(e: Event, ctx: dict | None, show_synthetic: bool = False) -> str |
     return None
 
 
+#: These passes read many events: leave the long explanations in the database (its transfer is limited).
+_SHORT = (defer(Event.scoring), defer(Event.implications), defer(Event.noise_explanation))
+
+
 def tidy_titles(db: Session, org_id: int) -> int:
     """Re-clean stored newsroom headlines and take the item's own date when the clutter held one."""
     from ..ingestion.adapters import _guess_date
 
     n = 0
     ids = select(SourceDocument.event_id).join(Source, Source.id == SourceDocument.source_id).where(Source.adapter == "press_page", SourceDocument.org_id == org_id)
-    for e in db.scalars(select(Event).where(Event.org_id == org_id, Event.id.in_(ids))).unique():
+    for e in db.scalars(select(Event).options(*_SHORT).where(Event.org_id == org_id, Event.id.in_(ids))).unique():
         t, date = clean_title(e.title)
         if t != e.title:
             e.title, n = t[:400], n + 1
@@ -207,7 +211,7 @@ def reclassify_general(db: Session, org_id: int) -> int:
     from . import classify as C
 
     n = 0
-    for e in db.scalars(select(Event).where(Event.org_id == org_id, Event.event_type == "general")).unique():
+    for e in db.scalars(select(Event).options(*_SHORT).where(Event.org_id == org_id, Event.event_type == "general")).unique():
         t, _ = C.classify(f"{e.title}. {e.summary or ''}")
         if t != "general":
             e.event_type, e.topics = t, [t, *(e.technologies or [])]
@@ -282,7 +286,7 @@ def relocate(db: Session, org_id: int, days: int = 60) -> int:
 
     n = 0
     since = utcnow() - timedelta(days=days)
-    for e in db.scalars(select(Event).where(Event.org_id == org_id, Event.data_origin == "live", Event.geo_precision.in_(("none", "region", "country")),
+    for e in db.scalars(select(Event).options(*_SHORT).where(Event.org_id == org_id, Event.data_origin == "live", Event.geo_precision.in_(("none", "region", "country")),
                                             Event.first_published_at >= since)):
         loc = geo.locate(f"{e.title}. {e.summary or ''}")
         if GEO_RANK.get(loc["geo_precision"], 0) > GEO_RANK.get(e.geo_precision or "none", 0) and loc["lat"] is not None:

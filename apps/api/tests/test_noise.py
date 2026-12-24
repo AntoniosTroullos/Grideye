@@ -66,3 +66,25 @@ def test_train_hides_noise_but_keeps_guarded_items(db, client, as_user):
     assert card["trained"] and card["feedback_count"] >= 1 and card["card"]["labels"].get("feedback:noise") == 1
     assert client.post("/v1/ml/noise/train", headers=as_user("lukas.weber")).status_code == 403
     assert db.scalar(select(MlModel).where(MlModel.org_id == org_id)).version == noise.VERSION
+
+
+def test_the_filter_reads_recent_events_only_and_keeps_old_decisions(db):
+    from datetime import timedelta
+
+    from sqlalchemy import inspect
+
+    from app.core.clock import utcnow
+    from app.ml import noise
+
+    e = db.query(Event).filter(Event.superseded_by_id.is_(None), Event.first_published_at.is_not(None)).first()
+    assert e.id in {x.id for x in noise._events(db, e.org_id)}
+    before = e.first_published_at
+    e.first_published_at = utcnow() - timedelta(days=noise.WINDOW_DAYS + 1)
+    db.flush()
+    try:
+        assert e.id not in {x.id for x in noise._events(db, e.org_id)}
+    finally:
+        e.first_published_at = before
+        db.commit()
+    db.expunge_all()
+    assert {"scoring", "implications"} <= inspect(noise._events(db, e.org_id)[0]).unloaded
