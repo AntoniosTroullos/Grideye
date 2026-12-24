@@ -39,7 +39,6 @@ function MapLoading() {
 const VIEWS: { kind: CameraTarget["kind"]; label: string; title: string }[] = [
   { kind: "europe", label: "Europe", title: "Show the grid of all of Europe" },
   { kind: "central_europe", label: "Central Europe", title: "Show the grid of Central Europe" },
-  { kind: "belgium", label: "Belgium", title: "Show Belgium" },
 ];
 
 const MapView = dynamic(() => import("./map-view"), { ssr: false, loading: MapLoading });

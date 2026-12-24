@@ -16,6 +16,7 @@ import { Prose } from "./prose";
 import { FrequencyChart, PriceChart } from "./scenario-charts";
 import {
   conditionsLabel,
+  countryName,
   countryTitle,
   durationLabel,
   formatCount,
@@ -673,7 +674,6 @@ function Result({ scenario }: { scenario: SimulationScenario }) {
     (stored.newOverloads !== counts.newOverloads ||
       (stored.newWatch !== null && stored.newWatch !== counts.newWatch));
   const { actions } = result;
-  const be = market?.changes.find((change) => change.zone === "BE");
   const range = flow?.unserved_range;
   return (
     <>
@@ -702,12 +702,13 @@ function Result({ scenario }: { scenario: SimulationScenario }) {
         {flow?.frequency ? (
           <Row label="Lowest frequency" value={`${flow.frequency.nadir_hz.toFixed(3)} Hz`} />
         ) : null}
-        {be ? (
+        {market?.changes.map((change) => (
           <Row
-            label="Price in Belgium, mean"
-            value={`${be.priceChange >= 0 ? "+" : "−"}${formatEur(Math.abs(be.priceChange)).replace("EUR ", "")} EUR/MWh`}
+            key={change.zone}
+            label={`Mean price, ${countryName(change.zone)}`}
+            value={`${change.priceChange >= 0 ? "+" : "−"}${formatEur(Math.abs(change.priceChange)).replace("EUR ", "")} EUR/MWh`}
           />
-        ) : null}
+        ))}
         {cost.value !== null ? (
           <Row
             label="Operating cost for the grid operator"

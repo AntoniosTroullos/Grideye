@@ -24,7 +24,7 @@ import {
   Zap,
 } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Actions, CostItems, Fact } from "@/components/scenarios/scenario-result";
 import {
   formatDuration,
@@ -666,17 +666,24 @@ const CLOCK = new Intl.DateTimeFormat("en-GB", {
 });
 
 /**
- * The forecast timeline of Belgium (weather-drive-v2): every 3 hours (6 hours past two days), the
+ * The forecast timeline of one country, which the person picks (weather-drive-v2): every 3 hours (6 hours past two days), the
  * forecast temperature, the modelled wind and solar output, and the price of the baseline and of the
  * risk case. The day shows once, on its first row. Without a forecast the model ran on typical shapes,
  * and the section says so.
  */
 function Timeline({ response }: { response: NonNullable<ZonalRunAnswer["result"]> }) {
   const result = response.result;
+  const [picked, setPicked] = useState<string | null>(null);
   if (!result) return null;
-  const base = result.baseline.zones.find((zone) => zone.zone === "BE");
-  const risk = result.risk.zones.find((zone) => zone.zone === "BE");
-  const weather = response.request?.weather?.zones.find((zone) => zone.zone === "BE");
+  // First the country whose price changes the most.
+  const zones = result.changes.map((change) => change.zone);
+  const top = [...result.changes].sort(
+    (a, b) => Math.abs(b.avg_price_change_eur_mwh) - Math.abs(a.avg_price_change_eur_mwh),
+  )[0]?.zone;
+  const shown = picked ?? top;
+  const base = result.baseline.zones.find((zone) => zone.zone === shown);
+  const risk = result.risk.zones.find((zone) => zone.zone === shown);
+  const weather = response.request?.weather?.zones.find((zone) => zone.zone === shown);
   const times = result.hourly_time ?? [];
   if (!base || !risk || times.length === 0) return null;
   const step = times.length <= 48 ? 3 : 6;
@@ -684,7 +691,21 @@ function Timeline({ response }: { response: NonNullable<ZonalRunAnswer["result"]
     .map((time, hour) => ({ time, hour, day: WEEKDAY.format(new Date(time)) }))
     .filter(({ hour }) => hour % step === 0);
   return (
-    <Part title="Belgium, hour by hour">
+    <Part title={`${formatCountry(base.zone)}, hour by hour`}>
+      <div role="group" aria-label="Country" className="mb-2 flex flex-wrap gap-1.5">
+        {zones.map((zone) => (
+          <Button
+            key={zone}
+            type="button"
+            size="sm"
+            variant={zone === shown ? "secondary" : "outline"}
+            aria-pressed={zone === shown}
+            onClick={() => setPicked(zone)}
+          >
+            {formatCountry(zone)}
+          </Button>
+        ))}
+      </div>
       <p className={cn(NOTE, "mb-2")}>
         {result.weather
           ? "Load, wind and solar follow the weather forecast."

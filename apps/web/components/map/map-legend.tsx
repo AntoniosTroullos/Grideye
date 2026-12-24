@@ -157,7 +157,8 @@ export function MapLegend({
       />
       <Row
         swatch={<LineSwatch className="text-map-grid-minor" width={1.6} />}
-        label="Belgium, 150 and 70 kV"
+        label="Lines, below 200 kV"
+        hint="The lines of 50 to 199 kV of every country. They show when you zoom in."
         toggle={toggle("lowerVoltage")}
       />
       <Row

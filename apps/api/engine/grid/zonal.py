@@ -849,11 +849,12 @@ def run(req: ZonalRequest) -> ZonalResult:
         for b, r in zip(base.zones, risk.zones, strict=True)
     ]
     d_cost = round(risk.system_cost_eur - base.system_cost_eur)
-    be = next(c for c in changes if c.zone == "BE")
+    top = max(changes, key=lambda c: abs(c.avg_price_change_eur_mwh))
     parts = [
         f"System cost {'+' if d_cost >= 0 else '-'}EUR {abs(d_cost) / 1e6:,.1f} M over "
         f"{len(nb.snapshots)} h against the baseline",
-        f"Belgian price {be.avg_price_change_eur_mwh:+.1f} EUR/MWh on average",
+        f"largest price change in {ZONE_LABEL[top.zone]}: "
+        f"{top.avg_price_change_eur_mwh:+.1f} EUR/MWh on average",
     ]
     if risk.unserved_mwh > 0:
         parts.append(f"{risk.unserved_mwh:,.0f} MWh of demand cannot be served")

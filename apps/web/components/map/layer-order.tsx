@@ -1,11 +1,11 @@
 "use client";
 
 // The order of the map layers (map-style-v3, palette.ts). MapLibre puts a new layer above the layers
-// that it already has, and some of our data arrives late (the Belgian grid, the events). Without a fixed
+// that it already has, and some of our data arrives late (the outages, the events). Without a fixed
 // order a late line would cover an event. So the map gets empty "slot" layers first, in a fixed order,
 // and each data layer goes below its slot (`beforeId`). From the bottom:
 //   partner  the planned lines
-//   minor    the 150 kV and 70 kV lines of Belgium
+//   minor    the lines of 50 to 199 kV
 //   grid     the lines of all operators, and the lines of a scenario result
 //   lineMarks  a line that is out (outage layer), above the line itself
 //   (the place names of the basemap)
