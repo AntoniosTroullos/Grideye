@@ -7,7 +7,7 @@ builds the content as a plain dict (also served as JSON); `pdf.py` draws it.
 Every value comes from a rule or a model, never from free text:
 
 * the run: the stored response of `POST /v1/scenario/run` (`scenario-engine-v3`,
-  `dcflow-gridkit-v5`, `elia-cost-v3`, `actions-v2`);
+  `dcflow-gridkit-v6`, `elia-cost-v3`, `actions-v2`);
 * the level and the SOP: `sop.py` (`sop-v1`);
 * the assets that the threat can reach next: `affected-v1` (the grid model `ptdf-gridkit-v1` and
   `load-allocation-v1`).

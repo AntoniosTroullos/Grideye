@@ -1,4 +1,4 @@
-"""Physical rules of the load flow `dcflow-gridkit-v5`: market response, load cap, backfeed,
+"""Physical rules of the load flow `dcflow-gridkit-v6`: market response, load cap, backfeed,
 seasonal ratings and frequency after a loss of infeed.
 
 Port of the rules of the GridEye API grid model (`apps/api/app/risk/redispatch.py`,
@@ -46,9 +46,10 @@ MERIT_ORDER_SOURCE = (
     "Batteries answer first, each up to its stored energy / the hours of the scenario (v3)."
 )
 
-# --- Load cap (load-cap-v1) --------------------------------------------------------------------
+# --- Load cap (load-cap-v2) --------------------------------------------------------------------
 
-LOAD_CAP_VERSION = "load-cap-v1"
+#: v2 (engine-0.12.0): the units that the plant list does not name follow the load after the cap.
+LOAD_CAP_VERSION = "load-cap-v2"
 #: A substation cannot take more load than this share of the summed ratings of its branches
 #: (the N-1 margin that planners keep). Load above it moves to the other substations of its
 #: country, pro rata to their shares.

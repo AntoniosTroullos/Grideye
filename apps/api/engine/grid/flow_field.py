@@ -4,7 +4,7 @@
 overloads, the open branches. A map that plays a scenario needs more: the flow of each line
 before and after, the substations that are cut off, the substations that take over their load,
 and the plants that replace the lost power. This module gives them from the same two load flows
-(`dcflow-gridkit-v5`): it reads the arrays of the run (`dcflow.FlowCapture`) and calculates no
+(`dcflow-gridkit-v6`): it reads the arrays of the run (`dcflow.FlowCapture`) and calculates no
 new grid value. The state of a line uses the rules of the run: `materiality-v1` for a new
 overload and `grid-risk-v1` for the N-1 watch list.
 

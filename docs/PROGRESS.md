@@ -356,3 +356,10 @@ Scenarios no longer spread each country's demand equally over its substations.
 - Events: P3 grid incidents, security threats and extreme weather in Europe are on the map as grey context. Alerts, priorities and the event list still rank by the relevance for Elia. The gazetteer has every European country and about 85 more cities and grid sites; two GDELT queries cover the outlets of northern and southern Europe (run `/v1/internal/bootstrap` once to add them).
 - Weather: about 65 more points, strong warnings only (70 % or more), never a pop-up.
 - Scenarios stay on the calibrated grid model (BE, DE, NL, LU, FR, CH, AT, CZ, western PL and DK). A request for a place outside it now gets a clear answer. A load flow elsewhere needs a separate regional grid with its own fleet, load and frequency data.
+
+## Fewer false overloads in the grid model (2026-12-24)
+
+- With nothing switched off, the engine showed 35 lines above their rating (34 in France, up to 306 %). Main cause: a plant took the nearest bus whatever its voltage, so nuclear plants of 3-5 GW fed 220 kV lines next to their own 380 kV bus.
+- `dcflow-gridkit-v6` (engine-0.12.0): plants above 686 MW connect at 380 kV when a 380 kV bus is within 15 km (`plant-connection-v1`), the closed Fessenheim nuclear plant is gone (`fleet-calibration-v4`), and units with no known place follow the load after the cap (`load-cap-v2`). The baseline has 11 lines above their rating, all in France.
+- Known rest: three nuclear connections (Civaux, Golfech, Gravelines) whose circuits in the 2022 grid extract cannot carry the plant, one 220 kV line at Tricastin, and city load on few substations (mostly Marseille). They need better line data, not a rule.
+- Map: a line that was already above its rating before the scenario no longer reads "In its limits".

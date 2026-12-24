@@ -777,6 +777,17 @@ const STATE_TEXT: Record<string, string> = {
   none: "In its limits",
 };
 
+/** The state of a line. A line can be above its rating with no mark of the engine: it was already
+ * above it before the scenario, or the change is too small to count as a new overload. */
+function lineStateText(state: string, basePct: number, riskPct: number): string {
+  if (state === "none" && riskPct > 100) {
+    return basePct > 100
+      ? "Above its typical rating before the scenario too"
+      : "Just above its typical rating, too little to count as new";
+  }
+  return STATE_TEXT[state] ?? state;
+}
+
 /** The panel of a clicked mark of the simulation, from its layer and its properties. */
 export function inspectSimulation(
   layerId: string,
@@ -799,7 +810,7 @@ export function inspectSimulation(
             ? undefined
             : "warning",
       facts: [
-        { label: "State", value: STATE_TEXT[state] ?? state },
+        { label: "State", value: lineStateText(state, num(p.base_pct), num(p.risk_pct)) },
         {
           label: "Flow",
           value: `${formatMw(Math.abs(num(p.base_mw)))} → ${state === "out" ? "0 MW" : formatMw(Math.abs(num(p.risk_mw)))}`,

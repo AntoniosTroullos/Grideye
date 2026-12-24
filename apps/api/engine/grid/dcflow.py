@@ -1,4 +1,4 @@
-"""Baseline against risk case on the 220-380 kV grid model (`dcflow-gridkit-v5`).
+"""Baseline against risk case on the 220-380 kV grid model (`dcflow-gridkit-v6`).
 
 Port of the reference project's `risk/simulate.py` (`dcflow-gridkit-v1`, TASKS.md T5.7). Two DC
 load flows: one without and one with the disruption. It answers in about a second.
@@ -39,6 +39,13 @@ v4 (2026-12-10, user decision): the limits of each unit.
 * `merit-order-response-v2`: no unit goes above its nominal power. v1 raised every running unit
   pro rata when no unit had free capacity. Now that load is not supplied, and the result gives it
   as `shortage_mw`.
+
+v6 (2026-12-24): fewer false overloads in the baseline.
+* A large plant connects at 380 kV (`plant-connection-v1` in `fleet-calibration-v4`), and the closed
+  nuclear plant Fessenheim is gone.
+* `load-cap-v2`: the units that the plant list does not name sit at the load substations in
+  proportion to the load after the cap. v5 used the shares before the cap, so a substation with a
+  capped load could still get more generation than its lines can carry.
 
 Results are model output for screening, never Elia measurements.
 """
@@ -86,7 +93,8 @@ from engine.models import ILLUSTRATIVE_SCREENING_DEFAULT, SOURCE_REQUEST, Assump
 
 #: v5 (engine-0.11.0): hydro and batteries from ENTSO-E (fleet-calibration-v3) and the battery
 #: response of merit-order-response-v3.
-DCFLOW_VERSION = "dcflow-gridkit-v5"
+#: v6 (engine-0.12.0): plant-connection-v1 (fleet-calibration-v4) and load-cap-v2.
+DCFLOW_VERSION = "dcflow-gridkit-v6"
 #: The weather forecast of the hours of a scenario in the load flow (engine.grid.weather_flow).
 WEATHER_FLOW_VERSION = "weather-flow-v2"
 WEATHER_FLOW_LIMITATION = (
@@ -169,8 +177,8 @@ FLOW_LIMITATIONS = [
     "overloads are artefacts: compare the baseline with the risk case, not absolute values. "
     "A new overload counts only at 105 % or more, +5 points and +10 MW (materiality-v1).",
     "Plants come from the WRI list (data to 2021). The upper limit of a plant is its nominal "
-    "power (fleet-calibration-v3). Closures such as Doel 1-3, Tihange 1-2 and the German nuclear "
-    "exit are in the model. The list does not name all of the 2026 fleet: the rest of each "
+    "power (fleet-calibration-v4). Closures such as Doel 1-3, Tihange 1-2, Fessenheim and the "
+    "German nuclear exit are in the model. The list does not name all of the 2026 fleet: the rest of each "
     "country and fuel (most of the wind and solar, new gas units) has no known place, so it is "
     "at the load substations of its country in proportion to the load.",
     "Hydro and pumped storage are one fuel from ENTSO-E (hydro-storage-v1). ENTSO-E gives no "
@@ -610,13 +618,16 @@ class _Dispatch:
         return self.generation() - self.load
 
 
-def _rest_share(cc: str, lost_buses: frozenset[int] = frozenset()) -> FloatArray:
-    """Share at each bus of an entry of `cc` that is not in the plant list: the load shares of
-    the country (`load-allocation-v1`), without the lost substations. All zero when the country
-    has no live load bus."""
+def _rest_share(
+    cc: str, load: Mapping[int, float], lost_buses: frozenset[int] = frozenset()
+) -> FloatArray:
+    """Share at each bus of an entry of `cc` that is not in the plant list: the load of the bus
+    after the cap (`load-cap-v2`), without the lost substations. `load` is empty for a country with
+    no demand: then the uncapped shares (`load-allocation-v1`). All zero when the country has no
+    live load bus."""
     net = network()
     share: FloatArray = np.zeros(len(net.bus_ids))
-    for b, w in load_allocation.shares(cc).items():
+    for b, w in (load or load_allocation.shares(cc)).items():
         if b not in lost_buses:
             share[net.idx[b]] = w
     total = float(share.sum())
@@ -624,7 +635,7 @@ def _rest_share(cc: str, lost_buses: frozenset[int] = frozenset()) -> FloatArray
 
 
 def _bus_capacity() -> FloatArray:
-    """`load-cap-v1`: the most load that each bus can take (MW), LOAD_CAP_SHARE x the summed
+    """`load-cap-v2`: the most load that each bus can take (MW), LOAD_CAP_SHARE x the summed
     ratings of its branches. Infinity where no branch has a rating."""
     net = network()
     rated = np.nan_to_num(net.rating, nan=0.0)
@@ -637,7 +648,7 @@ def _bus_capacity() -> FloatArray:
 
 
 def _allocate_capped(cc: str, total: float) -> dict[int, float]:
-    """`load-allocation-v1`, then `load-cap-v1`: load above the cap of a bus moves to the other
+    """`load-allocation-v1`, then `load-cap-v2`: load above the cap of a bus moves to the other
     load buses of its country, pro rata to their shares."""
     net = network()
     share = load_allocation.shares(cc)
@@ -701,13 +712,15 @@ def _dispatch(
         head=np.maximum(cap - avail, 0.0),
         load=np.zeros(len(net.bus_ids)),
         summary=[],
-        spread={i: _rest_share(p.country) for i, p in enumerate(plants) if p.bus == REST_BUS},
+        spread={},
     )
     # merit-order-response-v3: a battery does not balance the average hour; it answers the event.
     d.head[battery] = 0.0
     by_cc: dict[str, list[int]] = {}
     for i, p in enumerate(plants):
         by_cc.setdefault(p.country, []).append(i)
+    # The load of each country by bus, after the cap: the place of its units with no known place.
+    loads: dict[str, dict[int, float]] = {}
     short: dict[str, float] = {}
     for cc, idx in by_cc.items():
         total_avail = float(avail[idx].sum())
@@ -735,7 +748,8 @@ def _dispatch(
                 short[cc] = gap
         elif gap < 0:
             d.reduce(-gap, idx)
-        for b, mw in _allocate_capped(cc, target).items():
+        loads[cc] = _allocate_capped(cc, target)
+        for b, mw in loads[cc].items():
             d.load[net.idx[b]] += mw
         listed = [i for i in idx if plants[i].listed]
         running = [
@@ -756,6 +770,11 @@ def _dispatch(
                 plants_lost=len(listed) - len(running),
             )
         )
+    d.spread = {
+        i: _rest_share(p.country, loads.get(p.country, {}))
+        for i, p in enumerate(plants)
+        if p.bus == REST_BUS
+    }
     for cc, gap in short.items():  # imports, once every country has its own dispatch
         d.supply(gap, cc)
     # merit-order-response-v3: from here on a battery can answer the event, from full, with a
@@ -785,7 +804,7 @@ def _dispatch(
             by_lost[cc] = by_lost.get(cc, 0.0) + d.rest_lost[i]
             d.out[i] *= 1 - gone
             d.head[i] *= 1 - gone
-            d.spread[i] = _rest_share(cc, gone_buses)
+            d.spread[i] = _rest_share(cc, loads.get(cc, {}), gone_buses)
     for cc, mw in by_lost.items():
         if mw > 0:
             d.supply(mw, cc)

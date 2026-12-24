@@ -22,6 +22,14 @@ batteries come from ENTSO-E (`data/hydro_storage_2026.json`, made by
 - Batteries (ENTSO-E B25, fuel "Battery") have a stored energy (`energy_mwh`): Vilvoorde from its
   owner, the rest of each country from a published energy-to-power ratio. ENTSO-E reports no
   batteries for FR and NL, so these countries have none in the model.
+
+`fleet-calibration-v4` (2026-12-24): where a plant connects, and one closure.
+
+- `plant-connection-v1`: a site can have a 220 kV and a 380 kV bus at the same place. v3 took the
+  first nearest bus whatever its voltage, so that nuclear plants of 3-5 GW fed 220 kV lines. A plant
+  above `LARGE_PLANT_MW` now connects to the nearest 380 kV bus when one is within
+  `LARGE_PLANT_380_KM` of its nearest bus.
+- Fessenheim (nuclear, 1,760 MW) closed in 2020 and leaves the list and the French total.
 """
 
 from __future__ import annotations
@@ -31,17 +39,25 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, cast
 
-from engine.grid.network import DATA_DIR, km, network
+from engine.grid.network import DATA_DIR, RATING_MVA, km, network
+from engine.grid.physics import LOAD_CAP_SHARE
 
 PLANTS_FILE = DATA_DIR / "power_plants.json"
 PLANTS_SOURCE = (
     "WRI Global Power Plant Database v1.3.0 (CC BY 4.0, data to 2021): the nominal power of each "
     "plant is its upper limit; the 2026 fleet that the list does not name is spread over the load "
-    "substations of its country (fleet-calibration-v3)"
+    "substations of its country (fleet-calibration-v4)"
 )
 PLANT_MAX_KM = 60.0
+PLANT_CONNECTION_VERSION = "plant-connection-v1"
+#: A plant above this nominal power (MW) connects at 380 kV: more than a double 220 kV circuit
+#: carries at the N-1 margin of the load cap (`LOAD_CAP_SHARE`).
+LARGE_PLANT_MW = 2 * RATING_MVA[220] * LOAD_CAP_SHARE
+#: Farther than this from the nearest bus of the plant, a 380 kV bus is another site, and the plant
+#: keeps its nearest bus (illustrative screening default).
+LARGE_PLANT_380_KM = 15.0
 
-FLEET_CALIBRATION_VERSION = "fleet-calibration-v3"
+FLEET_CALIBRATION_VERSION = "fleet-calibration-v4"
 HYDRO_STORAGE_VERSION = "hydro-storage-v1"
 HYDRO_STORAGE_FILE = DATA_DIR / "hydro_storage_2026.json"
 #: Plant list entries that are a second entry of a plant that the list already has.
@@ -50,6 +66,11 @@ DUPLICATE_PLANTS: dict[str, str] = {
         "Vianden pumped storage (LU) is also the entry 'PSW Vianden' (WRI1006007) at the same "
         "site; ENTSO-E counts it once, in DE-LU, because it is connected to the German grid"
     ),
+}
+#: Plant list entries of a plant that is closed: entry ID -> reason. By ID, because the hydro plant
+#: at Fessenheim has the same name and still runs.
+CLOSED_PLANTS: dict[str, str] = {
+    "WRI1002727": "Fessenheim nuclear plant: both reactors closed in 2020 (EDF)",
 }
 #: Plant list entries with a wrong country: entry ID -> (country, reason).
 COUNTRY_FIXES: dict[str, tuple[str, str]] = {
@@ -132,7 +153,7 @@ _FLEET_PPM_MW: dict[str, dict[str, float]] = {
         "Biomass": 877.0,
     },
     "FR": {
-        "Nuclear": 65690.0,
+        "Nuclear": 63930.0,  # powerplantmatching 65,690 MW minus Fessenheim (closed, 1,760 MW)
         "Coal": 2362.0,
         "Gas": 9186.0,
         "Oil": 1742.0,
@@ -201,7 +222,7 @@ def _fleet_2026() -> dict[str, dict[str, float]]:
 
 
 #: The 2026 fleet by country and fuel (MW): powerplantmatching, with hydro and batteries from
-#: ENTSO-E (`fleet-calibration-v3`).
+#: ENTSO-E (since `fleet-calibration-v3`).
 FLEET_2026_MW: dict[str, dict[str, float]] = _fleet_2026()
 #: The bus of an entry that is not in the plant list: it has no substation of its own.
 REST_BUS = -1
@@ -252,27 +273,42 @@ def fleet_plants() -> tuple[Plant, ...]:
     for b in net.bus_ids:
         by_cc.setdefault(net.buses[b]["country"] or "", []).append(b)
 
-    def nearest(country: str, lat: float, lon: float) -> int | None:
-        best, best_d = None, PLANT_MAX_KM
+    def nearest(
+        country: str, lat: float, lon: float, max_km: float = PLANT_MAX_KM, min_kv: int = 0
+    ) -> int | None:
+        best, best_d = None, max_km
         for b in by_cc.get(country, []):
             bus = net.buses[b]
+            if bus["kv"] < min_kv:
+                continue
             d = km(lat, lon, bus["lat"], bus["lon"])
             if d < best_d:
                 best, best_d = b, d
         return best
 
+    def connection(country: str, lat: float, lon: float, mw: float) -> int | None:
+        """`plant-connection-v1`: the nearest bus, at 380 kV for a large plant."""
+        best = nearest(country, lat, lon)
+        if best is None or mw <= LARGE_PLANT_MW or net.buses[best]["kv"] >= 380:
+            return best
+        at = net.buses[best]
+        high = nearest(country, at["lat"], at["lon"], LARGE_PLANT_380_KM, 380)
+        return best if high is None else high
+
     out: list[Plant] = []
     for p in data["plants"]:
         pid = str(p["id"])
-        if pid in DUPLICATE_PLANTS:
+        if pid in DUPLICATE_PLANTS or pid in CLOSED_PLANTS:
             continue
         country = COUNTRY_FIXES[pid][0] if pid in COUNTRY_FIXES else str(p["country"])
-        best = nearest(country, float(p["lat"]), float(p["lon"]))
+        name = str(p["name"])
+        mw = CAPACITY_OVERRIDES_MW[name][0] if name in CAPACITY_OVERRIDES_MW else p["capacity_mw"]
+        best = connection(country, float(p["lat"]), float(p["lon"]), float(mw))
         if best is not None:
             out.append(
                 Plant(
                     id=pid,
-                    name=str(p["name"]),
+                    name=name,
                     fuel=str(p["fuel"]),
                     mw=float(p["capacity_mw"]),
                     bus=best,
