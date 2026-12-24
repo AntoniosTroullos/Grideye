@@ -381,8 +381,11 @@ def _headline(
             parts.append(f"about {_eur_text(cost.elia_cost_eur)} for the grid operator over {period}")
     if cost.one_off_capex_eur:
         parts.append(f"EUR {cost.one_off_capex_eur / 1e6:,.0f}m one-off grid capex")
-    if price is not None and "BE" in price:
-        parts.append(f"Belgian price {price['BE']:+.1f} EUR/MWh")
+    if price:
+        top = max(price, key=lambda zone: abs(price[zone]))
+        parts.append(
+            f"largest price change in {zonal.ZONE_LABEL.get(top, top)}: {price[top]:+.1f} EUR/MWh"
+        )
     if unserved:
         parts.append(f"{unserved:,.0f} MWh unserved")
     if finance is not None:

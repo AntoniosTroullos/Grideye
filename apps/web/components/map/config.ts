@@ -4,19 +4,9 @@
 export const MAP_ID = "gridMap";
 
 /**
- * Belgium: bounds: [west, south, east, north] in WGS 84.
- * The view of a scenario with no place of its own.
- */
-export const BELGIUM_BOUNDS = [2.45, 49.45, 6.45, 51.55] as const;
-
-/**
- * From Belgium to eastern Germany: the view of a scenario with a wide reach.
- */
-export const WIDE_BOUNDS = [2.3, 49.4, 15.1, 55.0] as const;
-
-/**
  * Central Europe: the area of the grid model (grid-osm-v1): BE, NL, LU, DE and the ring of FR, AT, CH,
- * CZ, PL and DK.
+ * CZ, PL and DK. Bounds: [west, south, east, north] in WGS 84. Also the view of a scenario with no place of
+ * its own.
  */
 export const CENTRAL_EUROPE_BOUNDS = [-1.0, 45.5, 19.0, 57.8] as const;
 

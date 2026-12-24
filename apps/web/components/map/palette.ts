@@ -21,7 +21,7 @@
 export interface MapPalette {
   /** The lines of all operators and their nodes. */
   grid: string;
-  /** The 150 kV and 70 kV lines of Belgium, and the grid behind a scenario result. */
+  /** The lines of 50 to 199 kV, and the grid behind a scenario result. */
   gridMinor: string;
   /** Planned lines. */
   partner: string;

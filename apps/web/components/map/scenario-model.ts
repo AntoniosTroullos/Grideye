@@ -22,7 +22,7 @@ import type {
   ModelGrid,
 } from "@grideye/shared";
 import type { ZonalRunAnswer } from "@/lib/queries/scenarios";
-import { BELGIUM_BOUNDS, CENTRAL_EUROPE_BOUNDS, WIDE_BOUNDS } from "./config";
+import { CENTRAL_EUROPE_BOUNDS } from "./config";
 import { countryName, formatEur, formatMw, formatPct, plural } from "./scenario-format";
 
 export const MAP_SCENARIO_VERSION = "map-scenario-v4";
@@ -77,8 +77,10 @@ const COUNTRY_POINT: Record<string, Point> = {
   CH: [8.2, 46.8],
   DK: [9.3, 56.0],
 };
+/** The middle of the grid model, for a scenario with no place of its own. */
+const AREA_POINT: Point = [9.0, 51.0];
 const COUNTRY_BOUNDS: Record<string, Bounds> = {
-  BE: [...BELGIUM_BOUNDS],
+  BE: [2.45, 49.45, 6.45, 51.55],
   DE: [5.8, 47.2, 15.1, 55.0],
   NL: [3.3, 50.7, 7.3, 53.6],
   FR: [-4.8, 42.3, 8.3, 51.1],
@@ -587,8 +589,8 @@ function toMarket(zonal: ZonalRunAnswer | undefined): MarketModel | null {
       riskUnserved: whole(risk?.hourly_unserved_mw) ? risk.hourly_unserved_mw : null,
     });
   }
-  // Belgium first, then the zones with a price, then the others.
-  const order = (zone: MarketZone) => (zone.zone === "BE" ? 0 : zone.riskPrice ? 1 : 2);
+  // The zones with a price first, then the others.
+  const order = (zone: MarketZone) => (zone.riskPrice ? 0 : 1);
   zones.sort((a, b) => order(a) - order(b) || a.zone.localeCompare(b.zone));
 
   return {
@@ -692,7 +694,7 @@ function describeAsset(
     if (p.disruption === "interconnector_outage") {
       const link = flow?.interconnector_outage;
       const end = field?.lost_link?.landing ?? null;
-      const country = link?.countries[0] ?? "BE";
+      const country = link?.countries[0] ?? "";
       if (link) {
         return {
           kind: "link",
@@ -704,7 +706,7 @@ function describeAsset(
               : openText || "Out of service",
           point: end
             ? [end.lon, end.lat]
-            : (linesOut[0]?.mid ?? COUNTRY_POINT[country] ?? COUNTRY_POINT.BE!),
+            : (linesOut[0]?.mid ?? COUNTRY_POINT[country] ?? AREA_POINT),
         };
       }
     }
@@ -715,7 +717,7 @@ function describeAsset(
         kindLabel: "Generation in a country",
         name: countryName(trip.country),
         what: `${formatMw(trip.mw)} of generation lost at once`,
-        point: COUNTRY_POINT[trip.country] ?? COUNTRY_POINT.BE!,
+        point: COUNTRY_POINT[trip.country] ?? AREA_POINT,
       };
     }
   }
@@ -746,11 +748,11 @@ function describeAsset(
   return {
     kind: "area",
     kindLabel: result.type_label,
-    name: flow?.lost_plants[0] ?? "Belgium and its neighbours",
+    name: flow?.lost_plants[0] ?? "The area of the grid model",
     what: flow?.lost_plants.length
       ? `${flow.lost_plants.length} ${plural(flow.lost_plants.length, "plant")} out of service`
       : "The conditions of the scenario apply to the whole area",
-    point: first?.mid ?? COUNTRY_POINT.BE!,
+    point: first?.mid ?? AREA_POINT,
   };
 }
 
@@ -918,8 +920,8 @@ export function toSimulationScenario(
     country && COUNTRY_BOUNDS[country]
       ? COUNTRY_BOUNDS[country]
       : asset.kind === "area"
-        ? [...BELGIUM_BOUNDS]
-        : boundsOf(focusPoints, [...BELGIUM_BOUNDS], 0.9);
+        ? [...CENTRAL_EUROPE_BOUNDS]
+        : boundsOf(focusPoints, [...CENTRAL_EUROPE_BOUNDS], 0.9);
   const largest = story.reduce((max, line) => Math.max(max, shift(line)), 0);
   const reachPoints: Point[] = [
     ...story
@@ -989,7 +991,7 @@ export function toSimulationScenario(
     bounds: {
       focus,
       reach,
-      market: market ? MARKET_BOUNDS : [...WIDE_BOUNDS],
+      market: market ? MARKET_BOUNDS : [...CENTRAL_EUROPE_BOUNDS],
     },
     geo: {
       grid: { type: "FeatureCollection", features: lines.map(lineFeature) },
@@ -1136,16 +1138,26 @@ export function captionOf(scenario: SimulationScenario, id: ChapterId): string {
   return "";
 }
 
-/** The sentence of one hour of the market model. */
+/** The zone whose mean price changes the most in the scenario. */
+export function mostAffectedZone(market: MarketModel): MarketModel["changes"][number] | undefined {
+  return market.changes.reduce<MarketModel["changes"][number] | undefined>(
+    (top, change) =>
+      !top || Math.abs(change.priceChange) > Math.abs(top.priceChange) ? change : top,
+    undefined,
+  );
+}
+
+/** The sentence of one hour of the market model, for the zone whose price changes the most. */
 export function marketCaption(market: MarketModel, hour: number): string {
-  const be = market.zones.find((zone) => zone.zone === "BE") ?? market.zones[0];
-  if (!be) return market.headline;
-  const mw = be.riskImport[hour] ?? 0;
+  const top = mostAffectedZone(market)?.zone;
+  const shown = market.zones.find((zone) => zone.zone === top) ?? market.zones[0];
+  if (!shown) return market.headline;
+  const mw = shown.riskImport[hour] ?? 0;
   const parts = [
-    `${countryName(be.zone)} ${mw >= 0 ? "imports" : "exports"} ${formatMw(Math.abs(mw))}.`,
+    `${countryName(shown.zone)} ${mw >= 0 ? "imports" : "exports"} ${formatMw(Math.abs(mw))}.`,
   ];
-  const price = be.riskPrice?.[hour];
-  const base = be.basePrice?.[hour];
+  const price = shown.riskPrice?.[hour];
+  const base = shown.basePrice?.[hour];
   if (price !== undefined && base !== undefined) {
     const change = price - base;
     parts.push(

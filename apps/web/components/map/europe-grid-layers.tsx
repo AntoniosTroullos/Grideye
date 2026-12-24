@@ -1,12 +1,12 @@
 "use client";
 
-// The grid of Europe outside Belgium (grid-layers-v4) and the events on the map, in the style of
+// The grid of Europe (grid-layers-v4) and the events on the map, in the style of
 // palette.ts (map-style-v2). The grid is static GeoJSON in public/grid. Central Europe is the PyPSA-Eur
 // OSM network (grid-osm-v1, ODbL) and the powerplantmatching fleet (fleet-ppm-v1). The rest of Europe is
 // the GridKit extract of the ENTSO-E map and powerplantmatching (scripts/build_europe_grid.py): those
 // features have a `src`, and their routes are indicative.
-// Belgium itself stays on the Belgium layers (Elia data), so these files skip it, except the lines across
-// the border. Every operator has the same colour (user request, 2026-12-24).
+// The lines inside Belgium come from another file (belgium-grid-layers.tsx), so these files skip them.
+// Every country and operator has the same style (user request, 2026-12-24).
 import type { MapEvent } from "@grideye/shared";
 import type { ExpressionSpecification } from "maplibre-gl";
 import { useMemo } from "react";

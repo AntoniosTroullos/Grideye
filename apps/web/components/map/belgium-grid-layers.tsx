@@ -1,17 +1,17 @@
 "use client";
 
-// The grid of Belgium on the live map (map-style-v2, palette.ts): the Elia 380 kV and 220 kV lines and
-// the HVDC links (GridKit extract, `/api/grid/belgium`), the 150 kV and 70 kV lines and the substations
-// of OpenStreetMap (OpenInfraMap tiles, only inside Belgium), and the plants as squares. This file also
-// has the camera moves of the three views and the panel of a clicked asset. A simulation has its own
+// The lines of 50 to 199 kV of every country (OpenStreetMap, OpenInfraMap tiles), and the part of the grid
+// that comes from the Belgian file (`/api/grid/belgium`): its 380 kV and 220 kV lines, substations and
+// plants. europe-grid-layers.tsx has all other countries. Belgium has the same style, zoom levels and
+// plant size limit as they have (user request, 2026-12-24). This file also has the camera moves of the
+// views and the panel of a clicked asset. A simulation has its own
 // layers (scenario-layers.tsx): while it plays, these layers go quiet or hide (`SimulationMode`).
 import { X } from "lucide-react";
 import type { ExpressionSpecification } from "maplibre-gl";
 import { type ReactNode, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { Layer, Source, useMap } from "react-map-gl/maplibre";
-import { BELGIUM_AREA } from "./belgium-area";
-import { BELGIUM_BOUNDS, CENTRAL_EUROPE_BOUNDS, EUROPE_BOUNDS } from "./config";
+import { CENTRAL_EUROPE_BOUNDS, EUROPE_BOUNDS } from "./config";
 import { mapMemory } from "./map-memory";
 import { SLOT } from "./layer-order";
 import { plantLayerIds, plantLayers } from "./map-symbols";
@@ -80,11 +80,11 @@ export type BelgiumGridData = {
  * lines and the HVDC links have no switch: they are the subject of the map.
  */
 export type LayerToggles = {
-  /** The 150 kV and 70 kV lines of Belgium, and their substations close up. */
+  /** The lines of 50 to 199 kV of every country, and their substations close up. */
   lowerVoltage: boolean;
   plants: boolean;
   substations: boolean;
-  /** Lines that are planned or in construction (Belgium, and the TYNDP projects). */
+  /** Lines that are planned or in construction (the TYNDP projects, and the Belgian file). */
   planned: boolean;
   /** The active events (europe-grid-layers.tsx, event-radius-v2). */
   events: boolean;
@@ -104,11 +104,13 @@ export const BELGIUM_LAYER_IDS = {
   minor70: "be-minor-70",
   minorNodes: "be-minor-nodes",
 } as const;
+/** The smallest plant of the other countries (public/grid/plants.geojson), so one limit for all. */
+const MIN_PLANT_MW = 100;
 const PLANT_PREFIX = "be-plants";
 export const BELGIUM_PLANT_LAYER_IDS = plantLayerIds(PLANT_PREFIX);
 
 export type CameraTarget = {
-  kind: "belgium" | "central_europe" | "europe";
+  kind: "central_europe" | "europe";
   seq: number;
 };
 
@@ -148,12 +150,11 @@ export function plantStatusLabel(status: BelgiumPlant["status"] | string): strin
 }
 
 const VIEW_BOUNDS = {
-  belgium: BELGIUM_BOUNDS,
   central_europe: CENTRAL_EUROPE_BOUNDS,
   europe: EUROPE_BOUNDS,
 } as const;
 
-/** Moves the camera to Belgium, Central Europe or all of Europe. */
+/** Moves the camera to Central Europe or all of Europe. */
 export function MapCameraController({
   cameraTarget,
   hasPanel,
@@ -175,15 +176,15 @@ export function MapCameraController({
     const wide = map.getContainer().clientWidth >= 768;
     const rightPad = hasPanel && wide ? 384 : 32;
     const bottomPad = hasPanel ? 148 : 36;
-    // The legend is in the bottom left corner when no simulation runs (not on a phone). Belgium is at
-    // the west edge of the wide views, so they keep the width of the legend free.
+    // The legend is in the bottom left corner when no simulation runs (not on a phone),
+    // so the views keep its width free.
     const legendPad = !hasPanel && map.getContainer().clientWidth >= 640 ? 280 : 32;
     const bounds = VIEW_BOUNDS[cameraTarget.kind];
     map.fitBounds([bounds[0], bounds[1], bounds[2], bounds[3]], {
       padding: {
         top: 72,
         bottom: bottomPad,
-        left: cameraTarget.kind === "belgium" ? 32 : legendPad,
+        left: legendPad,
         right: rightPad,
       },
       duration: 900,
@@ -318,25 +319,26 @@ export function BelgiumGridLayers({
     if (!grid) return null;
     return {
       type: "FeatureCollection",
-      features: grid.plants.map((plant) => ({
-        type: "Feature",
-        geometry: { type: "Point", coordinates: [plant.lon, plant.lat] },
-        properties: {
-          id: plant.id,
-          name: plant.name,
-          fuel: plant.fuel,
-          mw: plant.capacity_mw,
-          status: plant.status,
-          operator: plant.operator,
-          gridLevel: plant.grid_level,
-          tone: plant.status === "active" ? "active" : "idle",
-        },
-      })),
+      features: grid.plants
+        .filter((plant) => plant.capacity_mw >= MIN_PLANT_MW)
+        .map((plant) => ({
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [plant.lon, plant.lat] },
+          properties: {
+            id: plant.id,
+            name: plant.name,
+            fuel: plant.fuel,
+            mw: plant.capacity_mw,
+            status: plant.status,
+            operator: plant.operator,
+            gridLevel: plant.grid_level,
+            tone: plant.status === "active" ? "active" : "idle",
+          },
+        })),
     };
   }, [grid]);
 
   const lower = toggles.lowerVoltage && !behind ? "visible" : "none";
-  const inBelgium: ExpressionSpecification = ["within", BELGIUM_AREA];
   const inUse: ExpressionSpecification = [
     "all",
     ["!=", ["get", "construction"], true],
@@ -351,8 +353,8 @@ export function BelgiumGridLayers({
 
   return (
     <>
-      {/* 1. The 150 kV and 70 kV lines of Belgium (OpenStreetMap, OpenInfraMap tiles). The tiles hold
-          the lines of every country, so the Belgium area is the filter. Hidden behind a simulation. */}
+      {/* 1. The lines of 50 to 199 kV of every country (OpenStreetMap, OpenInfraMap tiles). Hidden behind
+          a simulation. */}
       <Source
         id="oim-power"
         type="vector"
@@ -365,7 +367,7 @@ export function BelgiumGridLayers({
           type="line"
           beforeId={SLOT.minor}
           minzoom={8.5}
-          filter={["all", inUse, [">=", kv, 50], ["<", kv, 110], inBelgium]}
+          filter={["all", inUse, [">=", kv, 50], ["<", kv, 110]]}
           layout={{ visibility: lower, "line-cap": "round", "line-join": "round" }}
           paint={{ "line-color": color.gridMinor, "line-width": LINE_WIDTH.minor70 }}
         />
@@ -375,7 +377,7 @@ export function BelgiumGridLayers({
           type="line"
           beforeId={SLOT.minor}
           minzoom={7}
-          filter={["all", inUse, [">=", kv, 110], ["<", kv, 200], inBelgium]}
+          filter={["all", inUse, [">=", kv, 110], ["<", kv, 200]]}
           layout={{ visibility: lower, "line-cap": "round", "line-join": "round" }}
           paint={{ "line-color": color.gridMinor, "line-width": LINE_WIDTH.minor150 }}
         />
@@ -385,7 +387,7 @@ export function BelgiumGridLayers({
           type="circle"
           beforeId={SLOT.nodes}
           minzoom={9.5}
-          filter={["all", inUse, inBelgium]}
+          filter={inUse}
           layout={{
             visibility: toggles.lowerVoltage && toggles.substations && !behind ? "visible" : "none",
           }}
@@ -398,13 +400,14 @@ export function BelgiumGridLayers({
         />
       </Source>
 
-      {/* 2. The Elia 380 kV and 220 kV lines */}
+      {/* 2. The 380 kV and 220 kV lines of the Belgian file */}
       {styledLines ? (
         <Source id="belgium-elia-grid" type="geojson" data={styledLines}>
           <Layer
             id={BELGIUM_LAYER_IDS.planned}
             type="line"
             beforeId={SLOT.partner}
+            minzoom={7}
             filter={state("planned")}
             layout={{
               visibility: behind ? "none" : "visible",
@@ -413,22 +416,15 @@ export function BelgiumGridLayers({
             }}
             paint={{
               "line-color": color.partner,
-              "line-width": LINE_WIDTH.grid220,
+              "line-width": LINE_WIDTH.planned,
               "line-dasharray": DASH.planned,
             }}
-          />
-          <Layer
-            id="be-lines-casing"
-            type="line"
-            beforeId={SLOT.grid}
-            filter={state("380", "220")}
-            layout={{ visibility: lines, "line-cap": "round", "line-join": "round" }}
-            paint={{ "line-color": color.card, "line-width": LINE_WIDTH.casing }}
           />
           <Layer
             id={BELGIUM_LAYER_IDS.lines220}
             type="line"
             beforeId={SLOT.grid}
+            minzoom={6}
             filter={state("220")}
             layout={{ visibility: lines, "line-cap": "round", "line-join": "round" }}
             paint={{ "line-color": gridColor, "line-width": LINE_WIDTH.grid220 }}
@@ -444,7 +440,7 @@ export function BelgiumGridLayers({
         </Source>
       ) : null}
 
-      {/* 3. The Elia substations: hollow dots on the lines */}
+      {/* 3. The substations of the Belgian file: hollow dots on the lines */}
       {grid ? (
         <Source id="belgium-substations" type="geojson" data={grid.substations}>
           <Layer
@@ -463,7 +459,7 @@ export function BelgiumGridLayers({
         </Source>
       ) : null}
 
-      {/* 4. The plants of Belgium: squares, the size is the capacity class (map-symbols.tsx) */}
+      {/* 4. The plants of the Belgian file: squares, the size is the capacity class (map-symbols.tsx) */}
       {plants ? (
         <Source id="belgium-plants" type="geojson" data={plants}>
           {plantLayers({
