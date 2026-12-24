@@ -29,7 +29,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
-from ..core.pool import gather
+from ..core.pool import NotStarted, gather
 from ..core.settings import get_settings
 
 URL = "https://web-api.tp.entsoe.eu/api"
@@ -300,12 +300,17 @@ def fetch_query(q: Query, token: str, max_pages: int = 2, sleep=time.sleep) -> t
     return outages, entry
 
 
-def fetch_all(days_back: int = 1, days_ahead: int = 30, token: str | None = None, fetch=fetch_query) -> tuple[list[Outage], list[dict]]:
+def fetch_all(days_back: int = 1, days_ahead: int = 30, token: str | None = None, fetch=fetch_query,
+              previous: list[dict] | None = None) -> tuple[list[Outage], list[dict]]:
+    """All queries within ``FETCH_BUDGET``. ``previous`` is the log of the last run: its queries that had no turn go first."""
     token = token or get_settings().entsoe_api_token
     if not token:
         raise NotConfigured("ENTSOE_API_TOKEN is not set")
     now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
     qs = queries(now - timedelta(days=days_back), now + timedelta(days=days_ahead))
+    # The log is in the order of the last run, so when ENTSO-E is slow the runs go round all the zones.
+    turn = {e["query"]: (not e.get("not_started"), i) for i, e in enumerate(previous or [])}
+    qs.sort(key=lambda q: turn.get(q.label, (False, -1)))
 
     def run(q: Query, depth: int = 0):
         try:
@@ -331,7 +336,10 @@ def fetch_all(days_back: int = 1, days_ahead: int = 30, token: str | None = None
     for q, (result, error) in zip(qs, gather(run, qs, workers=12, budget=FETCH_BUDGET), strict=True):
         if isinstance(error, PermissionError):
             raise error
-        results.append(result if error is None else ([], {"query": q.label, "error": f"{type(error).__name__}: {error}".replace(token, "***")[:200]}))
+        if error is not None:
+            result = ([], {"query": q.label, "error": f"{type(error).__name__}: {error}".replace(token, "***")[:200],
+                           **({"not_started": True} if isinstance(error, NotStarted) else {})})
+        results.append(result)
     outages = latest_revisions([o for got, _ in results for o in got])
     return outages, [entry for _, entry in results]
 

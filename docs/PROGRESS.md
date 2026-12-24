@@ -8,6 +8,7 @@ _Last updated: 2026-12-24_
 - `scoring-v4` and `europe-v2`: every European country and transmission system operator has the same relevance, and the weather rules are the same everywhere. This replaces the ranking by relevance for Elia described in the older sections.
 - **Still specific to Elia:** Elia stays as the factual operator of the Belgian lines and as a data source (Elia Open Data). The demo tenant keeps its name in the database. Scenario costs still use Elia's figures (`elia-cost-v3`), and scenarios still cover the same model area. Several news queries still follow Elia.
 - **First data load of an empty database:** the market and outage requests of `/v1/internal/refresh` stop at a time budget (`core/pool.py`), and the market step commits after each endpoint. Before, the first load ran past the 60 s function limit, stored nothing and started again from zero on each call.
+- **Outages while ENTSO-E is slow:** one refresh gets answers for only some zones. The next run, 15 minutes later, starts with the zones that had no turn, so all of Europe fills up over several runs.
 
 ## New web app (2026-12-23)
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import datetime, timedelta
+from functools import partial
 
 from sqlalchemy import delete, desc, select
 from sqlalchemy.dialects.postgresql import insert
@@ -20,6 +21,8 @@ from . import entsoe
 VERSION = "outages-v1"
 DUE_EVERY = timedelta(minutes=90)
 RETRY_AFTER = timedelta(minutes=30)
+#: The wait after a run that did not get to all zones in its time.
+CONTINUE_AFTER = timedelta(minutes=15)
 RETENTION = timedelta(days=35)
 UPCOMING = timedelta(days=7)
 METHOD = [
@@ -29,7 +32,13 @@ METHOD = [
 ]
 
 
-def ingest(db: Session, fetch=entsoe.fetch_all) -> MarketIngestRun:
+def _last_run(db: Session) -> MarketIngestRun | None:
+    return db.scalars(select(MarketIngestRun).where(MarketIngestRun.source == entsoe.SOURCE).order_by(desc(MarketIngestRun.id)).limit(1)).first()
+
+
+def ingest(db: Session, fetch=None) -> MarketIngestRun:
+    previous = _last_run(db)
+    fetch = fetch or partial(entsoe.fetch_all, previous=previous.detail if previous else None)
     run = MarketIngestRun(source=entsoe.SOURCE)
     db.add(run)
     db.flush()
@@ -61,13 +70,16 @@ def ingest(db: Session, fetch=entsoe.fetch_all) -> MarketIngestRun:
 def due(db: Session) -> bool:
     if not get_settings().entsoe_api_token:
         return False
-    last = db.scalars(select(MarketIngestRun).where(MarketIngestRun.source == entsoe.SOURCE, MarketIngestRun.status.in_(("success", "partial")))
-                      .order_by(desc(MarketIngestRun.id)).limit(1)).first()
-    if last and last.started_at and utcnow() - last.started_at < DUE_EVERY:
-        return False
-    # While ENTSO-E is down, a try takes most of the refresh: leave the next ones to the other sources.
-    failed = db.scalars(select(MarketIngestRun).where(MarketIngestRun.source == entsoe.SOURCE).order_by(desc(MarketIngestRun.id)).limit(1)).first()
-    return not (failed and failed.started_at and utcnow() - failed.started_at < RETRY_AFTER)
+    last = _last_run(db)
+    if not last or not last.started_at:
+        return True
+    if last.status not in ("success", "partial"):
+        wait = RETRY_AFTER  # while ENTSO-E is down, a try takes most of the refresh: leave room for the other sources
+    elif any(e.get("not_started") for e in last.detail or []):
+        wait = CONTINUE_AFTER
+    else:
+        wait = DUE_EVERY
+    return utcnow() - last.started_at >= wait
 
 
 def _row(o: GridOutage, at: datetime) -> dict:
