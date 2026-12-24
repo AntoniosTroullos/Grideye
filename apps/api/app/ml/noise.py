@@ -21,7 +21,7 @@ import re
 import zlib
 from collections import Counter
 from collections.abc import Iterable
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import numpy as np
 from sqlalchemy import func, select
@@ -208,7 +208,7 @@ def train(db: Session, org_id: int) -> MlModel | None:
     nz = np.flatnonzero(np.abs(w) > 1e-6)
     order = nz[np.argsort(w[nz])]
     top = lambda arr: [{"feature": names.get(int(i), f"#{i}"), "weight": round(float(w[i]), 3)} for i in arr if int(i) in names][:12]  # noqa: E731
-    m = db.scalar(select(MlModel).where(MlModel.org_id == org_id, MlModel.key == KEY))
+    m = db.scalar(_model(org_id))
     if m is None:
         m = MlModel(org_id=org_id, key=KEY, version=VERSION)
         db.add(m)
@@ -223,11 +223,30 @@ def train(db: Session, org_id: int) -> MlModel | None:
     return m
 
 
-def _load(m: MlModel) -> tuple[np.ndarray, float, dict[str, str]]:
+def _model(org_id: int):
+    """The model without its weights: they are large, and a new model does not need the old ones."""
+    return select(MlModel).options(defer(MlModel.params)).where(MlModel.org_id == org_id, MlModel.key == KEY)
+
+
+#: The weights of the last model of each organization, so that a refresh with many sources reads them once.
+_weights: dict[int, tuple[datetime, tuple[np.ndarray, float, dict[str, str], float]]] = {}
+
+
+def _load(m: MlModel) -> tuple[np.ndarray, float, dict[str, str], float]:
+    """The weights, the bias, the feature names and the threshold. The caller must not change them."""
+    found = _weights.get(m.org_id)
+    if found and found[0] == m.trained_at:
+        return found[1]
+    loaded = _read(m)
+    _weights[m.org_id] = (m.trained_at, loaded)
+    return loaded
+
+
+def _read(m: MlModel) -> tuple[np.ndarray, float, dict[str, str], float]:
     w = np.zeros(DIM)
     for k, v in m.params.get("weights", {}).items():
         w[int(k)] = v
-    return w, float(m.params.get("bias", 0.0)), m.params.get("names", {})
+    return w, float(m.params.get("bias", 0.0)), m.params.get("names", {}), float(m.params.get("threshold", THRESHOLD))
 
 
 def score(db: Session, org_id: int, events: Iterable[Event] | None = None, *, model: MlModel | None = None, feedback: dict[int, int] | None = None) -> int:
@@ -235,7 +254,7 @@ def score(db: Session, org_id: int, events: Iterable[Event] | None = None, *, mo
     from ..core.settings import get_settings
     from ..intel import quality
 
-    m = model or db.scalar(select(MlModel).where(MlModel.org_id == org_id, MlModel.key == KEY))
+    m = model or db.scalar(_model(org_id))
     fb = feedback if feedback is not None else _feedback(db, org_id)
     ctx = quality.event_context(db, org_id)
     show_synthetic = get_settings().show_synthetic_events
@@ -258,8 +277,7 @@ def score(db: Session, org_id: int, events: Iterable[Event] | None = None, *, mo
                 e.is_noise, e.noise_explanation = fb.get(e.id) == 0, None
         db.flush()
         return len(gated)
-    w, b, names = _load(m)
-    thr = float(m.params.get("threshold", THRESHOLD))
+    w, b, names, thr = _load(m)
     for e in evs:
         idx, val, nm = featurize(_text(e))
         contrib = w[idx] * val if len(idx) else np.zeros(0)

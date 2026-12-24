@@ -62,8 +62,12 @@ def minhash_similarity(a: list[int] | None, b: list[int] | None) -> float:
     return sum(1 for x, y in zip(a, b) if x == y) / len(a)
 
 
+def words(text: str) -> set[str]:
+    return set(_WORD.findall(text.lower()))
+
+
 def token_jaccard(a: str, b: str) -> float:
-    sa, sb = set(_WORD.findall(a.lower())), set(_WORD.findall(b.lower()))
+    sa, sb = words(a), words(b)
     if not sa or not sb:
         return 0.0
     return len(sa & sb) / len(sa | sb)

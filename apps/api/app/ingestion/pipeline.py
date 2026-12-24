@@ -8,10 +8,12 @@ support one event, and syndicated copies never count as independent evidence.
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from types import SimpleNamespace
 
 import httpx
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import BigInteger, String, bindparam, case, column, func, literal, select, values
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.orm import Session, load_only
 
 from ..alerts.engine import evaluate_event_alerts
 from ..core.clock import utcnow
@@ -32,11 +34,12 @@ from ..core.settings import get_settings
 from ..intel import classify as C
 from ..intel import geo, implications, scoring
 from ..intel.entities import EntityLinker
-from ..intel.text import canonical_url, content_hash, minhash, minhash_similarity, token_jaccard
+from ..intel.text import canonical_url, content_hash, minhash, token_jaccard, words
 from .adapters import FetchError, GdeltAdapter, NotConnectedAdapter, PressPageAdapter, RawItem, RedditAdapter, ReplayAdapter, RssAdapter, TedAdapter, XAdapter
 
 SYNDICATION_THRESHOLD = 0.55  # MinHash similarity above which a document is a copy/rewrite
 EVENT_MATCH_THRESHOLD = 0.55
+MIN_HEADLINE_OVERLAP = 0.2
 EVENT_WINDOW_DAYS = 10
 # Regulators and EU bodies appear in many unrelated stories; sharing them is not evidence of the same event.
 GENERIC_COMPANY_TYPES = {"regulator", "eu_body"}
@@ -137,18 +140,8 @@ def ingest_item(db: Session, source: Source, item: RawItem) -> tuple[str, Event 
     sig = minhash(f"{item.title} {body}")
     publisher = item.publisher or source.publisher
     published = item.published_at or utcnow()
-    recent = db.execute(
-        select(SourceDocument.id, SourceDocument.shingles, SourceDocument.event_id, SourceDocument.publisher, SourceDocument.published_at)
-        .where(SourceDocument.org_id == org_id, SourceDocument.published_at >= published - timedelta(days=30))
-        .order_by(SourceDocument.published_at)
-        .limit(1000)
-    ).all()
-    origin = None
-    best_sim = 0.0
-    for row in recent:
-        sim = minhash_similarity(sig, row.shingles)
-        if sim > best_sim:
-            best_sim, origin = sim, row
+    origin = _nearest_document(db, org_id, sig, published)
+    best_sim = origin.similarity if origin else 0.0
     syndicated = origin is not None and best_sim >= SYNDICATION_THRESHOLD
 
     text = f"{item.title}. {item.summary} {body}"
@@ -260,23 +253,46 @@ def ingest_item(db: Session, source: Source, item: RawItem) -> tuple[str, Event 
     return ("syndicated" if syndicated else ("created" if created else "updated")), event
 
 
+def _nearest_document(db: Session, org_id: int, sig: list[int], published: datetime):
+    """The recent document with the most similar MinHash signature (as intel/text.py::minhash_similarity), or None.
+
+    The database compares the signatures: sending them all here for every new item used most of its monthly transfer."""
+    recent = (select(SourceDocument.id, SourceDocument.event_id, SourceDocument.published_at, SourceDocument.shingles)
+              .where(SourceDocument.org_id == org_id, SourceDocument.published_at >= published - timedelta(days=30))
+              .order_by(SourceDocument.published_at, SourceDocument.id).limit(1000).subquery())
+    pair = func.unnest(recent.c.shingles, bindparam("sig", sig, ARRAY(BigInteger))).table_valued(column("a", BigInteger), column("b", BigInteger)).render_derived()
+    equal = select(func.count()).select_from(pair).where(pair.c.a == pair.c.b).scalar_subquery()
+    similarity = case((func.cardinality(recent.c.shingles) == len(sig), equal * 1.0 / len(sig)), else_=0.0)
+    best = select(recent.c.id, recent.c.event_id, recent.c.published_at, similarity.label("similarity")).subquery()
+    row = db.execute(select(best).where(best.c.similarity > 0).order_by(best.c.similarity.desc(), best.c.published_at, best.c.id).limit(1)).first()
+    return row and SimpleNamespace(id=row.id, event_id=row.event_id, similarity=float(row.similarity))
+
+
 def _match_event(db: Session, org_id: int, event_type: str, company_ids: list[int], title: str, published: datetime, country: str | None) -> Event | None:
+    # The database drops the headlines that share too few words (less than MIN_HEADLINE_OVERLAP is never a match), and only
+    # then sends the rest, with the columns that the score needs.
+    title_words = sorted(words(title))
+    if not title_words:
+        return None
+    word = values(column("word", String), name="title_words").data([(w,) for w in title_words])
+    shared_words = select(func.count()).select_from(word).where(func.strpos(func.lower(Event.title), word.c.word) > 0).correlate(Event).scalar_subquery()
     candidates = db.scalars(
-        select(Event).where(
+        select(Event).options(load_only(Event.title, Event.event_type, Event.country)).where(
             Event.org_id == org_id,
+            shared_words >= literal(MIN_HEADLINE_OVERLAP * len(title_words) - 1e-9),
             Event.status != "superseded",
             Event.first_published_at >= published - timedelta(days=EVENT_WINDOW_DAYS),
             Event.first_published_at <= published + timedelta(days=EVENT_WINDOW_DAYS),
-        )
+        ).order_by(Event.id)
     ).all()
     best, best_score = None, 0.0
     for ev in candidates:
+        jac = token_jaccard(ev.title, title)
+        if jac < MIN_HEADLINE_OVERLAP:
+            continue  # different headlines about the same company are usually different events
         ev_companies = {ec.company_id for ec in ev.companies if ec.role != "mentioned" and ec.company.company_type not in GENERIC_COMPANY_TYPES} or {
             ec.company_id for ec in ev.companies if ec.company.company_type not in GENERIC_COMPANY_TYPES}
         shared = bool(ev_companies & set(company_ids))
-        jac = token_jaccard(ev.title, title)
-        if jac < 0.2:
-            continue  # different headlines about the same company are usually different events
         score = 0.0
         score += 0.3 if ev.event_type == event_type else 0.0
         score += 0.35 if shared else 0.0
@@ -290,7 +306,8 @@ def _match_event(db: Session, org_id: int, event_type: str, company_ids: list[in
 def recompute_event(db: Session, event: Event) -> None:
     """Re-derive evidence status and all scores from the stored documents and claims."""
     s = get_settings()
-    docs = db.scalars(select(SourceDocument).where(SourceDocument.event_id == event.id)).all()
+    docs = db.scalars(select(SourceDocument).where(SourceDocument.event_id == event.id).options(
+        load_only(SourceDocument.publisher, SourceDocument.trust_tier, SourceDocument.category, SourceDocument.is_independent))).all()
     ecs = db.scalars(select(EventCompany).where(EventCompany.event_id == event.id)).all()
     company_names = {ec.company.name.lower() for ec in ecs} | {a.lower() for ec in ecs for a in (ec.company.aliases or [])}
     ev_docs = [

@@ -363,3 +363,4 @@ Scenarios no longer spread each country's demand equally over its substations.
 
 - The free database plan sends at most 5 GB a month. The map and the event list now reload every 5 minutes (was 1 minute), and the pages, the noise filter and the tidy step read only the columns and the rows they use.
 - All visitors of one organization and role share one copy of the map and of the event list (`ui/shared.py`). The rows are read again only when a fingerprint of the data changes, so new data shows at the next reload. The copy is in the memory of each server process and never holds the scenarios of a person.
+- A new article is compared with the stored ones inside the database, which then sends one row and not all of them (4.9 to 0.12 MB per new article with 3,000 events, measured locally). The full tidy and retrain pass runs every 12 hours; in between each new item is still matched, typed and scored when it comes in.

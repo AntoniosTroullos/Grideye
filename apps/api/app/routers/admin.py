@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from datetime import timedelta
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -48,6 +49,18 @@ def _retrain_noise(db: Session, org_id: int) -> dict:
         noise.score(db, org_id)  # rule gates (synthetic, off-topic, section pages) still apply without a model
     db.commit()
     return {"quality": {"titles_cleaned": q["titles_cleaned"], "retyped": q["retyped"], "merged": len(q["merged"])}, "trained": m is not None, "hidden": db.scalar(select(func.count()).select_from(Event).where(Event.org_id == org_id, Event.is_noise.is_(True))) or 0}
+
+
+#: The full pass reads every recent event. In between, each new item is matched, typed and scored on its own when it comes in.
+RETRAIN_EVERY = timedelta(hours=12)
+
+
+def _retrain_due(db: Session, org_id: int) -> bool:
+    from ..core.models import MlModel
+    from ..ml import noise
+
+    last = db.scalar(select(MlModel.trained_at).where(MlModel.org_id == org_id, MlModel.key == noise.KEY))
+    return last is None or utcnow() - last >= RETRAIN_EVERY
 
 
 @router.get("/sources/reliability")
@@ -218,8 +231,6 @@ REFRESH_BUDGET_SECONDS = 38
 
 def _elia_catalog(db: Session, fluvius: bool = False) -> dict:
     """Record an Opendatasoft catalog (ids, fields, licence, samples) at most once a day: Elia, or Fluvius."""
-    from datetime import timedelta
-
     from ..core.models import MarketIngestRun
     from ..market import elia
 
@@ -287,8 +298,6 @@ def public_refresh(db: Session = Depends(get_db)):
     Takes no parameters and only fetches configured public sources that are due, so the worst an
     anonymous caller can do is bring a due refresh forward. The authenticated cron does the same daily.
     """
-    from datetime import timedelta
-
     from ..core.models import MarketIngestRun
     from ..market.service import ingest as market_ingest
 
@@ -346,8 +355,7 @@ def public_refresh(db: Session = Depends(get_db)):
                 continue
             r = run_source(db, s)
             out.append({"source": s.key, "status": r.status, "fetched": r.fetched, "new": r.new_documents, "events_created": r.events_created, "error": r.error})
-        # Without new items the filter would give the same result, and it reads every recent event.
-        if any(o.get("new") or o.get("events_created") for o in out):
+        if any(o.get("new") or o.get("events_created") for o in out) and _retrain_due(db, org.id):
             noise_stats = _retrain_noise(db, org.id)
     from ..alerts import brief_bot
 
