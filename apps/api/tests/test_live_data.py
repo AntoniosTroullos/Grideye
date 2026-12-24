@@ -218,9 +218,12 @@ def test_public_refresh_is_rate_limited(client, db, monkeypatch):
     from app.core.models import MarketIngestRun
     from app.market import feeds
     from app.reference import data_centres
+    from app.risk import demo_forecast
 
     monkeypatch.setattr(feeds, "FEEDS", [])  # no network in tests
     monkeypatch.setattr(data_centres, "due", lambda db: False)
+    monkeypatch.setattr(demo_forecast, "berlin_due", lambda db: False)
+    monkeypatch.setattr(demo_forecast, "dresden_due", lambda db: False)
     db.add(MarketIngestRun(source="energy-charts", status="success"))
     for s in db.query(Source):
         s.last_fetched_at = utcnow()  # every source fetched just now: nothing is due
