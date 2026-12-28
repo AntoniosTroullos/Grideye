@@ -1,6 +1,14 @@
 # Progress
 
-_Last updated: 2026-12-24_
+_Last updated: 2026-12-28_
+
+## Automatic data collection paused (2026-12-28)
+
+- GridEye shares one free Vercel plan with other apps, so its automatic data collection is off. The site stays online with the data it already has; news, market, outage and data-centre data no longer update by themselves. The weather forecast on the map still loads when a page is opened.
+- **In the code:** the daily cron (`/v1/internal/ingest`, 06:00 UTC) is removed from `apps/api/vercel.json`.
+- **In Vercel:** the firewall rule "Pause scraping" on `grideye-api` and `grideye-web` blocks the refresh endpoints before a function starts, and preview deployments are off for both projects.
+- **In GitHub Actions:** the scheduled workflows are disabled (data centres, GDELT, risk forecast, scenario library, market simulation).
+- **To turn it on again:** disable the two firewall rules, enable the workflows, and add the cron back.
 
 ## For every grid operator (2026-12-24)
 
