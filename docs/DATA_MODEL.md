@@ -32,7 +32,7 @@ The power-plant layer is a bundled file, not a table: `app/reference/power_plant
 | ENTSO-E Transparency Platform (REST API) | `market/entsoe.py` | Planned and forced outages of generation units in BE, NL, FR and DE-LU (A80, A77) and of transmission on Belgium's borders with NL, FR, DE (Amprion) and GB (A78), from 1 day back to 30 days ahead, every 3 hours. The other European bidding zones have A80 for the next days only (`europe-v2`); Great Britain does not publish there. Needs `ENTSOE_API_TOKEN`; without it nothing is fetched or shown. | Attribution to ENTSO-E under the platform's terms. |
 | WRI Global Power Plant Database | bundled file | Plant name, fuel, capacity, owner, location | CC BY 4.0 |
 
-Live data is refreshed by the daily cron (`/v1/internal/ingest`, secret-protected), by admins (Settings → Sources, the market panel's refresh button), or by `GET /v1/internal/refresh`. That endpoint takes no input and runs at most once an hour.
+Live data is paused on Vercel since 2026-12-28 (see `docs/PROGRESS.md`). When it is on, it is refreshed by an external scheduler (`/v1/internal/ingest`, secret-protected), by admins (Settings → Sources, the market panel's refresh button), or by `GET /v1/internal/refresh`. That endpoint takes no input and runs at most once an hour.
 
 **Market KPIs** (each shown with its definition): the 24 h mean day-ahead price, price range and mean load cover the latest 24 h of stored data. Renewable share = wind + solar + hydro + biomass + geothermal over total generation, with storage excluded. Net imports = mean net cross-border position, with imports positive. Derived upstream series (residual load, renewable shares) are not stored, and null values are gaps, never zero.
 
